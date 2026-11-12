@@ -2,7 +2,9 @@ using AwesomeAssertions;
 using Kontent.Ai.Management.Models.Subscription;
 using Kontent.Ai.Management.Tests.Base;
 using RichardSzalay.MockHttp;
+using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 using static Kontent.Ai.Management.Tests.Base.PagedFixtures;
 
@@ -31,6 +33,168 @@ public class SubscriptionTests
 
         mock.VerifyNoOutstandingExpectation();
         projects.Should().BeEquivalentTo(ConcatPages<SubscriptionProjectModel>(page1, page2, page3));
+    }
+
+    [Fact]
+    public async Task GetSubscriptionProjectAsync_GetsProject()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        var project = Fixture("Project.json");
+        var projectId = Guid.Parse("fb8c204a-770b-4712-ad3d-489397eff147");
+        mock.Expect(HttpMethod.Get, $"{MockClientFactory.SubscriptionBaseUrl}/projects/{projectId}")
+            .Respond("application/json", project);
+
+        var result = await client.GetSubscriptionProjectAsync(projectId);
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeEquivalentTo(JsonSerializer.Deserialize<SubscriptionProjectModel>(project, SharedTestJsonOptions.Default));
+        result.Value.LocationId.Should().Be("eu-01");
+    }
+
+    [Fact]
+    public async Task GetSubscriptionProjectAsync_ProjectNotInSubscription_ReturnsFailureResult()
+    {
+        const string errorBody = """
+            { "message": "The requested project 'fb8c204a-770b-4712-ad3d-489397eff147' was not found in the subscription.", "request_id": "req-42", "error_code": 123 }
+            """;
+        var (client, mock) = MockClientFactory.Create();
+        var projectId = Guid.Parse("fb8c204a-770b-4712-ad3d-489397eff147");
+        mock.Expect(HttpMethod.Get, $"{MockClientFactory.SubscriptionBaseUrl}/projects/{projectId}")
+            .Respond(HttpStatusCode.NotFound, "application/json", errorBody);
+
+        var result = await client.GetSubscriptionProjectAsync(projectId);
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeFalse();
+        result.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        result.Value.Should().BeNull();
+        result.Error!.Message.Should().Be("The requested project 'fb8c204a-770b-4712-ad3d-489397eff147' was not found in the subscription.");
+        result.Error.RequestId.Should().Be("req-42");
+        result.Error.ErrorCode.Should().Be(123);
+    }
+
+    [Fact]
+    public async Task CreateSubscriptionProjectAsync_CreatesProject()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        var created = Fixture("CreatedProject.json");
+        var request = new SubscriptionProjectCreateModel
+        {
+            Name = "New project",
+            LocationId = SubscriptionProjectLocations.Us01,
+        };
+        mock.Expect(HttpMethod.Post, $"{MockClientFactory.SubscriptionBaseUrl}/projects")
+            .CaptureBody(out var capturedBody)
+            .Respond(HttpStatusCode.Created, "application/json", created);
+
+        var result = await client.CreateSubscriptionProjectAsync(request);
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeTrue();
+        result.StatusCode.Should().Be(HttpStatusCode.Created);
+        result.Value.Should().BeEquivalentTo(JsonSerializer.Deserialize<SubscriptionProjectModel>(created, SharedTestJsonOptions.Default));
+        result.Value.LocationId.Should().Be("us-01");
+        capturedBody.ShouldMatchSerialized(request);
+        JsonNode.Parse(capturedBody.Value!)!.AsObject().Select(p => p.Key).Should().BeEquivalentTo("name", "location_id");
+    }
+
+    [Fact]
+    public async Task CreateSubscriptionProjectAsync_ProjectIsNull_Throws()
+    {
+        var (client, _) = MockClientFactory.Create();
+
+        await client.Invoking(x => x.CreateSubscriptionProjectAsync(null!)).Should().ThrowExactlyAsync<ArgumentNullException>();
+    }
+
+    [Fact]
+    public async Task UpdateSubscriptionProjectAsync_RenamesProject()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        var renamed = Fixture("RenamedProject.json");
+        var projectId = Guid.Parse("fb8c204a-770b-4712-ad3d-489397eff147");
+        var request = new SubscriptionProjectUpdateModel { Name = "Renamed project" };
+        mock.Expect(HttpMethod.Put, $"{MockClientFactory.SubscriptionBaseUrl}/projects/{projectId}")
+            .CaptureBody(out var capturedBody)
+            .Respond("application/json", renamed);
+
+        var result = await client.UpdateSubscriptionProjectAsync(projectId, request);
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeEquivalentTo(JsonSerializer.Deserialize<SubscriptionProjectModel>(renamed, SharedTestJsonOptions.Default));
+        capturedBody.ShouldMatchSerialized(request);
+        JsonNode.Parse(capturedBody.Value!)!.AsObject().Select(p => p.Key).Should().Equal("name");
+    }
+
+    [Fact]
+    public async Task UpdateSubscriptionProjectAsync_ProjectArchived_ReturnsFailureResult()
+    {
+        const string errorBody = """
+            { "message": "The project 'fb8c204a-770b-4712-ad3d-489397eff147' is archived. Restore the project before renaming it.", "request_id": "req-43", "error_code": 313 }
+            """;
+        var (client, mock) = MockClientFactory.Create();
+        var projectId = Guid.Parse("fb8c204a-770b-4712-ad3d-489397eff147");
+        mock.Expect(HttpMethod.Put, $"{MockClientFactory.SubscriptionBaseUrl}/projects/{projectId}")
+            .Respond(HttpStatusCode.BadRequest, "application/json", errorBody);
+
+        var result = await client.UpdateSubscriptionProjectAsync(projectId, new SubscriptionProjectUpdateModel { Name = "x" });
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeFalse();
+        result.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        result.Error!.Message.Should().Be("The project 'fb8c204a-770b-4712-ad3d-489397eff147' is archived. Restore the project before renaming it.");
+        result.Error.ErrorCode.Should().Be(313);
+    }
+
+    [Fact]
+    public async Task UpdateSubscriptionProjectAsync_ProjectIsNull_Throws()
+    {
+        var (client, _) = MockClientFactory.Create();
+
+        await client.Invoking(x => x.UpdateSubscriptionProjectAsync(Guid.NewGuid(), null!)).Should().ThrowExactlyAsync<ArgumentNullException>();
+    }
+
+    [Fact]
+    public async Task DeleteSubscriptionProjectAsync_DeletesProject()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        var projectId = Guid.NewGuid();
+        mock.Expect(HttpMethod.Delete, $"{MockClientFactory.SubscriptionBaseUrl}/projects/{projectId}")
+            .Respond(HttpStatusCode.NoContent);
+
+        var result = await client.DeleteSubscriptionProjectAsync(projectId);
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ArchiveSubscriptionProjectAsync_ArchivesProject()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        var projectId = Guid.NewGuid();
+        mock.Expect(HttpMethod.Put, $"{MockClientFactory.SubscriptionBaseUrl}/projects/{projectId}/archive")
+            .Respond(HttpStatusCode.NoContent);
+
+        var result = await client.ArchiveSubscriptionProjectAsync(projectId);
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RestoreSubscriptionProjectAsync_RestoresProject()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        var projectId = Guid.NewGuid();
+        mock.Expect(HttpMethod.Put, $"{MockClientFactory.SubscriptionBaseUrl}/projects/{projectId}/restore")
+            .Respond(HttpStatusCode.NoContent);
+
+        var result = await client.RestoreSubscriptionProjectAsync(projectId);
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeTrue();
     }
 
     [Fact]
