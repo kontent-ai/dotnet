@@ -57,8 +57,9 @@ public class ResiliencePipelineTests
         ServiceCollectionExtensions.IsIdempotent(HttpMethod.Parse(method)).Should().Be(expected);
     }
 
-    // Probed against the live API: repeating any of these after it succeeded succeeds again. The subscription user
-    // calls need a Subscription API key and were not probed.
+    // Probed against the live API: repeating any of these after it succeeded succeeds again. The subscription calls
+    // need a Subscription API key and were not probed; the project ones follow the backend contract, where a repeated
+    // rename returns 200 and archiving or restoring a project already in that state returns 204.
     private static readonly HashSet<string> PutsThatReplaySafely =
     [
         nameof(IManagementApi.UpsertAssetInternalAsync),
@@ -76,6 +77,9 @@ public class ResiliencePipelineTests
         nameof(IManagementApi.UpdateWorkflowInternalAsync),
         nameof(ISubscriptionApi.ActivateSubscriptionUserInternalAsync),
         nameof(ISubscriptionApi.DeactivateSubscriptionUserInternalAsync),
+        nameof(ISubscriptionApi.UpdateSubscriptionProjectInternalAsync),
+        nameof(ISubscriptionApi.ArchiveSubscriptionProjectInternalAsync),
+        nameof(ISubscriptionApi.RestoreSubscriptionProjectInternalAsync),
     ];
 
     [Fact]

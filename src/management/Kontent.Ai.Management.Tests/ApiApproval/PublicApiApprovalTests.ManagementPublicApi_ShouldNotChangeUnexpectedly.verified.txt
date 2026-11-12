@@ -97,6 +97,9 @@ public interface IManagementClient
     Task<IManagementResult<SpaceModel>> CreateSpaceAsync(SpaceCreateModel space, CancellationToken cancellationToken)
     Task<IManagementResult<SpaceModel>> GetSpaceAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult<SpaceModel>> ModifySpaceAsync(Reference identifier, IEnumerable<SpaceReplacePatchModel> changes, CancellationToken cancellationToken)
+    Task<IManagementResult<SubscriptionProjectModel>> CreateSubscriptionProjectAsync(SubscriptionProjectCreateModel project, CancellationToken cancellationToken)
+    Task<IManagementResult<SubscriptionProjectModel>> GetSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<IManagementResult<SubscriptionProjectModel>> UpdateSubscriptionProjectAsync(Guid projectId, SubscriptionProjectUpdateModel project, CancellationToken cancellationToken)
     Task<IManagementResult<SubscriptionUserModel>> GetSubscriptionUserAsync(UserIdentifier identifier, CancellationToken cancellationToken)
     Task<IManagementResult<TaxonomyGroupModel>> CreateTaxonomyGroupAsync(TaxonomyGroupCreateModel taxonomyGroup, CancellationToken cancellationToken)
     Task<IManagementResult<TaxonomyGroupModel>> GetTaxonomyGroupAsync(Reference identifier, CancellationToken cancellationToken)
@@ -108,6 +111,7 @@ public interface IManagementClient
     Task<IManagementResult<WorkflowModel>> CreateWorkflowAsync(WorkflowUpsertModel workflow, CancellationToken cancellationToken)
     Task<IManagementResult<WorkflowModel>> UpdateWorkflowAsync(Reference identifier, WorkflowUpsertModel workflow, CancellationToken cancellationToken)
     Task<IManagementResult> ActivateSubscriptionUserAsync(UserIdentifier identifier, CancellationToken cancellationToken)
+    Task<IManagementResult> ArchiveSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken)
     Task<IManagementResult> CancelPublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, CancellationToken cancellationToken)
     Task<IManagementResult> CancelUnpublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, CancellationToken cancellationToken)
     Task<IManagementResult> ChangeLanguageVariantWorkflowAsync(LanguageVariantIdentifier identifier, ChangeLanguageVariantWorkflowModel changeModel, CancellationToken cancellationToken)
@@ -121,6 +125,7 @@ public interface IManagementClient
     Task<IManagementResult> DeleteEnvironmentAsync(CancellationToken cancellationToken)
     Task<IManagementResult> DeleteLanguageVariantAsync(LanguageVariantIdentifier identifier, CancellationToken cancellationToken)
     Task<IManagementResult> DeleteSpaceAsync(Reference identifier, CancellationToken cancellationToken)
+    Task<IManagementResult> DeleteSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken)
     Task<IManagementResult> DeleteTaxonomyGroupAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult> DeleteWebhookAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult> DeleteWorkflowAsync(Reference identifier, CancellationToken cancellationToken)
@@ -128,6 +133,7 @@ public interface IManagementClient
     Task<IManagementResult> EnableWebhookAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult> MarkEnvironmentAsProductionAsync(MarkAsProductionModel markAsProductionModel, CancellationToken cancellationToken)
     Task<IManagementResult> PublishLanguageVariantAsync(LanguageVariantIdentifier identifier, CancellationToken cancellationToken)
+    Task<IManagementResult> RestoreSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken)
     Task<IManagementResult> SchedulePublishingAndUnpublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, SchedulePublishAndUnpublishModel schedule, CancellationToken cancellationToken)
     Task<IManagementResult> SchedulePublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, ScheduleModel schedule, CancellationToken cancellationToken)
     Task<IManagementResult> ScheduleUnpublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, ScheduleModel schedule, CancellationToken cancellationToken)
@@ -248,6 +254,9 @@ public sealed class ManagementClient : IAsyncDisposable, IDisposable, IManagemen
     Task<IManagementResult<SpaceModel>> CreateSpaceAsync(SpaceCreateModel space, CancellationToken cancellationToken)
     Task<IManagementResult<SpaceModel>> GetSpaceAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult<SpaceModel>> ModifySpaceAsync(Reference identifier, IEnumerable<SpaceReplacePatchModel> changes, CancellationToken cancellationToken)
+    Task<IManagementResult<SubscriptionProjectModel>> CreateSubscriptionProjectAsync(SubscriptionProjectCreateModel project, CancellationToken cancellationToken)
+    Task<IManagementResult<SubscriptionProjectModel>> GetSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<IManagementResult<SubscriptionProjectModel>> UpdateSubscriptionProjectAsync(Guid projectId, SubscriptionProjectUpdateModel project, CancellationToken cancellationToken)
     Task<IManagementResult<SubscriptionUserModel>> GetSubscriptionUserAsync(UserIdentifier identifier, CancellationToken cancellationToken)
     Task<IManagementResult<TaxonomyGroupModel>> CreateTaxonomyGroupAsync(TaxonomyGroupCreateModel taxonomyGroup, CancellationToken cancellationToken)
     Task<IManagementResult<TaxonomyGroupModel>> GetTaxonomyGroupAsync(Reference identifier, CancellationToken cancellationToken)
@@ -259,6 +268,7 @@ public sealed class ManagementClient : IAsyncDisposable, IDisposable, IManagemen
     Task<IManagementResult<WorkflowModel>> CreateWorkflowAsync(WorkflowUpsertModel workflow, CancellationToken cancellationToken)
     Task<IManagementResult<WorkflowModel>> UpdateWorkflowAsync(Reference identifier, WorkflowUpsertModel workflow, CancellationToken cancellationToken)
     Task<IManagementResult> ActivateSubscriptionUserAsync(UserIdentifier identifier, CancellationToken cancellationToken)
+    Task<IManagementResult> ArchiveSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken)
     Task<IManagementResult> CancelPublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, CancellationToken cancellationToken)
     Task<IManagementResult> CancelUnpublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, CancellationToken cancellationToken)
     Task<IManagementResult> ChangeLanguageVariantWorkflowAsync(LanguageVariantIdentifier identifier, ChangeLanguageVariantWorkflowModel changeModel, CancellationToken cancellationToken)
@@ -272,6 +282,7 @@ public sealed class ManagementClient : IAsyncDisposable, IDisposable, IManagemen
     Task<IManagementResult> DeleteEnvironmentAsync(CancellationToken cancellationToken)
     Task<IManagementResult> DeleteLanguageVariantAsync(LanguageVariantIdentifier identifier, CancellationToken cancellationToken)
     Task<IManagementResult> DeleteSpaceAsync(Reference identifier, CancellationToken cancellationToken)
+    Task<IManagementResult> DeleteSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken)
     Task<IManagementResult> DeleteTaxonomyGroupAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult> DeleteWebhookAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult> DeleteWorkflowAsync(Reference identifier, CancellationToken cancellationToken)
@@ -279,6 +290,7 @@ public sealed class ManagementClient : IAsyncDisposable, IDisposable, IManagemen
     Task<IManagementResult> EnableWebhookAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult> MarkEnvironmentAsProductionAsync(MarkAsProductionModel markAsProductionModel, CancellationToken cancellationToken)
     Task<IManagementResult> PublishLanguageVariantAsync(LanguageVariantIdentifier identifier, CancellationToken cancellationToken)
+    Task<IManagementResult> RestoreSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken)
     Task<IManagementResult> SchedulePublishingAndUnpublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, SchedulePublishAndUnpublishModel schedule, CancellationToken cancellationToken)
     Task<IManagementResult> SchedulePublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, ScheduleModel schedule, CancellationToken cancellationToken)
     Task<IManagementResult> ScheduleUnpublishingOfLanguageVariantAsync(LanguageVariantIdentifier identifier, ScheduleModel schedule, CancellationToken cancellationToken)
@@ -1971,6 +1983,17 @@ public sealed class SubscriptionCollectionGroupModel : IEquatable<SubscriptionCo
     SubscriptionCollectionGroupModel <Clone>$()
 
 // Kontent.Ai.Management.Models.Subscription
+public sealed class SubscriptionProjectCreateModel : IEquatable<SubscriptionProjectCreateModel>
+    .ctor()
+    required String LocationId { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(SubscriptionProjectCreateModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    SubscriptionProjectCreateModel <Clone>$()
+
+// Kontent.Ai.Management.Models.Subscription
 public sealed class SubscriptionProjectEnvironmentModel : IEquatable<SubscriptionProjectEnvironmentModel>
     .ctor()
     required Guid Id { get; init; }
@@ -1982,17 +2005,35 @@ public sealed class SubscriptionProjectEnvironmentModel : IEquatable<Subscriptio
     SubscriptionProjectEnvironmentModel <Clone>$()
 
 // Kontent.Ai.Management.Models.Subscription
+public static class SubscriptionProjectLocations
+    const String Au01 = au-01
+    const String Ca01 = ca-01
+    const String Eu01 = eu-01
+    const String Us01 = us-01
+
+// Kontent.Ai.Management.Models.Subscription
 public sealed class SubscriptionProjectModel : IEquatable<SubscriptionProjectModel>
     .ctor()
     required Boolean IsActive { get; init; }
     required Guid Id { get; init; }
     required IReadOnlyList<SubscriptionProjectEnvironmentModel> Environments { get; init; }
+    required String LocationId { get; init; }
     required String Name { get; init; }
     Boolean Equals(Object? obj)
     Boolean Equals(SubscriptionProjectModel? other)
     Int32 GetHashCode()
     String ToString()
     SubscriptionProjectModel <Clone>$()
+
+// Kontent.Ai.Management.Models.Subscription
+public sealed class SubscriptionProjectUpdateModel : IEquatable<SubscriptionProjectUpdateModel>
+    .ctor()
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(SubscriptionProjectUpdateModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    SubscriptionProjectUpdateModel <Clone>$()
 
 // Kontent.Ai.Management.Models.Subscription
 public sealed class SubscriptionUserModel : IEquatable<SubscriptionUserModel>

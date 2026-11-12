@@ -17,6 +17,56 @@ internal interface ISubscriptionApi
         [Header("x-continuation")] string? continuationToken = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Gets a single subscription project.</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    [Get("/projects/{projectId}")]
+    internal Task<IApiResponse<SubscriptionProjectModel>> GetSubscriptionProjectInternalAsync(
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Creates a project in the subscription.</summary>
+    /// <param name="project">The project to create.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    [Post("/projects")]
+    internal Task<IApiResponse<SubscriptionProjectModel>> CreateSubscriptionProjectInternalAsync(
+        [Body] SubscriptionProjectCreateModel project,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Renames a subscription project.</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="project">The new project properties.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    [Put("/projects/{projectId}")]
+    internal Task<IApiResponse<SubscriptionProjectModel>> UpdateSubscriptionProjectInternalAsync(
+        Guid projectId,
+        [Body] SubscriptionProjectUpdateModel project,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a subscription project.</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    [Delete("/projects/{projectId}")]
+    internal Task<IApiResponse> DeleteSubscriptionProjectInternalAsync(
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Archives a subscription project.</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    [Put("/projects/{projectId}/archive")]
+    internal Task<IApiResponse> ArchiveSubscriptionProjectInternalAsync(
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Restores an archived subscription project.</summary>
+    /// <param name="projectId">The project id.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    [Put("/projects/{projectId}/restore")]
+    internal Task<IApiResponse> RestoreSubscriptionProjectInternalAsync(
+        Guid projectId,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Lists one page of the subscription's users.</summary>
     /// <param name="continuationToken">Continuation token from a previous page's response; <c>null</c> for the first page.</param>
     /// <param name="cancellationToken">Token to cancel the request.</param>
