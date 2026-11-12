@@ -24,6 +24,12 @@ public sealed record SubscriptionProjectModel
     public required bool IsActive { get; init; }
 
     /// <summary>
+    /// The data center the project is located in. See <see cref="SubscriptionProjectLocations"/> for the known values.
+    /// </summary>
+    [JsonPropertyName("location_id")]
+    public required string LocationId { get; init; }
+
+    /// <summary>
     /// The project's environments.
     /// </summary>
     [JsonPropertyName("environments")]
