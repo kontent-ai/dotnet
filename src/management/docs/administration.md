@@ -68,8 +68,10 @@ A **workflow** here is the definition — its steps and the scopes it applies to
 
 These resolve against `/v2/subscriptions/{id}` rather than an environment:
 
-`ListSubscriptionProjectsAsync`, `ListSubscriptionUsersAsync`, `GetSubscriptionUserAsync`,
-`ActivateSubscriptionUserAsync`, `DeactivateSubscriptionUserAsync`.
+| Area | Methods |
+|------|---------|
+| **Projects** | `ListSubscriptionProjectsAsync`, `GetSubscriptionProjectAsync`, `CreateSubscriptionProjectAsync`, `UpdateSubscriptionProjectAsync`, `ArchiveSubscriptionProjectAsync`, `RestoreSubscriptionProjectAsync`, `DeleteSubscriptionProjectAsync` |
+| **Users** | `ListSubscriptionUsersAsync`, `GetSubscriptionUserAsync`, `ActivateSubscriptionUserAsync`, `DeactivateSubscriptionUserAsync` |
 
 > [!IMPORTANT]
 > They take a **Subscription API key**, not the Management API key an environment call uses. It is
@@ -87,6 +89,24 @@ await using var client = new ManagementClient(new ManagementOptions
 });
 
 var projects = (await client.ListSubscriptionProjectsAsync()).EnsureSuccess();
+```
+
+A new project is created in a data center. `SubscriptionProjectLocations` names the known ones; another location
+ID, such as a custom data center's, can be passed as a string, and the API rejects one it does not know with `400`.
+A new project starts with only its production environment. Projects are addressed by their `Guid` ID. An archived
+project cannot be renamed until it is restored:
+
+```csharp
+var project = (await client.CreateSubscriptionProjectAsync(new SubscriptionProjectCreateModel
+{
+    Name = "Sample project",
+    LocationId = SubscriptionProjectLocations.Eu01,
+})).EnsureSuccess();
+
+await client.UpdateSubscriptionProjectAsync(project.Id, new SubscriptionProjectUpdateModel { Name = "Renamed project" });
+await client.ArchiveSubscriptionProjectAsync(project.Id);
+await client.RestoreSubscriptionProjectAsync(project.Id);
+await client.DeleteSubscriptionProjectAsync(project.Id);
 ```
 
 A client has one `ApiKey`. If you need both scopes, register two named clients — see

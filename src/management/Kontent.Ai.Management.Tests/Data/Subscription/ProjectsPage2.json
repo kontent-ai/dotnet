@@ -4,6 +4,7 @@
       "id": "30a484c3-12a8-40f8-955b-7a7184d1e494",
       "name": "b",
       "is_active": true,
+      "location_id": "ca-01",
       "environments": [
         {
           "id": "68b4ed00-372a-49f9-b8b0-8ba6ae2b10d1",
@@ -15,6 +16,7 @@
       "id": "3702a7e9-b62a-460b-b87d-f2692c6bcc0f",
       "name": "bb",
       "is_active": true,
+      "location_id": "eu-01",
       "environments": [
         {
           "id": "f73b7f1f-2540-441b-a3ea-b2b3b4eda146",
@@ -30,6 +32,7 @@
       "id": "66733f76-c67d-4eb6-b7f1-f3ae10460b24",
       "name": "bbb",
       "is_active": false,
+      "location_id": "us-01",
       "environments": [
         {
           "id": "33fc4d54-6799-4df1-87ce-bdf71b68aee7",
