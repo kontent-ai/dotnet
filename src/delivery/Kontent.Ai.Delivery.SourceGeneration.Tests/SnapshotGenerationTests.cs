@@ -148,8 +148,8 @@ public class SnapshotGenerationTests
             Snapshot(types: [ContentType("article", Element("title", "text"), Element("tags", "taxonomy"), Element("rank", "number"))]),
             settings: new Dictionary<string, string>
             {
-                ["build_property.KontentModelNamespace"] = "MyApp.Models",
-                ["build_property.KontentModelNullability"] = "Semantic",
+                ["build_property.KontentDeliveryModelNamespace"] = "MyApp.Models",
+                ["build_property.KontentDeliveryModelNullability"] = "Semantic",
             });
 
         run.Diagnostics.Should().BeEmpty();
@@ -163,9 +163,9 @@ public class SnapshotGenerationTests
     }
 
     [Theory]
-    [InlineData("build_property.KontentModelNamespace", "My App", "isn't a valid C# namespace")]
-    [InlineData("build_property.KontentModelNamespace", "App.class", "isn't a valid C# namespace")]
-    [InlineData("build_property.KontentModelNullability", "Loose", "use Strict or Semantic")]
+    [InlineData("build_property.KontentDeliveryModelNamespace", "My App", "isn't a valid C# namespace")]
+    [InlineData("build_property.KontentDeliveryModelNamespace", "App.class", "isn't a valid C# namespace")]
+    [InlineData("build_property.KontentDeliveryModelNullability", "Loose", "use Strict or Semantic")]
     public void Snapshot_InvalidProjectSetting_IsAnError_AndGeneratesNothing(string key, string value, string message)
     {
         var run = RunGenerator(
