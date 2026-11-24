@@ -1,15 +1,15 @@
 <Project>
 
-  <!-- Opt-in: nothing here applies unless the project sets KontentModelSnapshot to a folder made by
+  <!-- Opt-in: nothing here applies unless the project sets KontentModelSnapshotPath to a folder made by
        'kontent model snapshot'. Only the files the models are built from reach the compiler, so a change to a
        taxonomy, language or workflow file doesn't recompile anything. -->
-  <PropertyGroup Condition="'$(KontentModelSnapshot)' != ''">
-    <_KontentModelSnapshotDir>$([MSBuild]::EnsureTrailingSlash('$(KontentModelSnapshot)'))</_KontentModelSnapshotDir>
+  <PropertyGroup Condition="'$(KontentModelSnapshotPath)' != ''">
+    <_KontentModelSnapshotDir>$([MSBuild]::EnsureTrailingSlash('$(KontentModelSnapshotPath)'))</_KontentModelSnapshotDir>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(KontentModelSnapshot)' != ''">
-    <CompilerVisibleProperty Include="KontentModelNamespace" />
-    <CompilerVisibleProperty Include="KontentModelNullability" />
+  <ItemGroup Condition="'$(KontentModelSnapshotPath)' != ''">
+    <CompilerVisibleProperty Include="KontentDeliveryModelNamespace" />
+    <CompilerVisibleProperty Include="KontentDeliveryModelNullability" />
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="KontentSnapshotKind" />
 
     <!-- Listed even when missing, so a wrong path is reported instead of silently generating nothing. -->

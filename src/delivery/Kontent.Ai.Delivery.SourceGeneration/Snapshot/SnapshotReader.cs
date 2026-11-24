@@ -118,16 +118,16 @@ internal sealed record SnapshotSettings(string Namespace, bool SemanticNullabili
 
     public static SnapshotSettings From(AnalyzerConfigOptions options)
     {
-        var @namespace = Value(options, "build_property.KontentModelNamespace") ?? DefaultNamespace;
-        var nullability = Value(options, "build_property.KontentModelNullability") ?? "Strict";
+        var @namespace = Value(options, "build_property.KontentDeliveryModelNamespace") ?? DefaultNamespace;
+        var nullability = Value(options, "build_property.KontentDeliveryModelNullability") ?? "Strict";
 
         var semantic = nullability.Equals("Semantic", StringComparison.OrdinalIgnoreCase);
         if (!semantic && !nullability.Equals("Strict", StringComparison.OrdinalIgnoreCase))
-            return new(@namespace, false, $"KontentModelNullability is '{nullability}'; use Strict or Semantic");
+            return new(@namespace, false, $"KontentDeliveryModelNullability is '{nullability}'; use Strict or Semantic");
 
         return Identifiers.IsValidNamespace(@namespace)
             ? new(@namespace, semantic, null)
-            : new(@namespace, semantic, $"KontentModelNamespace '{@namespace}' isn't a valid C# namespace");
+            : new(@namespace, semantic, $"KontentDeliveryModelNamespace '{@namespace}' isn't a valid C# namespace");
     }
 
     private static string? Value(AnalyzerConfigOptions options, string key) =>

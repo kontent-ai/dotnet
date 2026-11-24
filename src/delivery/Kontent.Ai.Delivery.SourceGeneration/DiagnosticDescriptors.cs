@@ -67,7 +67,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "KontentModelSnapshot names a folder made by 'kontent model snapshot'. Its manifest and its content type and snippet files must be readable, and its format version one this package reads.");
+        description: "KontentModelSnapshotPath names a folder made by 'kontent model snapshot'. Its manifest and its content type and snippet files must be readable, and its format version one this package reads.");
 
     /// <summary>
     /// KDSG006: A snapshot element has no model property.

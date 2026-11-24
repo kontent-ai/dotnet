@@ -100,11 +100,11 @@ internal static class SnapshotPipeline
 
         var manifests = files.Where(static file => file.Kind == SnapshotKind.Manifest).ToList();
         if (manifests.Count != 1)
-            return Unusable(string.Empty, "KontentModelSnapshot must point at one folder made by 'kontent model snapshot'");
+            return Unusable(string.Empty, "KontentModelSnapshotPath must point at one folder made by 'kontent model snapshot'");
 
         var manifest = manifests[0];
         if (manifest.Manifest is not { } content)
-            return Unusable(manifest.Path, $"{manifest.Path}: {manifest.Error}. KontentModelSnapshot must point at a folder made by 'kontent model snapshot'");
+            return Unusable(manifest.Path, $"{manifest.Path}: {manifest.Error}. KontentModelSnapshotPath must point at a folder made by 'kontent model snapshot'");
 
         if (content.FormatVersion.Split('.')[0] != SupportedMajorVersion)
         {
