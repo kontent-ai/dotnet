@@ -879,7 +879,7 @@ public class HybridCacheManagerTests
     private class MockDistributedCache : IDistributedCache
     {
         private readonly Dictionary<string, byte[]> _cache = [];
-        private readonly object _lock = new();
+        private readonly Lock _lock = new();
 
         public byte[]? Get(string key)
         {
