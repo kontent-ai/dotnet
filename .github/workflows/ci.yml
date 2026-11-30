@@ -52,6 +52,27 @@ jobs:
 
           echo "eng/Versions.props untouched."
 
+      # Dependabot raises a transitive dependency by adding a direct PackageReference, and in a
+      # shipped project that becomes a dependency of the published package.
+      - name: Dependabot leaves project files alone
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+
+          changed=$(git diff --name-only "origin/${BASE_REF}...HEAD" -- '*.csproj')
+          if [[ -n "$changed" ]]; then
+            while IFS= read -r file; do
+              echo "::error file=${file}::Dependabot changed a project file. Versions belong in Directory.Packages.props only."
+            done <<< "$changed"
+            echo "Revert the project file changes and push to this branch."
+            exit 1
+          fi
+
+          echo "No project files changed."
+
   build:
     name: Build & test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
