@@ -67,6 +67,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: ZiggyCreatures.*
         update-types: ["version-update:semver-major"]
+      # Runtime band: a major tracks .NET, which global.json holds at 10.
+      - dependency-name: System.Security.Cryptography.Pkcs
+        update-types: ["version-update:semver-major"]
 
   # global.json pins the SDK; roll forward within the .NET 10 line only.
   - package-ecosystem: dotnet-sdk
