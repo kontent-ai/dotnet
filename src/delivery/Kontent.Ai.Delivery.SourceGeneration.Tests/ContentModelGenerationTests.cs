@@ -9,17 +9,17 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Kontent.Ai.Delivery.SourceGeneration.Tests;
 
-public class SnapshotGenerationTests
+public class ContentModelGenerationTests
 {
-    private const string SnapshotKindMetadata = "build_metadata.AdditionalFiles.KontentSnapshotKind";
+    private const string ModelKindMetadata = "build_metadata.AdditionalFiles.KontentModelKind";
     private const string ArticleModel = "KontentModels.Article.g.cs";
 
     private static readonly CSharpParseOptions ParseOptions = new(LanguageVersion.Latest);
 
     [Fact]
-    public void Snapshot_GeneratesAModelPerContentType_AndTheTypeProviderListsIt()
+    public void ContentModel_GeneratesAModelPerContentType_AndTheTypeProviderListsIt()
     {
-        var run = RunGenerator(Snapshot(types: [ContentType("article", Element("title", "text"), Element("body_copy", "rich_text"), Element("hero", "asset"))]));
+        var run = RunGenerator(Folder(types: [ContentType("article", Element("title", "text"), Element("body_copy", "rich_text"), Element("hero", "asset"))]));
 
         run.Diagnostics.Should().BeEmpty();
         run.Source(ArticleModel).Should()
@@ -35,9 +35,9 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
-    public void Snapshot_InlinesSnippetElements_AndDropsGuidelines()
+    public void ContentModel_InlinesSnippetElements_AndDropsGuidelines()
     {
-        var run = RunGenerator(Snapshot(
+        var run = RunGenerator(Folder(
             types: [ContentType("page", Element("headline", "text"), Element("tips", "guidelines"), SnippetReference("metadata", "snippet-id"))],
             snippets: [Snippet("snippet-id", "metadata", Element("metadata__title", "text"), Element("metadata__tips", "guidelines"))]));
 
@@ -50,31 +50,31 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
-    public void Snapshot_SubpagesElement_IsALinkedItemsProperty_AsTheDeliveryApiReportsIt()
+    public void ContentModel_SubpagesElement_IsALinkedItemsProperty_AsTheDeliveryApiReportsIt()
     {
-        var run = RunGenerator(Snapshot(types: [ContentType("page", Element("children", "subpages"))]));
+        var run = RunGenerator(Folder(types: [ContentType("page", Element("children", "subpages"))]));
 
         run.Source("KontentModels.Page.g.cs").Should()
             .Contain("public global::System.Collections.Generic.IEnumerable<global::Kontent.Ai.Delivery.Abstractions.IEmbeddedContent>? Children { get; init; }");
     }
 
     [Fact]
-    public void Snapshot_UnknownElementType_IsSkippedWithAWarningOnItsFile()
+    public void ContentModel_UnknownElementType_IsSkippedWithAWarningOnItsFile()
     {
-        var run = RunGenerator(Snapshot(types: [ContentType("article", Element("title", "text"), Element("rating", "star_rating"))]));
+        var run = RunGenerator(Folder(types: [ContentType("article", Element("title", "text"), Element("rating", "star_rating"))]));
 
         var warning = run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG006").Which;
         warning.Severity.Should().Be(DiagnosticSeverity.Warning);
         warning.GetMessage().Should().Contain("'star_rating'").And.Contain("'rating'");
-        warning.Location.GetLineSpan().Path.Should().Be("model-snapshot/types/article.json");
+        warning.Location.GetLineSpan().Path.Should().Be("content-model/types/article.json");
         run.Source(ArticleModel).Should().Contain("Title { get; init; }").And.NotContain("Rating");
     }
 
     [Fact]
-    public void Snapshot_ElementNamedLikeItsContentType_IsSkipped_SoTheModelCompiles()
+    public void ContentModel_ElementNamedLikeItsContentType_IsSkipped_SoTheModelCompiles()
     {
         // A member may not share its record's name (CS0542).
-        var run = RunGenerator(Snapshot(types: [ContentType("title", Element("title", "text"), Element("subtitle", "text"))]));
+        var run = RunGenerator(Folder(types: [ContentType("title", Element("title", "text"), Element("subtitle", "text"))]));
 
         run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG006")
             .Which.GetMessage().Should().Contain("the name of the record itself");
@@ -82,9 +82,9 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
-    public void Snapshot_ElementsProducingOneIdentifier_KeepTheFirst()
+    public void ContentModel_ElementsProducingOneIdentifier_KeepTheFirst()
     {
-        var run = RunGenerator(Snapshot(types: [ContentType("article", Element("my_element", "text"), Element("my__element", "number"))]));
+        var run = RunGenerator(Folder(types: [ContentType("article", Element("my_element", "text"), Element("my__element", "number"))]));
 
         run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG006")
             .Which.GetMessage().Should().Contain("'my__element' and 'my_element' both produce the identifier 'MyElement'");
@@ -92,9 +92,9 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
-    public void Snapshot_ContentTypesProducingOneClassName_TheFirstCodenameInOrdinalOrderKeepsIt()
+    public void ContentModel_ContentTypesProducingOneClassName_TheFirstCodenameInOrdinalOrderKeepsIt()
     {
-        var run = RunGenerator(Snapshot(types: [ContentType("my_type", Element("a", "text")), ContentType("my__type", Element("b", "text"))]));
+        var run = RunGenerator(Folder(types: [ContentType("my_type", Element("a", "text")), ContentType("my__type", Element("b", "text"))]));
 
         run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG007")
             .Which.GetMessage().Should().Contain("'my_type'").And.Contain("'my__type'");
@@ -103,7 +103,7 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
-    public void Snapshot_AndADeclaredModelForOneContentType_IsADuplicateCodename()
+    public void ContentModel_AndADeclaredModelForOneContentType_IsADuplicateCodename()
     {
         var declared = """
             using Kontent.Ai.Delivery.Attributes;
@@ -114,15 +114,15 @@ public class SnapshotGenerationTests
             public partial record Article;
             """;
 
-        var run = RunGenerator(Snapshot(types: [ContentType("article", Element("title", "text"))]), declared);
+        var run = RunGenerator(Folder(types: [ContentType("article", Element("title", "text"))]), declared);
 
         run.Diagnostics.Where(d => d.Id == "KDSG001").Should().HaveCount(2)
-            .And.AllSatisfy(d => d.GetMessage().Should().Contain("Article, Article (snapshot article.json)"));
+            .And.AllSatisfy(d => d.GetMessage().Should().Contain("Article, Article (content model folder, types/article.json)"));
         run.Provider.Should().NotContain("\"article\"");
     }
 
     [Fact]
-    public void Snapshot_AndDeclaredModelsForDifferentContentTypes_ShareOneTypeProvider()
+    public void ContentModel_AndDeclaredModelsForDifferentContentTypes_ShareOneTypeProvider()
     {
         var declared = """
             using Kontent.Ai.Delivery.Attributes;
@@ -133,7 +133,7 @@ public class SnapshotGenerationTests
             public sealed class Author;
             """;
 
-        var run = RunGenerator(Snapshot(types: [ContentType("article", Element("title", "text"))]), declared);
+        var run = RunGenerator(Folder(types: [ContentType("article", Element("title", "text"))]), declared);
 
         run.Diagnostics.Should().BeEmpty();
         run.Provider.Should()
@@ -142,10 +142,10 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
-    public void Snapshot_ProjectSettings_SetTheNamespaceAndNullability()
+    public void ContentModel_ProjectSettings_SetTheNamespaceAndNullability()
     {
         var run = RunGenerator(
-            Snapshot(types: [ContentType("article", Element("title", "text"), Element("tags", "taxonomy"), Element("rank", "number"))]),
+            Folder(types: [ContentType("article", Element("title", "text"), Element("tags", "taxonomy"), Element("rank", "number"))]),
             settings: new Dictionary<string, string>
             {
                 ["build_property.KontentDeliveryModelNamespace"] = "MyApp.Models",
@@ -166,10 +166,10 @@ public class SnapshotGenerationTests
     [InlineData("build_property.KontentDeliveryModelNamespace", "My App", "isn't a valid C# namespace")]
     [InlineData("build_property.KontentDeliveryModelNamespace", "App.class", "isn't a valid C# namespace")]
     [InlineData("build_property.KontentDeliveryModelNullability", "Loose", "use Strict or Semantic")]
-    public void Snapshot_InvalidProjectSetting_IsAnError_AndGeneratesNothing(string key, string value, string message)
+    public void ContentModel_InvalidProjectSetting_IsAnError_AndGeneratesNothing(string key, string value, string message)
     {
         var run = RunGenerator(
-            Snapshot(types: [ContentType("article", Element("title", "text"))]),
+            Folder(types: [ContentType("article", Element("title", "text"))]),
             settings: new Dictionary<string, string> { [key] = value });
 
         run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG005")
@@ -183,48 +183,48 @@ public class SnapshotGenerationTests
     [InlineData("""{ "format_version": "1.0" }""", "'kinds' is missing")]
     [InlineData("""{ "name": "my-web-app" }""", "'format_version' is missing")]
     [InlineData("""{ "format_version": """, "invalid JSON")]
-    public void Snapshot_UnusableManifest_IsAnError_AndGeneratesNothing(string manifest, string message)
+    public void ContentModel_UnusableManifest_IsAnError_AndGeneratesNothing(string manifest, string message)
     {
-        var run = RunGenerator(Snapshot(manifest: manifest, types: [ContentType("article", Element("title", "text"))]));
+        var run = RunGenerator(Folder(manifest: manifest, types: [ContentType("article", Element("title", "text"))]));
 
         var error = run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG005").Which;
         error.Severity.Should().Be(DiagnosticSeverity.Error);
         error.GetMessage().Should().Contain(message);
-        error.Location.GetLineSpan().Path.Should().Be("model-snapshot/manifest.json");
+        error.Location.GetLineSpan().Path.Should().Be("content-model/manifest.json");
         run.HintNames.Should().NotContain(ArticleModel).And.NotContain("GeneratedTypeProvider.g.cs");
     }
 
     [Fact]
-    public void Snapshot_MissingManifest_SaysWhereTheSnapshotShouldBe()
+    public void ContentModel_MissingManifest_SaysWhereTheFolderShouldBe()
     {
         // The package's targets list manifest.json even when it doesn't exist, so a wrong path reads as a missing file.
-        var run = RunGenerator([new SnapshotText("model-snapshot/manifest.json", "manifest", null)]);
+        var run = RunGenerator([new FolderFile("content-model/manifest.json", "manifest", null)]);
 
         run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG005")
-            .Which.GetMessage().Should().Contain("missing or can't be read").And.Contain("kontent model snapshot");
+            .Which.GetMessage().Should().Contain("missing or can't be read").And.Contain("kontent model pull");
     }
 
     [Fact]
-    public void Snapshot_MalformedContentTypeFile_IsAnErrorNamingTheFile_AndTheOtherModelsStillGenerate()
+    public void ContentModel_MalformedContentTypeFile_IsAnErrorNamingTheFile_AndTheOtherModelsStillGenerate()
     {
-        var run = RunGenerator(Snapshot(types:
+        var run = RunGenerator(Folder(types:
         [
             ContentType("article", Element("title", "text")),
-            new SnapshotText("model-snapshot/types/broken.json", "types", """{ "codename": "broken", """),
+            new FolderFile("content-model/types/broken.json", "types", """{ "codename": "broken", """),
         ]));
 
         run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG005")
-            .Which.GetMessage().Should().Contain("model-snapshot/types/broken.json").And.Contain("invalid JSON");
+            .Which.GetMessage().Should().Contain("content-model/types/broken.json").And.Contain("invalid JSON");
         run.HintNames.Should().Contain(ArticleModel);
     }
 
     [Fact]
-    public void Snapshot_AcceptsWindowsLineEndings()
+    public void ContentModel_AcceptsWindowsLineEndings()
     {
         // Git on Windows may convert line endings on checkout.
         var json = ContentType("article", Element("title", "text")).Content!.Replace("\n", "\r\n");
 
-        var run = RunGenerator(Snapshot(types: [new SnapshotText("model-snapshot/types/article.json", "types", json)]));
+        var run = RunGenerator(Folder(types: [new FolderFile("content-model/types/article.json", "types", json)]));
 
         run.Diagnostics.Should().BeEmpty();
         run.Source(ArticleModel).Should().Contain("Title { get; init; }");
@@ -234,17 +234,17 @@ public class SnapshotGenerationTests
     public void ContentModelIds_DoNotChangeTheGeneratedCode()
     {
         // An export/import gives a content model new ids, and a sync gives them to what it adds. Delivery models are
-        // keyed by codename, so a snapshot of either environment has to generate the same code.
-        var snapshot = SampleSnapshot();
-        var sameModelOtherIds = snapshot
-            .Select(file => new SnapshotText(file.Path, file.Kind, file.Content!
+        // keyed by codename, so a folder pulled from either environment has to generate the same code.
+        var folder = SampleFolder();
+        var sameModelOtherIds = folder
+            .Select(file => new FolderFile(file.Path, file.Kind, file.Content!
                 .Replace("-id\"", "-id-in-another-environment\"")
                 .Replace("000000000001", "000000000002")
                 .Replace("2026-01-01T00:00:00Z", "2026-06-30T12:00:00Z")))
             .ToImmutableArray();
-        sameModelOtherIds.Select(file => file.Content).Should().NotIntersectWith(snapshot.Select(file => file.Content));
+        sameModelOtherIds.Select(file => file.Content).Should().NotIntersectWith(folder.Select(file => file.Content));
 
-        var original = RunGenerator(snapshot);
+        var original = RunGenerator(folder);
         var other = RunGenerator(sameModelOtherIds);
 
         other.Diagnostics.Should().BeEmpty();
@@ -252,7 +252,7 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
-    public void WithoutSnapshot_OtherAdditionalFilesChangeNothing()
+    public void WithoutContentModel_OtherAdditionalFilesChangeNothing()
     {
         var declared = """
             using Kontent.Ai.Delivery.Attributes;
@@ -264,7 +264,7 @@ public class SnapshotGenerationTests
             """;
 
         var withoutFiles = RunGenerator([], declared);
-        var withUnrelatedFile = RunGenerator([new SnapshotText("stylecop.json", string.Empty, "{}")], declared);
+        var withUnrelatedFile = RunGenerator([new FolderFile("stylecop.json", string.Empty, "{}")], declared);
 
         withUnrelatedFile.Diagnostics.Should().BeEmpty();
         withUnrelatedFile.HintNames.Should().BeEquivalentTo("ContentTypeCodenameAttribute.g.cs", "GeneratedTypeProvider.g.cs");
@@ -272,51 +272,51 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
-    public void EditingCSharp_NeitherRereadsTheSnapshotNorRewritesAModel()
+    public void EditingCSharp_NeitherRereadsTheFolderNorRewritesAModel()
     {
-        var run = RunGenerator(SampleSnapshot(), "namespace App; public class Service { }");
+        var run = RunGenerator(SampleFolder(), "namespace App; public class Service { }");
 
         var edited = run.Input.ReplaceSyntaxTree(
             run.Input.SyntaxTrees.Single(),
             CSharpSyntaxTree.ParseText("namespace App; public class Service { public int Count { get; set; } }", ParseOptions));
         var rerun = run.Driver.RunGenerators(edited).GetRunResult().Results.Single();
 
-        Reasons(rerun, "SnapshotFiles").Should().NotBeEmpty().And.OnlyContain(reason => reason == IncrementalStepRunReason.Cached);
-        Reasons(rerun, "SnapshotModels").Should().NotBeEmpty().And.OnlyContain(reason => reason == IncrementalStepRunReason.Cached);
-        Reasons(rerun, "SnapshotOutputs").Should().NotBeEmpty().And.OnlyContain(reason => reason == IncrementalStepRunReason.Cached);
+        Reasons(rerun, "ContentModelFiles").Should().NotBeEmpty().And.OnlyContain(reason => reason == IncrementalStepRunReason.Cached);
+        Reasons(rerun, "Models").Should().NotBeEmpty().And.OnlyContain(reason => reason == IncrementalStepRunReason.Cached);
+        Reasons(rerun, "ModelOutputs").Should().NotBeEmpty().And.OnlyContain(reason => reason == IncrementalStepRunReason.Cached);
     }
 
     [Fact]
     public void EditingOneContentTypeFile_RebuildsOnlyThatModel()
     {
-        var files = SampleSnapshot();
+        var files = SampleFolder();
         var run = RunGenerator(files);
 
         var article = files.Single(file => file.Path.EndsWith("article.json", StringComparison.Ordinal));
         var driver = run.Driver.ReplaceAdditionalText(article, ContentType("article", Element("title", "text"), Element("summary", "text")));
         var rerun = driver.RunGenerators(run.Input).GetRunResult().Results.Single();
 
-        Reasons(rerun, "SnapshotFiles").Count(reason => reason == IncrementalStepRunReason.Modified).Should().Be(1);
-        Reasons(rerun, "SnapshotModels").Count(reason => reason == IncrementalStepRunReason.Modified).Should().Be(1);
-        Reasons(rerun, "SnapshotOutputs").Count(reason => reason == IncrementalStepRunReason.Modified).Should().Be(1);
+        Reasons(rerun, "ContentModelFiles").Count(reason => reason == IncrementalStepRunReason.Modified).Should().Be(1);
+        Reasons(rerun, "Models").Count(reason => reason == IncrementalStepRunReason.Modified).Should().Be(1);
+        Reasons(rerun, "ModelOutputs").Count(reason => reason == IncrementalStepRunReason.Modified).Should().Be(1);
         rerun.GeneratedSources.Single(source => source.HintName == ArticleModel).SourceText.ToString().Should().Contain("Summary");
     }
 
     [Fact]
     public void EditingASnippet_RewritesOnlyTheModelsThatUseIt()
     {
-        var files = SampleSnapshot();
+        var files = SampleFolder();
         var run = RunGenerator(files);
 
         var snippet = files.Single(file => file.Kind == "snippets");
         var driver = run.Driver.ReplaceAdditionalText(snippet, Snippet("snippet-id", "metadata", Element("metadata__title", "text"), Element("metadata__image", "asset")));
         var rerun = driver.RunGenerators(run.Input).GetRunResult().Results.Single();
 
-        Reasons(rerun, "SnapshotOutputs").Count(reason => reason == IncrementalStepRunReason.Modified).Should().Be(1);
+        Reasons(rerun, "ModelOutputs").Count(reason => reason == IncrementalStepRunReason.Modified).Should().Be(1);
         rerun.GeneratedSources.Single(source => source.HintName == "KontentModels.Page.g.cs").SourceText.ToString().Should().Contain("MetadataImage");
     }
 
-    private static ImmutableArray<SnapshotText> SampleSnapshot() => Snapshot(
+    private static ImmutableArray<FolderFile> SampleFolder() => Folder(
         types:
         [
             ContentType("article", Element("title", "text")),
@@ -325,17 +325,17 @@ public class SnapshotGenerationTests
         ],
         snippets: [Snippet("snippet-id", "metadata", Element("metadata__title", "text"))]);
 
-    private static ImmutableArray<SnapshotText> Snapshot(
-        IEnumerable<SnapshotText>? types = null,
-        IEnumerable<SnapshotText>? snippets = null,
+    private static ImmutableArray<FolderFile> Folder(
+        IEnumerable<FolderFile>? types = null,
+        IEnumerable<FolderFile>? snippets = null,
         string manifest = """{ "format_version": "1.0", "environment_id": "00000000-0000-0000-0000-000000000001", "kinds": ["types", "snippets"] }""") =>
-        [new SnapshotText("model-snapshot/manifest.json", "manifest", manifest), .. types ?? [], .. snippets ?? []];
+        [new FolderFile("content-model/manifest.json", "manifest", manifest), .. types ?? [], .. snippets ?? []];
 
-    private static SnapshotText ContentType(string codename, params string[] elements) =>
-        new($"model-snapshot/types/{codename}.json", "types", Entity($"{codename}-id", codename, elements));
+    private static FolderFile ContentType(string codename, params string[] elements) =>
+        new($"content-model/types/{codename}.json", "types", Entity($"{codename}-id", codename, elements));
 
-    private static SnapshotText Snippet(string id, string codename, params string[] elements) =>
-        new($"model-snapshot/snippets/{codename}.json", "snippets", Entity(id, codename, elements));
+    private static FolderFile Snippet(string id, string codename, params string[] elements) =>
+        new($"content-model/snippets/{codename}.json", "snippets", Entity(id, codename, elements));
 
     private static string Entity(string id, string codename, string[] elements) => $$"""
         {
@@ -362,7 +362,7 @@ public class SnapshotGenerationTests
         result.TrackedSteps[step].SelectMany(run => run.Outputs).Select(output => output.Reason);
 
     private static GeneratorRun RunGenerator(
-        IEnumerable<SnapshotText> files,
+        IEnumerable<FolderFile> files,
         string source = "namespace App;",
         IReadOnlyDictionary<string, string>? settings = null)
     {
@@ -414,8 +414,8 @@ public class SnapshotGenerationTests
         public string Source(string hintName) => Result.GeneratedSources.Single(source => source.HintName == hintName).SourceText.ToString();
     }
 
-    /// <summary>A file the package's targets pass as an AdditionalFile, with the snapshot folder it came from.</summary>
-    private sealed class SnapshotText(string path, string kind, string? content) : AdditionalText
+    /// <summary>A file the package's targets pass as an AdditionalFile, with the kind folder it came from.</summary>
+    private sealed class FolderFile(string path, string kind, string? content) : AdditionalText
     {
         public string Kind { get; } = kind;
 
@@ -436,8 +436,8 @@ public class SnapshotGenerationTests
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => None;
 
         public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) =>
-            textFile is SnapshotText { Kind.Length: > 0 } snapshot
-                ? new TestOptions(new Dictionary<string, string> { [SnapshotKindMetadata] = snapshot.Kind })
+            textFile is FolderFile { Kind.Length: > 0 } file
+                ? new TestOptions(new Dictionary<string, string> { [ModelKindMetadata] = file.Kind })
                 : None;
     }
 

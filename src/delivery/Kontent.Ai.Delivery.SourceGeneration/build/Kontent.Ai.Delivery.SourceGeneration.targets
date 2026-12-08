@@ -1,24 +1,24 @@
 <Project>
 
-  <!-- Opt-in: nothing here applies unless the project sets KontentModelSnapshotPath to a folder made by
-       'kontent model snapshot'. Only the files the models are built from reach the compiler, so a change to a
+  <!-- Opt-in: nothing here applies unless the project sets KontentModelPath to a folder made by
+       'kontent model pull'. Only the files the models are built from reach the compiler, so a change to a
        taxonomy, language or workflow file doesn't recompile anything. -->
-  <PropertyGroup Condition="'$(KontentModelSnapshotPath)' != ''">
-    <_KontentModelSnapshotDir>$([MSBuild]::EnsureTrailingSlash('$(KontentModelSnapshotPath)'))</_KontentModelSnapshotDir>
+  <PropertyGroup Condition="'$(KontentModelPath)' != ''">
+    <_KontentModelDir>$([MSBuild]::EnsureTrailingSlash('$(KontentModelPath)'))</_KontentModelDir>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(KontentModelSnapshotPath)' != ''">
+  <ItemGroup Condition="'$(KontentModelPath)' != ''">
     <CompilerVisibleProperty Include="KontentDeliveryModelNamespace" />
     <CompilerVisibleProperty Include="KontentDeliveryModelNullability" />
-    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="KontentSnapshotKind" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="KontentModelKind" />
 
     <!-- Listed even when missing, so a wrong path is reported instead of silently generating nothing. -->
-    <AdditionalFiles Include="$(_KontentModelSnapshotDir)manifest.json" KontentSnapshotKind="manifest" />
-    <AdditionalFiles Include="$(_KontentModelSnapshotDir)types/*.json" KontentSnapshotKind="types" />
-    <AdditionalFiles Include="$(_KontentModelSnapshotDir)snippets/*.json" KontentSnapshotKind="snippets" />
+    <AdditionalFiles Include="$(_KontentModelDir)manifest.json" KontentModelKind="manifest" />
+    <AdditionalFiles Include="$(_KontentModelDir)types/*.json" KontentModelKind="types" />
+    <AdditionalFiles Include="$(_KontentModelDir)snippets/*.json" KontentModelKind="snippets" />
 
     <!-- The Web and Worker SDKs copy every *.json in the project to the output and publish folders. -->
-    <Content Remove="$(_KontentModelSnapshotDir)**" />
+    <Content Remove="$(_KontentModelDir)**" />
   </ItemGroup>
 
 </Project>

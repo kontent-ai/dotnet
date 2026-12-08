@@ -3,61 +3,61 @@ using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
-namespace Kontent.Ai.Delivery.SourceGeneration.Snapshot;
+namespace Kontent.Ai.Delivery.SourceGeneration.ContentModel;
 
-/// <summary>Whether models are generated: the project names a snapshot and it can be read.</summary>
-internal sealed record SnapshotStatus(bool IsActive, ModelDiagnosticInfo? Error);
+/// <summary>Whether models are generated: the project names a content model folder and it can be read.</summary>
+internal sealed record ContentModelStatus(bool IsActive, ModelDiagnosticInfo? Error);
 
 /// <summary>A model to emit. <see cref="ClassOwner"/> is the codename that won its class name, which another content type can sanitize to as well.</summary>
-internal sealed record SnapshotOutput(ModelSpec Model, bool IsActive, string? ClassOwner)
+internal sealed record ModelOutput(ModelSpec Model, bool IsActive, string? ClassOwner)
 {
     public bool IsEmitted => IsActive && Model.ClassName is not null && ClassOwner == Model.Codename;
 }
 
 /// <summary>A generated model, as the type provider needs to list it.</summary>
-internal sealed record SnapshotModelEntry(string Codename, string FullyQualifiedName, string ClassName, string FilePath);
+internal sealed record GeneratedModelEntry(string Codename, string FullyQualifiedName, string ClassName, string FilePath);
 
 /// <summary>
-/// Generates a model per content type in the project's content model snapshot, and hands the type provider the
-/// list of what it generated. Without a snapshot it produces nothing.
+/// Generates a model per content type in the project's content model folder, and hands the type provider the
+/// list of what it generated. Without one it produces nothing.
 /// </summary>
 /// <remarks>
 /// Every step carries plain records, so the driver can tell an unchanged step from a changed one. Typing in a C#
-/// file changes none of these inputs, so no JSON is read and no model is rewritten. A changed snapshot file
+/// file changes none of these inputs, so no JSON is read and no model is rewritten. A changed file in the folder
 /// re-reads that file only, and a changed snippet rewrites only the models whose output it changes.
 /// </remarks>
-internal static class SnapshotPipeline
+internal static class ContentModelPipeline
 {
-    public const string FilesStep = "SnapshotFiles";
-    public const string ModelsStep = "SnapshotModels";
-    public const string OutputsStep = "SnapshotOutputs";
+    public const string FilesStep = "ContentModelFiles";
+    public const string ModelsStep = "Models";
+    public const string OutputsStep = "ModelOutputs";
 
     private const string SupportedMajorVersion = "1";
 
-    public static IncrementalValueProvider<EquatableArray<SnapshotModelEntry>> Register(IncrementalGeneratorInitializationContext context)
+    public static IncrementalValueProvider<EquatableArray<GeneratedModelEntry>> Register(IncrementalGeneratorInitializationContext context)
     {
         var files = context.AdditionalTextsProvider
             .Combine(context.AnalyzerConfigOptionsProvider)
-            .Select(static (pair, ct) => SnapshotReader.Read(pair.Left, pair.Right.GetOptions(pair.Left), ct))
+            .Select(static (pair, ct) => ContentModelReader.Read(pair.Left, pair.Right.GetOptions(pair.Left), ct))
             .Where(static file => file is not null)
             .Select(static (file, _) => file!)
             .WithTrackingName(FilesStep);
 
         var settings = context.AnalyzerConfigOptionsProvider
-            .Select(static (options, _) => SnapshotSettings.From(options.GlobalOptions));
+            .Select(static (options, _) => ModelSettings.From(options.GlobalOptions));
 
         var status = files.Collect()
             .Combine(settings)
             .Select(static (input, _) => Check(input.Left, input.Right));
 
         var snippets = files
-            .Where(static file => file is { Kind: SnapshotKind.Snippet, Entity: not null })
+            .Where(static file => file is { Kind: ContentModelFileKind.Snippet, Entity: not null })
             .Select(static (file, _) => file.Entity!)
             .Collect()
             .Select(static (all, _) => all.ToEquatableArray());
 
         var models = files
-            .Where(static file => file.Kind == SnapshotKind.Type)
+            .Where(static file => file.Kind == ContentModelFileKind.Type)
             .Combine(snippets)
             .Combine(settings)
             .Select(static (input, _) => ModelBuilder.Build(input.Left.Left, input.Left.Right, input.Right))
@@ -68,15 +68,15 @@ internal static class SnapshotPipeline
         var outputs = models
             .Combine(classOwners)
             .Combine(status)
-            .Select(static (input, _) => new SnapshotOutput(
+            .Select(static (input, _) => new ModelOutput(
                 input.Left.Left,
                 input.Right.IsActive,
                 OwnerOf(input.Left.Right, input.Left.Left.ClassName)))
             .WithTrackingName(OutputsStep);
 
-        context.RegisterSourceOutput(status, static (spc, snapshot) =>
+        context.RegisterSourceOutput(status, static (spc, contentModel) =>
         {
-            if (snapshot.Error is { } error)
+            if (contentModel.Error is { } error)
                 spc.ReportDiagnostic(ToDiagnostic(error));
         });
 
@@ -84,27 +84,27 @@ internal static class SnapshotPipeline
 
         return outputs
             .Where(static output => output.IsEmitted)
-            .Select(static (output, _) => new SnapshotModelEntry(
+            .Select(static (output, _) => new GeneratedModelEntry(
                 output.Model.Codename, output.Model.FullyQualifiedName, output.Model.ClassName!, output.Model.FilePath))
             .Collect()
             .Select(static (all, _) => all.ToEquatableArray());
     }
 
-    private static SnapshotStatus Check(ImmutableArray<SnapshotFile> files, SnapshotSettings settings)
+    private static ContentModelStatus Check(ImmutableArray<ContentModelFile> files, ModelSettings settings)
     {
         if (files.IsEmpty)
-            return new SnapshotStatus(false, null);
+            return new ContentModelStatus(false, null);
 
         if (settings.Error is { } settingsError)
             return Unusable(string.Empty, settingsError);
 
-        var manifests = files.Where(static file => file.Kind == SnapshotKind.Manifest).ToList();
+        var manifests = files.Where(static file => file.Kind == ContentModelFileKind.Manifest).ToList();
         if (manifests.Count != 1)
-            return Unusable(string.Empty, "KontentModelSnapshotPath must point at one folder made by 'kontent model snapshot'");
+            return Unusable(string.Empty, "KontentModelPath must point at one folder made by 'kontent model pull'");
 
         var manifest = manifests[0];
         if (manifest.Manifest is not { } content)
-            return Unusable(manifest.Path, $"{manifest.Path}: {manifest.Error}. KontentModelSnapshotPath must point at a folder made by 'kontent model snapshot'");
+            return Unusable(manifest.Path, $"{manifest.Path}: {manifest.Error}. KontentModelPath must point at a folder made by 'kontent model pull'");
 
         if (content.FormatVersion.Split('.')[0] != SupportedMajorVersion)
         {
@@ -114,11 +114,11 @@ internal static class SnapshotPipeline
 
         var missing = new[] { "types", "snippets" }.Where(kind => !content.Kinds.Contains(kind)).ToList();
         return missing.Count == 0
-            ? new SnapshotStatus(true, null)
-            : Unusable(manifest.Path, $"{manifest.Path}: the snapshot doesn't contain {string.Join(" or ", missing)}");
+            ? new ContentModelStatus(true, null)
+            : Unusable(manifest.Path, $"{manifest.Path}: the content model folder doesn't contain {string.Join(" or ", missing)}");
     }
 
-    private static SnapshotStatus Unusable(string path, string message) =>
+    private static ContentModelStatus Unusable(string path, string message) =>
         new(false, new ModelDiagnosticInfo(ModelDiagnostic.Unusable, path, message));
 
     /// <summary>
@@ -136,7 +136,7 @@ internal static class SnapshotPipeline
     private static string? OwnerOf(EquatableArray<ClassClaim> claims, string? className) =>
         claims.FirstOrDefault(claim => claim.ClassName == className)?.Codename;
 
-    private static void Emit(SourceProductionContext context, SnapshotOutput output)
+    private static void Emit(SourceProductionContext context, ModelOutput output)
     {
         if (!output.IsActive)
             return;
@@ -164,9 +164,9 @@ internal static class SnapshotPipeline
     {
         var descriptor = info.Kind switch
         {
-            ModelDiagnostic.ElementSkipped => DiagnosticDescriptors.SnapshotElementSkipped,
-            ModelDiagnostic.ContentTypeSkipped => DiagnosticDescriptors.SnapshotContentTypeSkipped,
-            _ => DiagnosticDescriptors.SnapshotUnusable,
+            ModelDiagnostic.ElementSkipped => DiagnosticDescriptors.ElementSkipped,
+            ModelDiagnostic.ContentTypeSkipped => DiagnosticDescriptors.ContentTypeSkipped,
+            _ => DiagnosticDescriptors.ContentModelUnusable,
         };
 
         var location = info.FilePath.Length == 0

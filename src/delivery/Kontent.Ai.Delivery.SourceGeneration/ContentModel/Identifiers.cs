@@ -1,15 +1,15 @@
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 
-namespace Kontent.Ai.Delivery.SourceGeneration.Snapshot;
+namespace Kontent.Ai.Delivery.SourceGeneration.ContentModel;
 
 internal static class Identifiers
 {
     /// <summary>
     /// Turns a codename into a PascalCase identifier the way the model generator tool does
     /// (<c>TextHelpers.GetValidPascalCaseIdentifierName</c>), so a model keeps its name when a project moves from
-    /// the tool to the snapshot. Anything but an ASCII letter or digit separates words, leading digits are dropped,
-    /// and null means nothing usable is left.
+    /// the tool to the content model folder. Anything but an ASCII letter or digit separates words, leading digits
+    /// are dropped, and null means nothing usable is left.
     /// </summary>
     public static string? ToPascalCase(string codename)
     {

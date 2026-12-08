@@ -1,4 +1,4 @@
-namespace Kontent.Ai.Delivery.SourceGeneration.Snapshot;
+namespace Kontent.Ai.Delivery.SourceGeneration.ContentModel;
 
 internal sealed record ModelProperty(string Codename, string Identifier, string ConstantIdentifier, string TypeName, string? Initializer);
 
@@ -25,7 +25,7 @@ internal sealed record ModelSpec(
 }
 
 /// <summary>
-/// Turns a snapshot content type into a Delivery model. The rules are the model generator tool's Delivery mode
+/// Turns a Management API content type into a Delivery model. The rules are the model generator tool's Delivery mode
 /// (<c>Property</c>, <c>ClassDefinition</c>, <c>SnippetExpander</c>), so the same content model produces the same
 /// members whichever one generates it; the messages are the tool's too.
 /// </summary>
@@ -52,7 +52,7 @@ internal static class ModelBuilder
         ["custom"] = new("string?", "string?", null),
     };
 
-    public static ModelSpec Build(SnapshotFile typeFile, EquatableArray<SnapshotEntity> snippets, SnapshotSettings settings)
+    public static ModelSpec Build(ContentModelFile typeFile, EquatableArray<ContentModelEntity> snippets, ModelSettings settings)
     {
         if (typeFile.Entity is not { } contentType)
         {
@@ -113,9 +113,9 @@ internal static class ModelBuilder
         return new ModelSpec(contentType.Codename, className, settings.Namespace, typeFile.Path, properties.ToEquatableArray(), diagnostics.ToEquatableArray());
     }
 
-    private static IEnumerable<SnapshotElement> ExpandSnippets(
-        EquatableArray<SnapshotElement> elements,
-        EquatableArray<SnapshotEntity> snippets,
+    private static IEnumerable<ContentModelElement> ExpandSnippets(
+        EquatableArray<ContentModelElement> elements,
+        EquatableArray<ContentModelEntity> snippets,
         Action<string> warn)
     {
         foreach (var element in elements)
@@ -167,7 +167,7 @@ internal static class ModelBuilder
             : $"'{codename}' and '{owner}' both produce the identifier '{identifier}'";
     }
 
-    private static ModelSpec Skipped(SnapshotFile file, string codename, SnapshotSettings settings, ModelDiagnosticInfo reason) =>
+    private static ModelSpec Skipped(ContentModelFile file, string codename, ModelSettings settings, ModelDiagnosticInfo reason) =>
         new(codename, null, settings.Namespace, file.Path, EquatableArray<ModelProperty>.Empty, new[] { reason }.ToEquatableArray());
 
     private static ElementMapping Collection(string elementType) =>

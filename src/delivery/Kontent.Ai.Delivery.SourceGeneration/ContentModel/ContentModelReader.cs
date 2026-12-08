@@ -2,9 +2,9 @@ using System.Text.Json;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-namespace Kontent.Ai.Delivery.SourceGeneration.Snapshot;
+namespace Kontent.Ai.Delivery.SourceGeneration.ContentModel;
 
-internal enum SnapshotKind
+internal enum ContentModelFileKind
 {
     Manifest,
     Type,
@@ -12,43 +12,43 @@ internal enum SnapshotKind
 }
 
 /// <summary>A content type or snippet element. <see cref="SnippetId"/> is set for an element of type <c>snippet</c>.</summary>
-internal sealed record SnapshotElement(string Codename, string Type, string? SnippetId);
+internal sealed record ContentModelElement(string Codename, string Type, string? SnippetId);
 
 /// <summary>A content type or a snippet: both are a codename and a list of elements.</summary>
-internal sealed record SnapshotEntity(string Id, string Codename, EquatableArray<SnapshotElement> Elements);
+internal sealed record ContentModelEntity(string Id, string Codename, EquatableArray<ContentModelElement> Elements);
 
-internal sealed record SnapshotManifest(string FormatVersion, EquatableArray<string> Kinds);
+internal sealed record ContentModelManifest(string FormatVersion, EquatableArray<string> Kinds);
 
-/// <summary>One snapshot file, read. Exactly one of <see cref="Entity"/>, <see cref="Manifest"/> and <see cref="Error"/> is set.</summary>
-internal sealed record SnapshotFile(SnapshotKind Kind, string Path, SnapshotEntity? Entity, SnapshotManifest? Manifest, string? Error);
+/// <summary>One content model file, read. Exactly one of <see cref="Entity"/>, <see cref="Manifest"/> and <see cref="Error"/> is set.</summary>
+internal sealed record ContentModelFile(ContentModelFileKind Kind, string Path, ContentModelEntity? Entity, ContentModelManifest? Manifest, string? Error);
 
 /// <summary>
 /// Reads the files the package's targets hand over as <c>AdditionalFiles</c>. They mark each file with the
-/// snapshot folder it came from, so every other additional file is ignored and no folder name is guessed here.
+/// kind folder it came from, so every other additional file is ignored and no folder name is guessed here.
 /// </summary>
-internal static class SnapshotReader
+internal static class ContentModelReader
 {
-    private const string KindMetadata = "build_metadata.AdditionalFiles.KontentSnapshotKind";
+    private const string KindMetadata = "build_metadata.AdditionalFiles.KontentModelKind";
 
-    public static SnapshotFile? Read(AdditionalText file, AnalyzerConfigOptions options, CancellationToken cancellationToken)
+    public static ContentModelFile? Read(AdditionalText file, AnalyzerConfigOptions options, CancellationToken cancellationToken)
     {
         if (!options.TryGetValue(KindMetadata, out var kindName))
             return null;
 
-        SnapshotKind? kind = kindName switch
+        ContentModelFileKind? kind = kindName switch
         {
-            "manifest" => SnapshotKind.Manifest,
-            "types" => SnapshotKind.Type,
-            "snippets" => SnapshotKind.Snippet,
+            "manifest" => ContentModelFileKind.Manifest,
+            "types" => ContentModelFileKind.Type,
+            "snippets" => ContentModelFileKind.Snippet,
             _ => null,
         };
 
-        if (kind is not { } snapshotKind)
+        if (kind is not { } fileKind)
             return null;
 
         var text = file.GetText(cancellationToken);
         if (text is null)
-            return new SnapshotFile(snapshotKind, file.Path, null, null, "the file is missing or can't be read");
+            return new ContentModelFile(fileKind, file.Path, null, null, "the file is missing or can't be read");
 
         try
         {
@@ -57,38 +57,38 @@ internal static class SnapshotReader
             if (root.ValueKind != JsonValueKind.Object)
                 throw new FormatException("the file doesn't hold a JSON object");
 
-            return snapshotKind == SnapshotKind.Manifest
-                ? new SnapshotFile(snapshotKind, file.Path, null, ReadManifest(root), null)
-                : new SnapshotFile(snapshotKind, file.Path, ReadEntity(root), null, null);
+            return fileKind == ContentModelFileKind.Manifest
+                ? new ContentModelFile(fileKind, file.Path, null, ReadManifest(root), null)
+                : new ContentModelFile(fileKind, file.Path, ReadEntity(root), null, null);
         }
         catch (JsonException e)
         {
-            return new SnapshotFile(snapshotKind, file.Path, null, null, $"invalid JSON: {e.Message}");
+            return new ContentModelFile(fileKind, file.Path, null, null, $"invalid JSON: {e.Message}");
         }
         catch (FormatException e)
         {
-            return new SnapshotFile(snapshotKind, file.Path, null, null, e.Message);
+            return new ContentModelFile(fileKind, file.Path, null, null, e.Message);
         }
     }
 
-    private static SnapshotManifest ReadManifest(JsonElement root) => new(
+    private static ContentModelManifest ReadManifest(JsonElement root) => new(
         RequiredString(root, "format_version"),
         (root.TryGetProperty("kinds", out var kinds) && kinds.ValueKind == JsonValueKind.Array
             ? kinds.EnumerateArray().Where(static kind => kind.ValueKind == JsonValueKind.String).Select(static kind => kind.GetString()!)
             : throw new FormatException("'kinds' is missing or isn't an array")).ToEquatableArray());
 
-    private static SnapshotEntity ReadEntity(JsonElement root)
+    private static ContentModelEntity ReadEntity(JsonElement root)
     {
         if (!root.TryGetProperty("elements", out var elements) || elements.ValueKind != JsonValueKind.Array)
             throw new FormatException("'elements' is missing or isn't an array");
 
-        return new SnapshotEntity(
+        return new ContentModelEntity(
             RequiredString(root, "id"),
             RequiredString(root, "codename"),
             elements.EnumerateArray().Select(ReadElement).ToEquatableArray());
     }
 
-    private static SnapshotElement ReadElement(JsonElement element)
+    private static ContentModelElement ReadElement(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object)
             throw new FormatException("an element isn't a JSON object");
@@ -102,7 +102,7 @@ internal static class SnapshotReader
                 ? id.GetString()
                 : null;
 
-        return new SnapshotElement(RequiredString(element, "codename"), type, snippetId);
+        return new ContentModelElement(RequiredString(element, "codename"), type, snippetId);
     }
 
     private static string RequiredString(JsonElement json, string name) =>
@@ -112,11 +112,11 @@ internal static class SnapshotReader
 }
 
 /// <summary>The csproj settings for generated models. <see cref="Error"/> says why they can't be used, or is null.</summary>
-internal sealed record SnapshotSettings(string Namespace, bool SemanticNullability, string? Error)
+internal sealed record ModelSettings(string Namespace, bool SemanticNullability, string? Error)
 {
     public const string DefaultNamespace = "KontentAiModels";
 
-    public static SnapshotSettings From(AnalyzerConfigOptions options)
+    public static ModelSettings From(AnalyzerConfigOptions options)
     {
         var @namespace = Value(options, "build_property.KontentDeliveryModelNamespace") ?? DefaultNamespace;
         var nullability = Value(options, "build_property.KontentDeliveryModelNullability") ?? "Strict";

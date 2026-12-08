@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Immutable;
 
-namespace Kontent.Ai.Delivery.SourceGeneration.Snapshot;
+namespace Kontent.Ai.Delivery.SourceGeneration.ContentModel;
 
 /// <summary>
 /// An immutable array compared by its contents. The incremental pipeline skips a step whose input equals the

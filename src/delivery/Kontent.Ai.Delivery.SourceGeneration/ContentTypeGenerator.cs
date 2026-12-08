@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
-using Kontent.Ai.Delivery.SourceGeneration.Snapshot;
+using Kontent.Ai.Delivery.SourceGeneration.ContentModel;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -54,12 +54,12 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             .Where(static info => info is not null)
             .Select(static (info, _) => info!.Value);
 
-        // Models generated from a content model snapshot, when the project names one. Generators can't see each
+        // Models generated from a content model folder, when the project names one. Generators can't see each
         // other's output, so the provider below can list them only because this generator generates them too.
-        var snapshotModels = SnapshotPipeline.Register(context);
+        var folderModels = ContentModelPipeline.Register(context);
 
         // Stage 2: Collect all content type infos and generate
-        var collected = typeDeclarations.Collect().Combine(snapshotModels);
+        var collected = typeDeclarations.Collect().Combine(folderModels);
 
         context.RegisterSourceOutput(collected, static (spc, input) => Execute(spc, input.Left, input.Right));
     }
@@ -112,15 +112,15 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         }
     }
 
-    private static void Execute(SourceProductionContext context, ImmutableArray<ContentTypeInfo> infos, EquatableArray<SnapshotModelEntry> snapshotModels)
+    private static void Execute(SourceProductionContext context, ImmutableArray<ContentTypeInfo> infos, EquatableArray<GeneratedModelEntry> folderModels)
     {
         // Group by codename to detect duplicates
         var validInfos = new List<ContentTypeInfo>();
         var codenameToTypes = new Dictionary<string, List<ContentTypeInfo>>(StringComparer.OrdinalIgnoreCase);
 
-        // Snapshot models pass the checks below by construction and meet the declared models in the duplicate
+        // Folder models pass the checks below by construction and meet the declared models in the duplicate
         // check: a content type modelled both ways is a duplicate codename like any other.
-        foreach (var info in infos.Concat(snapshotModels.Select(ContentTypeInfo.FromSnapshot)))
+        foreach (var info in infos.Concat(folderModels.Select(ContentTypeInfo.FromContentModel)))
         {
             // Check for invalid codename
             if (string.IsNullOrWhiteSpace(info.Codename))
@@ -296,10 +296,10 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         public bool IsGeneric { get; } = isGeneric;
         public bool IsInaccessible { get; } = isInaccessible;
 
-        public static ContentTypeInfo FromSnapshot(SnapshotModelEntry model) => new(
+        public static ContentTypeInfo FromContentModel(GeneratedModelEntry model) => new(
             codename: model.Codename,
             fullyQualifiedTypeName: model.FullyQualifiedName,
-            typeName: $"{model.ClassName} (snapshot {Path.GetFileName(model.FilePath)})",
+            typeName: $"{model.ClassName} (content model folder, types/{Path.GetFileName(model.FilePath)})",
             filePath: model.FilePath,
             textSpan: default,
             lineSpan: default,
