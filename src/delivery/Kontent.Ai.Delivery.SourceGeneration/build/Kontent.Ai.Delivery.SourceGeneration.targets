@@ -1,24 +1,29 @@
 <Project>
 
-  <!-- Opt-in: nothing here applies unless the project sets KontentModelPath to a folder made by
-       'kontent model pull'. Only the files the models are built from reach the compiler, so a change to a
+  <!-- Opt-in: nothing here applies unless the project sets KontentSnapshotPath to a folder made by
+       'data-ops sync snapshot'. Only the files the models are built from reach the compiler, so a change to a
        taxonomy, language or workflow file doesn't recompile anything. -->
-  <PropertyGroup Condition="'$(KontentModelPath)' != ''">
-    <_KontentModelDir>$([MSBuild]::EnsureTrailingSlash('$(KontentModelPath)'))</_KontentModelDir>
+  <PropertyGroup Condition="'$(KontentSnapshotPath)' != ''">
+    <_KontentSnapshotDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(KontentSnapshotPath)'))</_KontentSnapshotDir>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(KontentModelPath)' != ''">
+  <ItemGroup Condition="'$(KontentSnapshotPath)' != ''">
+    <CompilerVisibleProperty Include="KontentSnapshotPath" />
     <CompilerVisibleProperty Include="KontentDeliveryModelNamespace" />
     <CompilerVisibleProperty Include="KontentDeliveryModelNullability" />
-    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="KontentModelKind" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="KontentSnapshotFile" />
 
-    <!-- Listed even when missing, so a wrong path is reported instead of silently generating nothing. -->
-    <AdditionalFiles Include="$(_KontentModelDir)manifest.json" KontentModelKind="manifest" />
-    <AdditionalFiles Include="$(_KontentModelDir)types/*.json" KontentModelKind="types" />
-    <AdditionalFiles Include="$(_KontentModelDir)snippets/*.json" KontentModelKind="snippets" />
+    <!-- The compiler fails a listed file that doesn't exist with CS2001, so a missing file is left out. The generator
+         sees KontentSnapshotPath and reports what's missing itself. -->
+    <AdditionalFiles Include="$(_KontentSnapshotDir)metadata.json" KontentSnapshotFile="metadata"
+                     Condition="Exists('$(_KontentSnapshotDir)metadata.json')" />
+    <AdditionalFiles Include="$(_KontentSnapshotDir)contentTypes.json" KontentSnapshotFile="contentTypes"
+                     Condition="Exists('$(_KontentSnapshotDir)contentTypes.json')" />
+    <AdditionalFiles Include="$(_KontentSnapshotDir)contentTypeSnippets.json" KontentSnapshotFile="contentTypeSnippets"
+                     Condition="Exists('$(_KontentSnapshotDir)contentTypeSnippets.json')" />
 
     <!-- The Web and Worker SDKs copy every *.json in the project to the output and publish folders. -->
-    <Content Remove="$(_KontentModelDir)**" />
+    <Content Remove="$(_KontentSnapshotDir)**" />
   </ItemGroup>
 
 </Project>

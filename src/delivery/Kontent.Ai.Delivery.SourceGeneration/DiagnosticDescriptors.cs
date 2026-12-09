@@ -58,16 +58,16 @@ internal static class DiagnosticDescriptors
         description: "The generated type provider is a separate type in a separate file, so it can map only types accessible throughout the assembly.");
 
     /// <summary>
-    /// KDSG005: The content model folder can't be used, so no models are generated from it.
+    /// KDSG005: The content model snapshot can't be used, so no models are generated from it.
     /// </summary>
-    public static readonly DiagnosticDescriptor ContentModelUnusable = new(
+    public static readonly DiagnosticDescriptor SnapshotUnusable = new(
         id: "KDSG005",
-        title: "Content model folder can't be used",
-        messageFormat: "The content model folder can't be used: {0}",
+        title: "Content model snapshot can't be used",
+        messageFormat: "The content model snapshot can't be used: {0}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "KontentModelPath names a folder made by 'kontent model pull'. Its manifest and its content type and snippet files must be readable, and its format version one this package reads.");
+        description: "KontentSnapshotPath names a folder made by 'data-ops sync snapshot'. Its metadata.json and contentTypes.json must be readable. When a content type uses a snippet, contentTypeSnippets.json must be readable too and hold that snippet. Its format version must be one this package reads.");
 
     /// <summary>
     /// KDSG006: A content type element has no model property.
