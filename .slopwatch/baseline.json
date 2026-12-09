@@ -1,116 +1,125 @@
 {
-  "version": 1,
+  "version": 2,
   "createdAt": "2026-08-03T16:09:14.634609+00:00",
-  "updatedAt": "2026-08-03T16:09:14.634609+00:00",
+  "updatedAt": "2026-12-09T16:22:11.904209+00:00",
   "description": "Baseline of findings that predate slopwatch. Entries are removed as the underlying code is fixed - it is a burn-down list, not a permanent allowlist.",
   "entries": [
     {
-      "hash": "073b9b8c3bf254fb",
+      "hash": "a6916d0cc2d58081",
       "ruleId": "SW002",
       "filePath": "src/management/Kontent.Ai.Management/Models/TypeSnippets/Patch/ContentTypeSnippetPatch.cs",
       "lineNumber": 12,
       "codeSnippet": "SuppressMessage(\"Design\", \"S3453:Classes should not have only \\\"private\\\" constructors\", Justification = \"Static facade over the inherited static factories; must never be instantiated.\")",
       "message": "SuppressMessage attribute suppressing Design:S3453:Classes should not have only \\\"private\\\" constructors",
-      "baselinedAt": "2026-08-03T16:09:14.638043+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.903755+00:00"
     },
     {
-      "hash": "8bf28c88c5092cc4",
+      "hash": "0cd574d146838c3e",
       "ruleId": "SW002",
       "filePath": "src/management/Kontent.Ai.Management.Tests/CodeSamples/Readme.cs",
-      "lineNumber": 26,
+      "lineNumber": 25,
       "codeSnippet": "#pragma warning disable xUnit1013 // Public test method should be marked as test",
       "message": "#pragma warning disable for warnings xUnit1013 without matching restore in same scope",
-      "baselinedAt": "2026-08-03T16:09:14.638085+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.903823+00:00"
     },
     {
-      "hash": "18831f0c7b0ab284",
+      "hash": "e5870fbab9acb5da",
       "ruleId": "SW002",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Abstractions/QueryBuilders/Filtering/IItemFieldFilter.cs",
       "lineNumber": 1,
       "codeSnippet": "#pragma warning disable CS1591 // Missing XML comment - filter methods are self-documenting",
       "message": "#pragma warning disable for warnings CS1591 without matching restore in same scope",
-      "baselinedAt": "2026-08-03T16:09:14.638088+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.903864+00:00"
     },
     {
-      "hash": "9f55d12315a59e18",
+      "hash": "31007d2db0ae4050",
       "ruleId": "SW002",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Abstractions/QueryBuilders/Filtering/ITaxonomyFieldFilter.cs",
       "lineNumber": 1,
       "codeSnippet": "#pragma warning disable CS1591 // Missing XML comment - filter methods are self-documenting",
       "message": "#pragma warning disable for warnings CS1591 without matching restore in same scope",
-      "baselinedAt": "2026-08-03T16:09:14.638089+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.903902+00:00"
     },
     {
-      "hash": "e2269eaa9224d59d",
+      "hash": "a091ba930a968d86",
       "ruleId": "SW002",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Abstractions/QueryBuilders/Filtering/ITypeFieldFilter.cs",
       "lineNumber": 1,
       "codeSnippet": "#pragma warning disable CS1591 // Missing XML comment - filter methods are self-documenting",
       "message": "#pragma warning disable for warnings CS1591 without matching restore in same scope",
-      "baselinedAt": "2026-08-03T16:09:14.638094+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.903941+00:00"
     },
     {
-      "hash": "0bbe170abdd5ae9c",
+      "hash": "d32aac066eecdc8b",
       "ruleId": "SW004",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/StronglyTypedEmbeddedContentTests.cs",
       "lineNumber": 133,
       "codeSnippet": "new HtmlResolverBuilder()\n            .WithContentResolver<Tweet>(async tweet =>\n            {\n                await Task.Delay(1); // Simulate async work\n                return $\"<div class=\\\"async-tweet\\\">{tweet.Elements.DisplayOptions?.FirstOrDefault()?.Name ?? \"Async tweet\"}</div>\";\n            })\n            .Build()",
       "message": "Test uses Task.Delay(?) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-08-03T16:09:14.638102+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.903976+00:00"
     },
     {
-      "hash": "74e2189a7e3710ef",
+      "hash": "9b760318f11979e0",
       "ruleId": "SW004",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/StronglyTypedEmbeddedContentTests.cs",
       "lineNumber": 136,
       "codeSnippet": "Task.Delay(1)",
       "message": "Test uses Task.Delay(1) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-08-03T16:09:14.638103+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.904009+00:00"
     },
     {
-      "hash": "782b8b87c502153a",
+      "hash": "07d8aaeaa463669a",
       "ruleId": "SW004",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/RichTextIntegrationTests.cs",
       "lineNumber": 156,
       "codeSnippet": "new HtmlResolverBuilder()\n            .WithContentResolver(\"tweet\", async (content) =>\n            {\n                // Simulate async database lookup\n                await Task.Delay(1);\n                var tweetData = $\"Tweet by {content.System.Codename}\";\n                return $\"<div class=\\\"tweet\\\" data-id=\\\"{content.System.Id}\\\">{tweetData}</div>\";\n            })\n            .WithContentResolver(\"hosted_video\", async (content) =>\n            {\n                await Task.Delay(1);\n                return $\"<div class=\\\"video\\\" data-codename=\\\"{content.System.Codename}\\\"><iframe src=\\\"video.mp4\\\"></iframe></div>\";\n            })\n            .Build()",
       "message": "Test uses Task.Delay(?) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-08-03T16:09:14.63811+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.904044+00:00"
     },
     {
-      "hash": "95500a9f50571147",
+      "hash": "00e483ce57fd5aee",
       "ruleId": "SW004",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/RichTextIntegrationTests.cs",
       "lineNumber": 156,
       "codeSnippet": "new HtmlResolverBuilder()\n            .WithContentResolver(\"tweet\", async (content) =>\n            {\n                // Simulate async database lookup\n                await Task.Delay(1);\n                var tweetData = $\"Tweet by {content.System.Codename}\";\n                return $\"<div class=\\\"tweet\\\" data-id=\\\"{content.System.Id}\\\">{tweetData}</div>\";\n            })\n            .WithContentResolver(\"hosted_video\", async (content) =>\n            {\n                await Task.Delay(1);\n                return $\"<div class=\\\"video\\\" data-codename=\\\"{content.System.Codename}\\\"><iframe src=\\\"video.mp4\\\"></iframe></div>\";\n            })",
       "message": "Test uses Task.Delay(\"hosted_video\") which may indicate a timing-dependent test",
-      "baselinedAt": "2026-08-03T16:09:14.638113+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.904077+00:00"
     },
     {
-      "hash": "ddc38dfa9a5a84fc",
+      "hash": "65a279eaba68736e",
       "ruleId": "SW004",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/RichTextIntegrationTests.cs",
       "lineNumber": 160,
       "codeSnippet": "Task.Delay(1)",
       "message": "Test uses Task.Delay(1) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-08-03T16:09:14.638115+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.904112+00:00"
     },
     {
-      "hash": "b35d17d9b18d1d6f",
+      "hash": "e2e0fb09b12148ee",
+      "ruleId": "SW004",
+      "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/RichTextIntegrationTests.cs",
+      "lineNumber": 166,
+      "codeSnippet": "Task.Delay(1)",
+      "message": "Test uses Task.Delay(1) which may indicate a timing-dependent test",
+      "baselinedAt": "2026-12-09T16:22:11.904145+00:00"
+    },
+    {
+      "hash": "a91aa5c54260e83a",
       "ruleId": "SW005",
       "filePath": "src/delivery/Kontent.Ai.Delivery.SourceGeneration/Kontent.Ai.Delivery.SourceGeneration.csproj",
-      "lineNumber": 17,
+      "lineNumber": 15,
       "codeSnippet": "<NoWarn>RS2008;CS1591</NoWarn>",
       "message": "Setting NoWarn to suppress warnings: RS2008;CS1591",
-      "baselinedAt": "2026-08-03T16:09:14.638131+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.904177+00:00"
     },
     {
-      "hash": "446a6b599be3fbef",
+      "hash": "a77bfab9961df440",
       "ruleId": "SW005",
       "filePath": "src/delivery/Kontent.Ai.Delivery.Benchmarks/Kontent.Ai.Delivery.Benchmarks.csproj",
       "lineNumber": 9,
       "codeSnippet": "<NoWarn>CS1591</NoWarn>",
       "message": "Setting NoWarn to suppress warnings: CS1591",
-      "baselinedAt": "2026-08-03T16:09:14.638132+00:00"
+      "baselinedAt": "2026-12-09T16:22:11.904209+00:00"
     }
   ]
 }
