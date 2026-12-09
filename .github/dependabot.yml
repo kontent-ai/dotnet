@@ -45,6 +45,7 @@ updates:
           - "BenchmarkDotNet"
           - "SonarAnalyzer.CSharp"
           - "System.Security.Cryptography.Pkcs"
+          - "Microsoft.Diagnostics.Tracing.TraceEvent"
         update-types: [minor, patch]
       runtime:
         patterns:
@@ -69,6 +70,9 @@ updates:
         update-types: ["version-update:semver-major"]
       # Runtime band: a major tracks .NET, which global.json holds at 10.
       - dependency-name: System.Security.Cryptography.Pkcs
+        update-types: ["version-update:semver-major"]
+      # BenchmarkDotNet 0.15 targets TraceEvent 3.x.
+      - dependency-name: Microsoft.Diagnostics.Tracing.TraceEvent
         update-types: ["version-update:semver-major"]
 
   # global.json pins the SDK; roll forward within the .NET 10 line only.
