@@ -1,7 +1,5 @@
 using System.Collections.Immutable;
-using System.Text;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Kontent.Ai.Delivery.SourceGeneration.Snapshot;
 
@@ -9,7 +7,7 @@ namespace Kontent.Ai.Delivery.SourceGeneration.Snapshot;
 internal sealed record SnapshotStatus(bool IsActive, ModelDiagnosticInfo? Error);
 
 /// <summary>A model to emit. <see cref="ClassOwner"/> is the codename that won its class name, which another content type can sanitize to as well.</summary>
-internal sealed record ModelOutput(ModelSpec Model, bool IsActive, string? ClassOwner)
+internal sealed record ModelOutput(ModelSpec Model, bool IsActive, string? ClassOwner, string? EnvironmentId)
 {
     public bool IsEmitted => IsActive && Model.ClassName is not null && ClassOwner == Model.Codename;
 }
@@ -73,13 +71,21 @@ internal static class SnapshotPipeline
 
         var classOwners = models.Collect().Select(static (all, _) => ClaimClassNames(all));
 
+        var environmentId = files
+            .Where(static file => file.Kind == SnapshotFileKind.Metadata)
+            .Select(static (file, _) => file.Metadata?.EnvironmentId)
+            .Collect()
+            .Select(static (ids, _) => ids.FirstOrDefault());
+
         var outputs = models
             .Combine(classOwners)
             .Combine(status)
-            .Select(static (input, _) => new ModelOutput(
-                input.Left.Left,
-                input.Right.IsActive,
-                OwnerOf(input.Left.Right, input.Left.Left.ClassName)))
+            .Combine(environmentId)
+            .Select(static (input, _) =>
+            {
+                var (((model, owners), snapshot), environment) = input;
+                return new ModelOutput(model, snapshot.IsActive, OwnerOf(owners, model.ClassName), environment);
+            })
             .WithTrackingName(OutputsStep);
 
         context.RegisterSourceOutput(status, static (spc, snapshot) =>
@@ -204,7 +210,7 @@ internal static class SnapshotPipeline
             return;
         }
 
-        context.AddSource(ModelWriter.HintName(model), SourceText.From(ModelWriter.Write(model), Encoding.UTF8));
+        context.AddSource(ModelWriter.HintName(model), ContentTypeGenerator.ToSourceText(ModelWriter.Write(model, output.EnvironmentId)));
     }
 
     private static Diagnostic ToDiagnostic(ModelDiagnosticInfo info)

@@ -21,7 +21,7 @@ internal sealed record SnapshotEntity(string Codename, EquatableArray<SnapshotEl
 /// The parts of <c>metadata.json</c> the generator uses, each null when the snapshot doesn't have it. Nothing else in
 /// the file enters the pipeline, so a new <c>generatedAt</c> regenerates nothing.
 /// </summary>
-internal sealed record SnapshotMetadata(string? FormatVersion, EquatableArray<string>? Entities);
+internal sealed record SnapshotMetadata(string? FormatVersion, EquatableArray<string>? Entities, string? EnvironmentId);
 
 /// <summary>One snapshot file, read. <see cref="Error"/> says why it can't be used, or is null.</summary>
 internal sealed record SnapshotFile(
@@ -107,7 +107,16 @@ internal static class SnapshotReader
                 : throw new FormatException("'entities' isn't an array of strings");
         }
 
-        return new SnapshotMetadata(formatVersion, entities);
+        // It goes into a comment in every model, so only a GUID is let through.
+        string? environmentId = null;
+        if (root.TryGetProperty("generatedFromEnvironmentId", out var environment))
+        {
+            environmentId = environment.ValueKind == JsonValueKind.String && Guid.TryParse(environment.GetString(), out var id)
+                ? id.ToString()
+                : throw new FormatException("'generatedFromEnvironmentId' isn't an environment id");
+        }
+
+        return new SnapshotMetadata(formatVersion, entities, environmentId);
     }
 
     /// <summary>

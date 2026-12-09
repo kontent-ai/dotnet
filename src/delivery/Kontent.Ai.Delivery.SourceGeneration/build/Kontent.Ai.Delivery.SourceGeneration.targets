@@ -24,6 +24,42 @@
 
     <!-- The Web and Worker SDKs copy every *.json in the project to the output and publish folders. -->
     <Content Remove="$(_KontentSnapshotDir)**" />
+
+    <!-- Generated models written into the project, to be committed, would otherwise compile a second time on the next
+         build. The compiler adds them from the generator either way. -->
+    <Compile Remove="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CompilerGeneratedFilesOutputPath)'))**"
+             Condition="'$(EmitCompilerGeneratedFiles)' == 'true' and '$(CompilerGeneratedFilesOutputPath)' != ''" />
   </ItemGroup>
+
+  <!-- The compiler writes the saved copies but never deletes one, so a deleted or renamed content type would leave its
+       old file behind. The two targets below remove it on the next compile. -->
+  <PropertyGroup Condition="'$(KontentSnapshotPath)' != '' and '$(EmitCompilerGeneratedFiles)' == 'true'">
+    <TargetsTriggeredByCompilation>$(TargetsTriggeredByCompilation);_KontentRemoveStaleCopies</TargetsTriggeredByCompilation>
+  </PropertyGroup>
+
+  <!-- Runs before every build's compile step, also when that step then finds nothing changed and skips the compiler.
+       That's harmless: the marker only has to be older than anything the next compile writes. -->
+  <Target Name="_KontentMarkCompileStart" BeforeTargets="CoreCompile"
+          Condition="'$(KontentSnapshotPath)' != '' and '$(EmitCompilerGeneratedFiles)' == 'true'">
+    <PropertyGroup>
+      <_KontentCompileMarker>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'kontent-compile-start.marker'))</_KontentCompileMarker>
+    </PropertyGroup>
+    <Touch Files="$(_KontentCompileMarker)" AlwaysCreate="true" />
+  </Target>
+
+  <!-- Runs only when the compiler ran, right after it wrote this compile's copies, so a copy older than the marker
+       wasn't written this time. Visual Studio's project-load builds call this hook without running the compiler, so
+       nothing was written and nothing may be deleted. -->
+  <Target Name="_KontentRemoveStaleCopies" Condition="'$(SkipCompilerExecution)' != 'true' and '$(CompilerGeneratedFilesOutputPath)' != ''">
+    <PropertyGroup>
+      <_KontentCompileStart>$([System.IO.File]::GetLastWriteTime('$(_KontentCompileMarker)').Ticks)</_KontentCompileStart>
+    </PropertyGroup>
+    <ItemGroup>
+      <_KontentCopy Include="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CompilerGeneratedFilesOutputPath)', 'Kontent.Ai.Delivery.SourceGeneration'))**/*.cs" />
+      <_KontentStaleCopy Include="@(_KontentCopy)"
+                         Condition="$([System.IO.File]::GetLastWriteTime('%(_KontentCopy.FullPath)').Ticks) &lt; $(_KontentCompileStart)" />
+    </ItemGroup>
+    <Delete Files="@(_KontentStaleCopy)" />
+  </Target>
 
 </Project>

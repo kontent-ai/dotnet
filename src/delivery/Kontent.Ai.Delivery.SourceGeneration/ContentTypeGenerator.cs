@@ -41,7 +41,7 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         // two such projects referencing each other stop compiling with CS0436/CS0433.
         context.RegisterPostInitializationOutput(static pic =>
         {
-            pic.AddSource("ContentTypeCodenameAttribute.g.cs", SourceText.From(ContentTypeCodenameAttributeSource, Encoding.UTF8));
+            pic.AddSource("ContentTypeCodenameAttribute.g.cs", ToSourceText(ContentTypeCodenameAttributeSource));
         });
 
         // Stage 1: Collect only symbols decorated with [ContentTypeCodename]
@@ -192,7 +192,7 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             return;
 
         var source = GenerateTypeProvider(finalInfos);
-        context.AddSource("GeneratedTypeProvider.g.cs", SourceText.From(source, Encoding.UTF8));
+        context.AddSource("GeneratedTypeProvider.g.cs", ToSourceText(source));
     }
 
     private static string GenerateTypeProvider(List<ContentTypeInfo> infos)
@@ -257,6 +257,13 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             .Replace("\\", "\\\\")
             .Replace("\"", "\\\"");
     }
+
+    /// <summary>
+    /// Every generated file ends lines with <c>\n</c>, whatever the OS. A project can write the files out and commit
+    /// them, and a team building on Windows and macOS would otherwise rewrite every line.
+    /// </summary>
+    internal static SourceText ToSourceText(string source) =>
+        SourceText.From(source.Replace("\r\n", "\n"), Encoding.UTF8);
 
     /// <summary>
     /// Lightweight data carrier for the incremental pipeline.

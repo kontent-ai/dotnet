@@ -225,6 +225,8 @@ public class SnapshotGenerationTests
     [InlineData("""{ "formatVersion": "2.0" }""", "formatVersion 2.0 isn't supported")]
     [InlineData("""{ "formatVersion": 1 }""", "'formatVersion' isn't a string")]
     [InlineData("""{ "entities": "contentTypes" }""", "'entities' isn't an array of strings")]
+    [InlineData("""{ "generatedFromEnvironmentId": 1 }""", "'generatedFromEnvironmentId' isn't an environment id")]
+    [InlineData("""{ "generatedFromEnvironmentId": "1\nnamespace Injected;" }""", "'generatedFromEnvironmentId' isn't an environment id")]
     [InlineData("""[]""", "doesn't hold a JSON object")]
     [InlineData("""{ "generatedAt": """, "invalid JSON")]
     public void Snapshot_UnusableMetadata_IsAnError_AndGeneratesNothing(string metadata, string message)
@@ -321,6 +323,35 @@ public class SnapshotGenerationTests
     }
 
     [Fact]
+    public void GeneratedFiles_EndLinesWithLineFeeds_OnEveryOS()
+    {
+        // A project can commit the generated files, and Windows and macOS builds have to write the same bytes.
+        var run = RunGenerator(SampleSnapshot());
+
+        run.HintNames.Should().Contain([ArticleModel, "GeneratedTypeProvider.g.cs", "ContentTypeCodenameAttribute.g.cs"]);
+        run.Result.GeneratedSources.Should().AllSatisfy(source => source.SourceText.ToString().Should().NotContain("\r"));
+    }
+
+    [Theory]
+    [InlineData(DataOpsMetadata, "00000000-0000-0000-0000-000000000001")]
+    [InlineData("""{ "generatedFromEnvironmentId": "0000000A-0000-0000-0000-000000000001" }""", "0000000a-0000-0000-0000-000000000001")]
+    public void Snapshot_EnvironmentId_IsInTheModelHeader(string metadata, string environmentId)
+    {
+        var run = RunGenerator(Snapshot(types: [ContentType("article", Element("title", "text"))], metadata: metadata));
+
+        run.Source(ArticleModel).Should().Contain($"// Environment id: {environmentId}\n");
+    }
+
+    [Fact]
+    public void Snapshot_WithoutEnvironmentId_LeavesItOutOfTheHeader()
+    {
+        var run = RunGenerator(Snapshot(types: [ContentType("article", Element("title", "text"))], metadata: """{ "formatVersion": "1.0" }"""));
+
+        run.Diagnostics.Should().BeEmpty();
+        run.Source(ArticleModel).Should().NotContain("Environment id");
+    }
+
+    [Fact]
     public void FieldsTheGeneratorDoesNotRead_DoNotChangeTheGeneratedCode()
     {
         // Names, custom element parameters and metadata.json's timestamps change without the Delivery shape changing.
@@ -408,7 +439,7 @@ public class SnapshotGenerationTests
     [Fact]
     public void NewSnapshotTimestamp_RewritesNothing()
     {
-        // data-ops writes a new generatedAt on every run, whether or not the content model changed.
+        // The same content model gives the same models, whenever the snapshot was taken.
         var files = SampleSnapshot();
         var run = RunGenerator(files);
 
