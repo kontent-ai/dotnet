@@ -212,7 +212,7 @@ public class SnapshotGenerationTests
     [Theory]
     [InlineData("""{ "generatedAt": "2026-12-09T10:00:00.000Z" }""")]
     [InlineData("""{ "formatVersion": "1.0" }""")]
-    [InlineData("""{ "formatVersion": "1.3", "entities": ["contentTypes", "contentTypeSnippets", "taxonomies"] }""")]
+    [InlineData("""{ "formatVersion": "1.3", "entities": ["contentTypes", "taxonomies"] }""")]
     public void Snapshot_ReadableMetadata_GeneratesModels(string metadata)
     {
         var run = RunGenerator(Snapshot(types: [ContentType("article", Element("title", "text"))], metadata: metadata));
@@ -280,6 +280,19 @@ public class SnapshotGenerationTests
 
         run.Diagnostics.Should().BeEmpty();
         run.HintNames.Should().Contain(ArticleModel);
+    }
+
+    [Fact]
+    public void Snapshot_EntitiesListNamingSnippets_WithoutTheirFile_IsAnError_EvenWhenNoContentTypeUsesOne()
+    {
+        var run = RunGenerator(Snapshot(
+            types: [ContentType("article", Element("title", "text"))],
+            metadata: """{ "formatVersion": "1.0", "entities": ["contentTypes", "contentTypeSnippets"] }"""));
+
+        var error = run.Diagnostics.Should().ContainSingle(d => d.Id == "KDSG005").Which;
+        error.GetMessage().Should().Contain("metadata.json lists contentTypeSnippets, but the snapshot doesn't contain contentTypeSnippets.json");
+        error.Location.GetLineSpan().Path.Should().Be(MetadataPath);
+        run.HintNames.Should().NotContain(ArticleModel);
     }
 
     [Fact]

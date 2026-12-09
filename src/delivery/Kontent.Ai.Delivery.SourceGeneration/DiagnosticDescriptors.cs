@@ -67,7 +67,7 @@ internal static class DiagnosticDescriptors
         category: Category,
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "KontentSnapshotPath names a folder made by 'data-ops sync snapshot'. Its metadata.json and contentTypes.json must be readable. When a content type uses a snippet, contentTypeSnippets.json must be readable too and hold that snippet. Its format version must be one this package reads.");
+        description: "KontentSnapshotPath names a folder made by 'data-ops sync snapshot'. Its metadata.json and contentTypes.json must be readable. When a content type uses a snippet, or metadata.json lists contentTypeSnippets, contentTypeSnippets.json must be readable too, and it must hold every snippet a content type uses. Its format version must be one this package reads.");
 
     /// <summary>
     /// KDSG006: A content type element has no model property.

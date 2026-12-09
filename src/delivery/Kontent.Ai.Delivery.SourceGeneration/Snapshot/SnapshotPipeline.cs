@@ -132,6 +132,15 @@ internal static class SnapshotPipeline
                 $"the snapshot doesn't contain contentTypes.json. Take it with '{SnapshotCommand}'");
         }
 
+        // The list says the run wrote the file, so a missing one means the folder was changed by hand or the run didn't
+        // finish. That fails even when no content type uses a snippet.
+        if (metadata.Entities is { } listed && listed.Contains(SnapshotReader.ContentTypeSnippetsEntity)
+            && !files.Any(static file => file.Kind == SnapshotFileKind.ContentTypeSnippets))
+        {
+            return Unusable(metadataFile.Path,
+                $"metadata.json lists {SnapshotReader.ContentTypeSnippetsEntity}, but the snapshot doesn't contain contentTypeSnippets.json. Take it again with '{SnapshotCommand}'");
+        }
+
         var typesFile = files.First(static file => file.Kind == SnapshotFileKind.ContentTypes);
         var snippetUses = typesFile.Entities
             .SelectMany(static type => type.Elements
