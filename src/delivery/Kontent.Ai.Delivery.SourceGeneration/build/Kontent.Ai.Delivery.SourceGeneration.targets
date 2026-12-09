@@ -1,0 +1,65 @@
+<Project>
+
+  <!-- Opt-in: nothing here applies unless the project sets KontentSnapshotPath to a folder made by
+       'data-ops sync snapshot'. Only the files the models are built from reach the compiler, so a change to a
+       taxonomy, language or workflow file doesn't recompile anything. -->
+  <PropertyGroup Condition="'$(KontentSnapshotPath)' != ''">
+    <_KontentSnapshotDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(KontentSnapshotPath)'))</_KontentSnapshotDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(KontentSnapshotPath)' != ''">
+    <CompilerVisibleProperty Include="KontentSnapshotPath" />
+    <CompilerVisibleProperty Include="KontentDeliveryModelNamespace" />
+    <CompilerVisibleProperty Include="KontentDeliveryModelNullability" />
+    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="KontentSnapshotFile" />
+
+    <!-- The compiler fails a listed file that doesn't exist with CS2001, so a missing file is left out. The generator
+         sees KontentSnapshotPath and reports what's missing itself. -->
+    <AdditionalFiles Include="$(_KontentSnapshotDir)metadata.json" KontentSnapshotFile="metadata"
+                     Condition="Exists('$(_KontentSnapshotDir)metadata.json')" />
+    <AdditionalFiles Include="$(_KontentSnapshotDir)contentTypes.json" KontentSnapshotFile="contentTypes"
+                     Condition="Exists('$(_KontentSnapshotDir)contentTypes.json')" />
+    <AdditionalFiles Include="$(_KontentSnapshotDir)contentTypeSnippets.json" KontentSnapshotFile="contentTypeSnippets"
+                     Condition="Exists('$(_KontentSnapshotDir)contentTypeSnippets.json')" />
+
+    <!-- The Web and Worker SDKs copy every *.json in the project to the output and publish folders. -->
+    <Content Remove="$(_KontentSnapshotDir)**" />
+
+    <!-- Generated models written into the project, to be committed, would otherwise compile a second time on the next
+         build. The compiler adds them from the generator either way. -->
+    <Compile Remove="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CompilerGeneratedFilesOutputPath)'))**"
+             Condition="'$(EmitCompilerGeneratedFiles)' == 'true' and '$(CompilerGeneratedFilesOutputPath)' != ''" />
+  </ItemGroup>
+
+  <!-- The compiler writes the saved copies but never deletes one, so a deleted or renamed content type would leave its
+       old file behind. The two targets below remove it on the next compile. -->
+  <PropertyGroup Condition="'$(KontentSnapshotPath)' != '' and '$(EmitCompilerGeneratedFiles)' == 'true'">
+    <TargetsTriggeredByCompilation>$(TargetsTriggeredByCompilation);_KontentRemoveStaleCopies</TargetsTriggeredByCompilation>
+  </PropertyGroup>
+
+  <!-- Runs before every build's compile step, also when that step then finds nothing changed and skips the compiler.
+       That's harmless: the marker only has to be older than anything the next compile writes. -->
+  <Target Name="_KontentMarkCompileStart" BeforeTargets="CoreCompile"
+          Condition="'$(KontentSnapshotPath)' != '' and '$(EmitCompilerGeneratedFiles)' == 'true'">
+    <PropertyGroup>
+      <_KontentCompileMarker>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'kontent-compile-start.marker'))</_KontentCompileMarker>
+    </PropertyGroup>
+    <Touch Files="$(_KontentCompileMarker)" AlwaysCreate="true" />
+  </Target>
+
+  <!-- Runs only when the compiler ran, right after it wrote this compile's copies, so a copy older than the marker
+       wasn't written this time. Visual Studio's project-load builds call this hook without running the compiler, so
+       nothing was written and nothing may be deleted. -->
+  <Target Name="_KontentRemoveStaleCopies" Condition="'$(SkipCompilerExecution)' != 'true' and '$(CompilerGeneratedFilesOutputPath)' != ''">
+    <PropertyGroup>
+      <_KontentCompileStart>$([System.IO.File]::GetLastWriteTime('$(_KontentCompileMarker)').Ticks)</_KontentCompileStart>
+    </PropertyGroup>
+    <ItemGroup>
+      <_KontentCopy Include="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(CompilerGeneratedFilesOutputPath)', 'Kontent.Ai.Delivery.SourceGeneration'))**/*.cs" />
+      <_KontentStaleCopy Include="@(_KontentCopy)"
+                         Condition="$([System.IO.File]::GetLastWriteTime('%(_KontentCopy.FullPath)').Ticks) &lt; $(_KontentCompileStart)" />
+    </ItemGroup>
+    <Delete Files="@(_KontentStaleCopy)" />
+  </Target>
+
+</Project>

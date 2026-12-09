@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Text;
+using Kontent.Ai.Delivery.SourceGeneration.Snapshot;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
@@ -40,7 +41,7 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         // two such projects referencing each other stop compiling with CS0436/CS0433.
         context.RegisterPostInitializationOutput(static pic =>
         {
-            pic.AddSource("ContentTypeCodenameAttribute.g.cs", SourceText.From(ContentTypeCodenameAttributeSource, Encoding.UTF8));
+            pic.AddSource("ContentTypeCodenameAttribute.g.cs", ToSourceText(ContentTypeCodenameAttributeSource));
         });
 
         // Stage 1: Collect only symbols decorated with [ContentTypeCodename]
@@ -53,10 +54,14 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             .Where(static info => info is not null)
             .Select(static (info, _) => info!.Value);
 
-        // Stage 2: Collect all content type infos and generate
-        var collected = typeDeclarations.Collect();
+        // Models generated from a content model snapshot, when the project names one. Generators can't see each
+        // other's output, so the provider below can list them only because this generator generates them too.
+        var snapshotModels = SnapshotPipeline.Register(context);
 
-        context.RegisterSourceOutput(collected, static (spc, infos) => Execute(spc, infos));
+        // Stage 2: Collect all content type infos and generate
+        var collected = typeDeclarations.Collect().Combine(snapshotModels);
+
+        context.RegisterSourceOutput(collected, static (spc, input) => Execute(spc, input.Left, input.Right));
     }
 
     private static ContentTypeInfo? GetContentTypeInfo(GeneratorAttributeSyntaxContext context, CancellationToken ct)
@@ -107,13 +112,15 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         }
     }
 
-    private static void Execute(SourceProductionContext context, ImmutableArray<ContentTypeInfo> infos)
+    private static void Execute(SourceProductionContext context, ImmutableArray<ContentTypeInfo> infos, EquatableArray<GeneratedModelEntry> snapshotModels)
     {
         // Group by codename to detect duplicates
         var validInfos = new List<ContentTypeInfo>();
         var codenameToTypes = new Dictionary<string, List<ContentTypeInfo>>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var info in infos)
+        // Snapshot models pass the checks below by construction and meet the declared models in the duplicate
+        // check: a content type modelled both ways is a duplicate codename like any other.
+        foreach (var info in infos.Concat(snapshotModels.Select(ContentTypeInfo.FromSnapshot)))
         {
             // Check for invalid codename
             if (string.IsNullOrWhiteSpace(info.Codename))
@@ -185,7 +192,7 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             return;
 
         var source = GenerateTypeProvider(finalInfos);
-        context.AddSource("GeneratedTypeProvider.g.cs", SourceText.From(source, Encoding.UTF8));
+        context.AddSource("GeneratedTypeProvider.g.cs", ToSourceText(source));
     }
 
     private static string GenerateTypeProvider(List<ContentTypeInfo> infos)
@@ -244,12 +251,19 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         return sb.ToString();
     }
 
-    private static string EscapeString(string value)
+    internal static string EscapeString(string value)
     {
         return value
             .Replace("\\", "\\\\")
             .Replace("\"", "\\\"");
     }
+
+    /// <summary>
+    /// Every generated file ends lines with <c>\n</c>, whatever the OS. A project can write the files out and commit
+    /// them, and a team building on Windows and macOS would otherwise rewrite every line.
+    /// </summary>
+    internal static SourceText ToSourceText(string source) =>
+        SourceText.From(source.Replace("\r\n", "\n"), Encoding.UTF8);
 
     /// <summary>
     /// Lightweight data carrier for the incremental pipeline.
@@ -288,6 +302,19 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         public bool IsValueType { get; } = isValueType;
         public bool IsGeneric { get; } = isGeneric;
         public bool IsInaccessible { get; } = isInaccessible;
+
+        public static ContentTypeInfo FromSnapshot(GeneratedModelEntry model) => new(
+            codename: model.Codename,
+            fullyQualifiedTypeName: model.FullyQualifiedName,
+            typeName: $"{model.ClassName} (snapshot {Path.GetFileName(model.FilePath)})",
+            filePath: model.FilePath,
+            textSpan: default,
+            lineSpan: default,
+            isInterface: false,
+            isAbstract: false,
+            isValueType: false,
+            isGeneric: false,
+            isInaccessible: false);
 
         public bool Equals(ContentTypeInfo other) =>
             Codename == other.Codename &&
