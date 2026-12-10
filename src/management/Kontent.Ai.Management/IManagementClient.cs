@@ -40,7 +40,7 @@ namespace Kontent.Ai.Management;
 /// <para>
 /// The operations here span two scopes. Most resolve against an environment and need
 /// <see cref="Configuration.ManagementOptions.EnvironmentId"/>; the subscription-level ones
-/// (<c>*SubscriptionUser*</c>, <c>*SubscriptionProject*</c>) resolve against
+/// (<c>*SubscriptionUser*</c>, <c>*SubscriptionProject*</c>, <c>ListSubscriptionDatacentersAsync</c>) resolve against
 /// <see cref="Configuration.ManagementOptions.SubscriptionId"/> and never touch an environment. Only the
 /// identifiers you configure are validated, so a client set up for one scope is legitimate — calling into
 /// the scope you did not configure throws <see cref="InvalidOperationException"/> naming the missing
@@ -950,7 +950,9 @@ public interface IManagementClient
     Task<IManagementResult<SubscriptionProjectModel>> GetSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Creates a project under your subscription. The new project has only its production environment.
+    /// Creates a project under your subscription, in the datacenter given by
+    /// <see cref="SubscriptionProjectCreateModel.Datacenter"/>; <see cref="ListSubscriptionDatacentersAsync"/> lists the
+    /// datacenters available to the subscription. The new project has only its production environment.
     /// </summary>
     /// <param name="project">The project to be created.</param>
     /// <param name="cancellationToken">Token to cancel the request.</param>
@@ -994,6 +996,14 @@ public interface IManagementClient
     /// <returns>A result indicating success, or the failure detail.</returns>
     /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
     Task<IManagementResult> RestoreSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists the datacenters where your subscription can create projects. The listing is not paginated.
+    /// </summary>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    /// <returns>A result wrapping the listing of <see cref="SubscriptionDatacenterModel"/> on success, or the failure detail.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
+    Task<IManagementResult<IReadOnlyList<SubscriptionDatacenterModel>>> ListSubscriptionDatacentersAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Lists all users under your subscription — including their assignment to projects, environments,
