@@ -67,6 +67,12 @@ internal interface ISubscriptionApi
         Guid projectId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Lists the datacenters the subscription can create projects in. The listing is not paginated.</summary>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    [Get("/datacenters")]
+    internal Task<IApiResponse<IReadOnlyList<SubscriptionDatacenterModel>>> ListSubscriptionDatacentersInternalAsync(
+        CancellationToken cancellationToken = default);
+
     /// <summary>Lists one page of the subscription's users.</summary>
     /// <param name="continuationToken">Continuation token from a previous page's response; <c>null</c> for the first page.</param>
     /// <param name="cancellationToken">Token to cancel the request.</param>
