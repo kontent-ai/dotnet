@@ -49,14 +49,14 @@ public class SubscriptionTests
         mock.VerifyNoOutstandingExpectation();
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().BeEquivalentTo(JsonSerializer.Deserialize<SubscriptionProjectModel>(project, SharedTestJsonOptions.Default));
-        result.Value.LocationId.Should().Be("eu-01");
+        result.Value.Datacenter.Id.Should().Be("eu-01");
     }
 
     [Fact]
     public async Task GetSubscriptionProjectAsync_ProjectNotInSubscription_ReturnsFailureResult()
     {
         const string errorBody = """
-            { "message": "The requested project 'fb8c204a-770b-4712-ad3d-489397eff147' was not found in the subscription.", "request_id": "req-42", "error_code": 123 }
+            { "message": "The requested project 'fb8c204a-770b-4712-ad3d-489397eff147' was not found in the subscription.", "request_id": "req-42", "error_code": 125 }
             """;
         var (client, mock) = MockClientFactory.Create();
         var projectId = Guid.Parse("fb8c204a-770b-4712-ad3d-489397eff147");
@@ -71,7 +71,7 @@ public class SubscriptionTests
         result.Value.Should().BeNull();
         result.Error!.Message.Should().Be("The requested project 'fb8c204a-770b-4712-ad3d-489397eff147' was not found in the subscription.");
         result.Error.RequestId.Should().Be("req-42");
-        result.Error.ErrorCode.Should().Be(123);
+        result.Error.ErrorCode.Should().Be(125);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class SubscriptionTests
         var request = new SubscriptionProjectCreateModel
         {
             Name = "New project",
-            LocationId = SubscriptionProjectLocations.Us01,
+            Datacenter = new SubscriptionDatacenterReference { Id = "us-01" },
         };
         mock.Expect(HttpMethod.Post, $"{MockClientFactory.SubscriptionBaseUrl}/projects")
             .CaptureBody(out var capturedBody)
@@ -94,9 +94,11 @@ public class SubscriptionTests
         result.IsSuccess.Should().BeTrue();
         result.StatusCode.Should().Be(HttpStatusCode.Created);
         result.Value.Should().BeEquivalentTo(JsonSerializer.Deserialize<SubscriptionProjectModel>(created, SharedTestJsonOptions.Default));
-        result.Value.LocationId.Should().Be("us-01");
+        result.Value.Datacenter.Id.Should().Be("us-01");
         capturedBody.ShouldMatchSerialized(request);
-        JsonNode.Parse(capturedBody.Value!)!.AsObject().Select(p => p.Key).Should().BeEquivalentTo("name", "location_id");
+        var body = JsonNode.Parse(capturedBody.Value!)!.AsObject();
+        body.Select(p => p.Key).Should().BeEquivalentTo("name", "datacenter");
+        body["datacenter"]!.AsObject().Select(p => p.Key).Should().Equal("id");
     }
 
     [Fact]
@@ -131,7 +133,7 @@ public class SubscriptionTests
     public async Task UpdateSubscriptionProjectAsync_ProjectArchived_ReturnsFailureResult()
     {
         const string errorBody = """
-            { "message": "The project 'fb8c204a-770b-4712-ad3d-489397eff147' is archived. Restore the project before renaming it.", "request_id": "req-43", "error_code": 313 }
+            { "message": "The project 'fb8c204a-770b-4712-ad3d-489397eff147' is archived. Restore the project before renaming it.", "request_id": "req-43", "error_code": 330 }
             """;
         var (client, mock) = MockClientFactory.Create();
         var projectId = Guid.Parse("fb8c204a-770b-4712-ad3d-489397eff147");
@@ -144,7 +146,7 @@ public class SubscriptionTests
         result.IsSuccess.Should().BeFalse();
         result.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         result.Error!.Message.Should().Be("The project 'fb8c204a-770b-4712-ad3d-489397eff147' is archived. Restore the project before renaming it.");
-        result.Error.ErrorCode.Should().Be(313);
+        result.Error.ErrorCode.Should().Be(330);
     }
 
     [Fact]
@@ -195,6 +197,22 @@ public class SubscriptionTests
 
         mock.VerifyNoOutstandingExpectation();
         result.IsSuccess.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ListSubscriptionDatacentersAsync_ListsDatacenters()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        var datacenters = Fixture("Datacenters.json");
+        mock.Expect(HttpMethod.Get, $"{MockClientFactory.SubscriptionBaseUrl}/datacenters")
+            .Respond("application/json", datacenters);
+
+        var result = await client.ListSubscriptionDatacentersAsync();
+
+        mock.VerifyNoOutstandingExpectation();
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().BeEquivalentTo(JsonSerializer.Deserialize<IReadOnlyList<SubscriptionDatacenterModel>>(datacenters, SharedTestJsonOptions.Default));
+        result.Value.Select(datacenter => datacenter.Id).Should().Equal("us-01", "eu-01", "au-01", "ca-01");
     }
 
     [Fact]

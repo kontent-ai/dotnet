@@ -14,16 +14,21 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
   `UpdateSubscriptionProjectAsync`, `ArchiveSubscriptionProjectAsync`, `RestoreSubscriptionProjectAsync` and
   `DeleteSubscriptionProjectAsync`, which call `/v2/subscriptions/{subscriptionId}/projects`. They need
   `SubscriptionId` and a Subscription API key, like the other subscription-scoped calls. Create takes a
-  `SubscriptionProjectCreateModel` with a name and a location ID, and `SubscriptionProjectLocations` names the known
-  data centers. Rename, archive and restore are retried after a server error; create and delete only on
-  `429` or when the host could not be reached. See
+  `SubscriptionProjectCreateModel` with a name and a `SubscriptionDatacenterReference`. Rename, archive and restore
+  are retried after a server error; create and delete only on `429` or when the host could not be reached. See
   [subscription-scoped operations](https://github.com/kontent-ai/dotnet/blob/main/src/management/docs/administration.md#subscription-scoped-operations).
 
-- **`SubscriptionProjectModel.LocationId`, a new `required` property.**
+- **`ListSubscriptionDatacentersAsync` lists where a subscription can create projects.**
 
-  The data center a project is located in, returned by the project listing and the new project endpoints. Code
-  that builds a `SubscriptionProjectModel` itself, such as a test double for `ListSubscriptionProjectsAsync`, now
-  fails to compile with `CS9035`; set `LocationId` in its object initializer.
+  It calls `GET /v2/subscriptions/{subscriptionId}/datacenters` and returns each datacenter as a
+  `SubscriptionDatacenterModel` with its `Id` and `Name`. The listing is not paginated. It needs `SubscriptionId` and
+  a Subscription API key, like the other subscription-scoped calls.
+
+- **`SubscriptionProjectModel.Datacenter`, a new `required` property.**
+
+  The datacenter a project runs in, returned by the project listing and the new project endpoints. Code that builds
+  a `SubscriptionProjectModel` itself, such as a test double for `ListSubscriptionProjectsAsync`, now fails to
+  compile with `CS9035`; set `Datacenter` in its object initializer.
 
 ## 9.2.0 (2026-11-05)
 

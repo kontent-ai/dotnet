@@ -19,6 +19,7 @@ using Kontent.Ai.Management.Models.PreviewConfiguration;
 using Kontent.Ai.Management.Models.Publishing;
 using Kontent.Ai.Management.Models.Spaces;
 using Kontent.Ai.Management.Models.Spaces.Patch;
+using Kontent.Ai.Management.Models.Subscription;
 using Kontent.Ai.Management.Models.TaxonomyGroups;
 using Kontent.Ai.Management.Models.TaxonomyGroups.Patch;
 using Kontent.Ai.Management.Models.TypeSnippets;
@@ -209,6 +210,20 @@ public class CmApiV2
         // var identifier = Reference.ByCodename("space_1");
 
         (await client.DeleteSpaceAsync(identifier)).EnsureSuccess();
+        // EndDocSection
+    }
+
+    [Fact]
+    public async Task DeleteSubscriptionProject()
+    {
+        var client = MockClientFactory.CreateForSample(SampleFolder);
+
+        // DocSection: cm_api_v2_delete_subscription_project
+        // DocClientName: subscription
+        // Tip: Find more about .NET SDKs at https://kontent.ai/learn/net
+        var projectId = Guid.Parse("a7d24131-b0c5-4dda-ad78-c0b409951493");
+
+        (await client.DeleteSubscriptionProjectAsync(projectId)).EnsureSuccess();
         // EndDocSection
     }
 
@@ -665,6 +680,36 @@ public class CmApiV2
         // EndDocSection
 
         Assert.Equal(2, response.Count);
+    }
+
+    [Fact]
+    public async Task GetSubscriptionProject()
+    {
+        var client = MockClientFactory.CreateForSample(SampleFolder, "SubscriptionProject.json");
+
+        // DocSection: cm_api_v2_get_subscription_project
+        // DocClientName: subscription
+        // Tip: Find more about .NET SDKs at https://kontent.ai/learn/net
+        var projectId = Guid.Parse("a7d24131-b0c5-4dda-ad78-c0b409951493");
+
+        var response = (await client.GetSubscriptionProjectAsync(projectId)).EnsureSuccess();
+        // EndDocSection
+
+        Assert.Equal("Sample project", response.Name);
+    }
+
+    [Fact]
+    public async Task GetSubscriptionDatacenters()
+    {
+        var client = MockClientFactory.CreateForSample(SampleFolder, "SubscriptionDatacenters.json");
+
+        // DocSection: cm_api_v2_get_subscription_datacenters
+        // DocClientName: subscription
+        // Tip: Find more about .NET SDKs at https://kontent.ai/learn/net
+        var response = (await client.ListSubscriptionDatacentersAsync()).EnsureSuccess();
+        // EndDocSection
+
+        Assert.Equal(4, response.Count);
     }
 
     [Fact]
@@ -1712,6 +1757,24 @@ public class CmApiV2
     }
 
     [Fact]
+    public async Task PostSubscriptionProject()
+    {
+        var client = MockClientFactory.CreateForSample(SampleFolder, "SubscriptionProject.json");
+
+        // DocSection: cm_api_v2_post_subscription_project
+        // DocClientName: subscription
+        // Tip: Find more about .NET SDKs at https://kontent.ai/learn/net
+        var response = (await client.CreateSubscriptionProjectAsync(new SubscriptionProjectCreateModel
+        {
+            Name = "Sample project",
+            Datacenter = new SubscriptionDatacenterReference { Id = "eu-01" }
+        })).EnsureSuccess();
+        // EndDocSection
+
+        Assert.Equal("eu-01", response.Datacenter.Id);
+    }
+
+    [Fact]
     public async Task PutAsset()
     {
         var client = MockClientFactory.CreateForSample(SampleFolder, "PutAssetResponse.json");
@@ -2163,6 +2226,53 @@ public class CmApiV2
         // var identifier = UserIdentifier.ById("usr_0vKjTCH2TkO687K3y3bKNS");
 
         (await client.DeactivateSubscriptionUserAsync(identifier)).EnsureSuccess();
+        // EndDocSection
+    }
+
+    [Fact]
+    public async Task PutSubscriptionProject()
+    {
+        var client = MockClientFactory.CreateForSample(SampleFolder, "PutSubscriptionProjectResponse.json");
+
+        // DocSection: cm_api_v2_put_subscription_project
+        // DocClientName: subscription
+        // Tip: Find more about .NET SDKs at https://kontent.ai/learn/net
+        var projectId = Guid.Parse("a7d24131-b0c5-4dda-ad78-c0b409951493");
+
+        var response = (await client.UpdateSubscriptionProjectAsync(projectId, new SubscriptionProjectUpdateModel
+        {
+            Name = "Renamed project"
+        })).EnsureSuccess();
+        // EndDocSection
+
+        Assert.Equal("Renamed project", response.Name);
+    }
+
+    [Fact]
+    public async Task PutSubscriptionProjectArchive()
+    {
+        var client = MockClientFactory.CreateForSample(SampleFolder);
+
+        // DocSection: cm_api_v2_put_subscription_project_archive
+        // DocClientName: subscription
+        // Tip: Find more about .NET SDKs at https://kontent.ai/learn/net
+        var projectId = Guid.Parse("a7d24131-b0c5-4dda-ad78-c0b409951493");
+
+        (await client.ArchiveSubscriptionProjectAsync(projectId)).EnsureSuccess();
+        // EndDocSection
+    }
+
+    [Fact]
+    public async Task PutSubscriptionProjectRestore()
+    {
+        var client = MockClientFactory.CreateForSample(SampleFolder);
+
+        // DocSection: cm_api_v2_put_subscription_project_restore
+        // DocClientName: subscription
+        // Tip: Find more about .NET SDKs at https://kontent.ai/learn/net
+        var projectId = Guid.Parse("a7d24131-b0c5-4dda-ad78-c0b409951493");
+
+        (await client.RestoreSubscriptionProjectAsync(projectId)).EnsureSuccess();
         // EndDocSection
     }
 
