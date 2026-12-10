@@ -65,6 +65,7 @@ public interface IManagementClient
     Task<IManagementResult<IReadOnlyList<LanguageVariantModel>>> ListLanguageVariantsByTypeAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<LanguageVariantModel>>> ListLanguageVariantsOfContentTypeWithComponentsAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<SpaceModel>>> ListSpacesAsync(CancellationToken cancellationToken)
+    Task<IManagementResult<IReadOnlyList<SubscriptionDatacenterModel>>> ListSubscriptionDatacentersAsync(CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<SubscriptionProjectModel>>> ListSubscriptionProjectsAsync(CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<SubscriptionUserModel>>> ListSubscriptionUsersAsync(CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<TaxonomyGroupModel>>> ListTaxonomyGroupsAsync(CancellationToken cancellationToken)
@@ -222,6 +223,7 @@ public sealed class ManagementClient : IAsyncDisposable, IDisposable, IManagemen
     Task<IManagementResult<IReadOnlyList<LanguageVariantModel>>> ListLanguageVariantsByTypeAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<LanguageVariantModel>>> ListLanguageVariantsOfContentTypeWithComponentsAsync(Reference identifier, CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<SpaceModel>>> ListSpacesAsync(CancellationToken cancellationToken)
+    Task<IManagementResult<IReadOnlyList<SubscriptionDatacenterModel>>> ListSubscriptionDatacentersAsync(CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<SubscriptionProjectModel>>> ListSubscriptionProjectsAsync(CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<SubscriptionUserModel>>> ListSubscriptionUsersAsync(CancellationToken cancellationToken)
     Task<IManagementResult<IReadOnlyList<TaxonomyGroupModel>>> ListTaxonomyGroupsAsync(CancellationToken cancellationToken)
@@ -1983,10 +1985,31 @@ public sealed class SubscriptionCollectionGroupModel : IEquatable<SubscriptionCo
     SubscriptionCollectionGroupModel <Clone>$()
 
 // Kontent.Ai.Management.Models.Subscription
+public sealed class SubscriptionDatacenterModel : IEquatable<SubscriptionDatacenterModel>
+    .ctor()
+    required String Id { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(SubscriptionDatacenterModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    SubscriptionDatacenterModel <Clone>$()
+
+// Kontent.Ai.Management.Models.Subscription
+public sealed class SubscriptionDatacenterReference : IEquatable<SubscriptionDatacenterReference>
+    .ctor()
+    required String Id { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(SubscriptionDatacenterReference? other)
+    Int32 GetHashCode()
+    String ToString()
+    SubscriptionDatacenterReference <Clone>$()
+
+// Kontent.Ai.Management.Models.Subscription
 public sealed class SubscriptionProjectCreateModel : IEquatable<SubscriptionProjectCreateModel>
     .ctor()
-    required String LocationId { get; init; }
     required String Name { get; init; }
+    required SubscriptionDatacenterReference Datacenter { get; init; }
     Boolean Equals(Object? obj)
     Boolean Equals(SubscriptionProjectCreateModel? other)
     Int32 GetHashCode()
@@ -1996,6 +2019,7 @@ public sealed class SubscriptionProjectCreateModel : IEquatable<SubscriptionProj
 // Kontent.Ai.Management.Models.Subscription
 public sealed class SubscriptionProjectEnvironmentModel : IEquatable<SubscriptionProjectEnvironmentModel>
     .ctor()
+    required Boolean IsProduction { get; init; }
     required Guid Id { get; init; }
     required String Name { get; init; }
     Boolean Equals(Object? obj)
@@ -2005,20 +2029,13 @@ public sealed class SubscriptionProjectEnvironmentModel : IEquatable<Subscriptio
     SubscriptionProjectEnvironmentModel <Clone>$()
 
 // Kontent.Ai.Management.Models.Subscription
-public static class SubscriptionProjectLocations
-    const String Au01 = au-01
-    const String Ca01 = ca-01
-    const String Eu01 = eu-01
-    const String Us01 = us-01
-
-// Kontent.Ai.Management.Models.Subscription
 public sealed class SubscriptionProjectModel : IEquatable<SubscriptionProjectModel>
     .ctor()
     required Boolean IsActive { get; init; }
     required Guid Id { get; init; }
     required IReadOnlyList<SubscriptionProjectEnvironmentModel> Environments { get; init; }
-    required String LocationId { get; init; }
     required String Name { get; init; }
+    required SubscriptionDatacenterReference Datacenter { get; init; }
     Boolean Equals(Object? obj)
     Boolean Equals(SubscriptionProjectModel? other)
     Int32 GetHashCode()

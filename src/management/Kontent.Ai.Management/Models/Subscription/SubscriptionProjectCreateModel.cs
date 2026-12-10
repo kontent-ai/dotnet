@@ -12,8 +12,9 @@ public sealed record SubscriptionProjectCreateModel
     public required string Name { get; init; }
 
     /// <summary>
-    /// The data center the project is created in. See <see cref="SubscriptionProjectLocations"/> for the known values.
+    /// The datacenter the project is created in. <see cref="IManagementClient.ListSubscriptionDatacentersAsync"/> lists
+    /// the datacenters available to the subscription.
     /// </summary>
-    [JsonPropertyName("location_id")]
-    public required string LocationId { get; init; }
+    [JsonPropertyName("datacenter")]
+    public required SubscriptionDatacenterReference Datacenter { get; init; }
 }

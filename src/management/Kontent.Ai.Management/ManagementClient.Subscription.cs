@@ -55,6 +55,12 @@ public partial class ManagementClient
     }
 
     /// <inheritdoc />
+    public Task<IManagementResult<IReadOnlyList<SubscriptionDatacenterModel>>> ListSubscriptionDatacentersAsync(CancellationToken cancellationToken = default)
+    {
+        return SubscriptionApi.ListSubscriptionDatacentersInternalAsync(cancellationToken).ToManagementResultAsync();
+    }
+
+    /// <inheritdoc />
     public Task<IManagementResult<IReadOnlyList<SubscriptionUserModel>>> ListSubscriptionUsersAsync(CancellationToken cancellationToken = default)
         => PageEnumerator.CollectAsync<SubscriptionUserListingResponseServerModel, SubscriptionUserModel>(
             SubscriptionApi.ListSubscriptionUsersInternalAsync,

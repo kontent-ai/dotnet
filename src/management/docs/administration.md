@@ -71,6 +71,7 @@ These resolve against `/v2/subscriptions/{id}` rather than an environment:
 | Area | Methods |
 |------|---------|
 | **Projects** | `ListSubscriptionProjectsAsync`, `GetSubscriptionProjectAsync`, `CreateSubscriptionProjectAsync`, `UpdateSubscriptionProjectAsync`, `ArchiveSubscriptionProjectAsync`, `RestoreSubscriptionProjectAsync`, `DeleteSubscriptionProjectAsync` |
+| **Datacenters** | `ListSubscriptionDatacentersAsync` |
 | **Users** | `ListSubscriptionUsersAsync`, `GetSubscriptionUserAsync`, `ActivateSubscriptionUserAsync`, `DeactivateSubscriptionUserAsync` |
 
 > [!IMPORTANT]
@@ -91,16 +92,19 @@ await using var client = new ManagementClient(new ManagementOptions
 var projects = (await client.ListSubscriptionProjectsAsync()).EnsureSuccess();
 ```
 
-A new project is created in a data center. `SubscriptionProjectLocations` names the known ones; another location
-ID, such as a custom data center's, can be passed as a string, and the API rejects one it does not know with `400`.
-A new project starts with only its production environment. Projects are addressed by their `Guid` ID. An archived
-project cannot be renamed until it is restored:
+A new project is created in one of the datacenters available to the subscription, which
+`ListSubscriptionDatacentersAsync` lists (the listing is not paginated). The API matches the datacenter ID
+case-insensitively and rejects one the subscription cannot use with `400`. A new project starts with only its
+production environment. Projects are addressed by their `Guid` ID. An archived project cannot be renamed until it is
+restored:
 
 ```csharp
+var datacenters = (await client.ListSubscriptionDatacentersAsync()).EnsureSuccess();
+
 var project = (await client.CreateSubscriptionProjectAsync(new SubscriptionProjectCreateModel
 {
     Name = "Sample project",
-    LocationId = SubscriptionProjectLocations.Eu01,
+    Datacenter = new SubscriptionDatacenterReference { Id = datacenters[0].Id },
 })).EnsureSuccess();
 
 await client.UpdateSubscriptionProjectAsync(project.Id, new SubscriptionProjectUpdateModel { Name = "Renamed project" });
