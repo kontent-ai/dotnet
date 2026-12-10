@@ -40,7 +40,7 @@ namespace Kontent.Ai.Management;
 /// <para>
 /// The operations here span two scopes. Most resolve against an environment and need
 /// <see cref="Configuration.ManagementOptions.EnvironmentId"/>; the subscription-level ones
-/// (<c>*SubscriptionUser*</c>, <c>ListSubscriptionProjects*</c>) resolve against
+/// (<c>*SubscriptionUser*</c>, <c>*SubscriptionProject*</c>, <c>ListSubscriptionDatacentersAsync</c>) resolve against
 /// <see cref="Configuration.ManagementOptions.SubscriptionId"/> and never touch an environment. Only the
 /// identifiers you configure are validated, so a client set up for one scope is legitimate — calling into
 /// the scope you did not configure throws <see cref="InvalidOperationException"/> naming the missing
@@ -939,6 +939,71 @@ public interface IManagementClient
     /// <returns>A result wrapping all projects on success, or the first failed page's detail.</returns>
     /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
     Task<IManagementResult<IReadOnlyList<SubscriptionProjectModel>>> ListSubscriptionProjectsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retrieves a project under your subscription.
+    /// </summary>
+    /// <param name="projectId">The ID of the project.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    /// <returns>A result wrapping the requested <see cref="SubscriptionProjectModel"/> on success, or the failure detail.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
+    Task<IManagementResult<SubscriptionProjectModel>> GetSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates a project under your subscription, in the datacenter given by
+    /// <see cref="SubscriptionProjectCreateModel.Datacenter"/>; <see cref="ListSubscriptionDatacentersAsync"/> lists the
+    /// datacenters available to the subscription. The new project has only its production environment.
+    /// </summary>
+    /// <param name="project">The project to be created.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    /// <returns>A result wrapping the created <see cref="SubscriptionProjectModel"/> on success, or the failure detail.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
+    Task<IManagementResult<SubscriptionProjectModel>> CreateSubscriptionProjectAsync(SubscriptionProjectCreateModel project, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Renames a project under your subscription. An archived project cannot be renamed.
+    /// </summary>
+    /// <param name="projectId">The ID of the project.</param>
+    /// <param name="project">The new properties of the project.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    /// <returns>A result wrapping the updated <see cref="SubscriptionProjectModel"/> on success, or the failure detail.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
+    Task<IManagementResult<SubscriptionProjectModel>> UpdateSubscriptionProjectAsync(Guid projectId, SubscriptionProjectUpdateModel project, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes a project under your subscription.
+    /// </summary>
+    /// <param name="projectId">The ID of the project.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    /// <returns>A result indicating success, or the failure detail.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
+    Task<IManagementResult> DeleteSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Archives a project under your subscription.
+    /// </summary>
+    /// <param name="projectId">The ID of the project.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    /// <returns>A result indicating success, or the failure detail.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
+    Task<IManagementResult> ArchiveSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Restores an archived project under your subscription.
+    /// </summary>
+    /// <param name="projectId">The ID of the project.</param>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    /// <returns>A result indicating success, or the failure detail.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
+    Task<IManagementResult> RestoreSubscriptionProjectAsync(Guid projectId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Lists the datacenters where your subscription can create projects. The listing is not paginated.
+    /// </summary>
+    /// <param name="cancellationToken">Token to cancel the request.</param>
+    /// <returns>A result wrapping the listing of <see cref="SubscriptionDatacenterModel"/> on success, or the failure detail.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="Configuration.ManagementOptions.SubscriptionId"/> is not configured.</exception>
+    Task<IManagementResult<IReadOnlyList<SubscriptionDatacenterModel>>> ListSubscriptionDatacentersAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Lists all users under your subscription — including their assignment to projects, environments,

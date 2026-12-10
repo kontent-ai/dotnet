@@ -24,6 +24,12 @@ public sealed record SubscriptionProjectModel
     public required bool IsActive { get; init; }
 
     /// <summary>
+    /// The datacenter the project runs in.
+    /// </summary>
+    [JsonPropertyName("datacenter")]
+    public required SubscriptionDatacenterReference Datacenter { get; init; }
+
+    /// <summary>
     /// The project's environments.
     /// </summary>
     [JsonPropertyName("environments")]
