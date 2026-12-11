@@ -6,6 +6,13 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Fixed
+
+- **`AssetReference` docs no longer say asset elements accept `Codename`.**
+
+  The Management API rejects a codename in an asset element value with `400`; it takes `Id` or `ExternalId`.
+  `Codename` works only in rich text, through `RichTextBuilder.Asset`.
+
 ## 9.2.0 (2026-11-05)
 
 ### Added
