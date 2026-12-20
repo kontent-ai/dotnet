@@ -210,7 +210,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
             o => o.EnvironmentId = EnvironmentId,
             d => d.UseMemoryCache(opts => opts.DefaultExpiration = TimeSpan.FromMinutes(30)));
 
-        Assert.Equal(CacheStorageMode.HydratedObject, GetCacheManager(client)!.StorageMode);
+        Assert.Equal(CacheStorageMode.HydratedObject, client.CacheManager!.StorageMode);
         Assert.Equal(ResponseSource.Origin, (await client.GetItems<Article>().ExecuteAsync()).ResponseSource);
         Assert.Equal(ResponseSource.Cache, (await client.GetItems<Article>().ExecuteAsync()).ResponseSource);
         _http.VerifyNoOutstandingExpectation();
@@ -229,7 +229,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
             d.UseMemoryCache(opts => opts.DefaultExpiration = TimeSpan.FromMinutes(30));
         });
 
-        var cacheManager = GetCacheManager(client);
+        var cacheManager = client.CacheManager;
         Assert.NotNull(cacheManager);
 
         var factoryCalled = false;
@@ -253,7 +253,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
             d.UseMemoryCache(opts => opts.DefaultExpiration = TimeSpan.FromMinutes(30));
         });
 
-        var cacheManager = GetCacheManager(client);
+        var cacheManager = client.CacheManager;
         Assert.NotNull(cacheManager);
 
         var factoryCalled = false;
@@ -282,7 +282,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
                 d.UseHybridCache(opts => opts.DefaultExpiration = TimeSpan.FromHours(1));
             });
 
-        Assert.Equal(CacheStorageMode.RawJson, GetCacheManager(client)!.StorageMode);
+        Assert.Equal(CacheStorageMode.RawJson, client.CacheManager!.StorageMode);
         Assert.Equal(ResponseSource.Origin, (await client.GetItems<Article>().ExecuteAsync()).ResponseSource);
         Assert.Equal(ResponseSource.Cache, (await client.GetItems<Article>().ExecuteAsync()).ResponseSource);
         _http.VerifyNoOutstandingExpectation();
@@ -319,7 +319,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
 
         Assert.True((await client.GetItems().ExecuteAsync()).IsSuccess);
         Assert.Contains("article", typeProvider.Requested);
-        Assert.Equal(CacheStorageMode.HydratedObject, GetCacheManager(client)!.StorageMode);
+        Assert.Equal(CacheStorageMode.HydratedObject, client.CacheManager!.StorageMode);
         Assert.Equal("mobile", OwnedServices(client).GetRequiredService<IOptionsMonitor<DeliveryOptions>>().Get("Default").DefaultRenditionPreset);
     }
 
@@ -337,7 +337,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
         });
 
         Assert.NotNull(client);
-        Assert.Equal(CacheStorageMode.HydratedObject, GetCacheManager(client)!.StorageMode);
+        Assert.Equal(CacheStorageMode.HydratedObject, client.CacheManager!.StorageMode);
     }
 
     [Fact]
@@ -354,7 +354,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
         });
 
         Assert.NotNull(client);
-        Assert.Equal(CacheStorageMode.RawJson, GetCacheManager(client)!.StorageMode);
+        Assert.Equal(CacheStorageMode.RawJson, client.CacheManager!.StorageMode);
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
         });
 
         Assert.NotNull(client);
-        Assert.NotNull(GetCacheManager(client));
+        Assert.NotNull(client.CacheManager);
         Assert.Equal(TimeSpan.FromHours(3), invokedWithExpiration);
     }
 
@@ -491,7 +491,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
         });
 
         Assert.NotNull(client);
-        Assert.NotNull(GetCacheManager(client));
+        Assert.NotNull(client.CacheManager);
         Assert.Equal(TimeSpan.FromHours(2), invokedWithExpiration);
     }
 
@@ -629,17 +629,6 @@ public sealed class DeliveryClientCreateTests : IDisposable
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
                 => categories.Add(category);
         }
-    }
-
-    // Create hands back the DeliveryClient itself, so the cache manager it captured is one field away -
-    // no wrapper to unwrap.
-    private static IDeliveryCacheManager? GetCacheManager(IDeliveryClient client)
-    {
-        var cacheManagerField = client.GetType()
-            .GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
-            .FirstOrDefault(f => typeof(IDeliveryCacheManager).IsAssignableFrom(f.FieldType));
-
-        return cacheManagerField?.GetValue(client) as IDeliveryCacheManager;
     }
 
     // Simple test implementation of IDistributedCache

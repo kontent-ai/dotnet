@@ -39,7 +39,7 @@ Delivery and Sync are the read-only pair and compile the same `src/common/Http/D
 ## Caching — decided
 
 - `IDeliveryCacheManager.GetOrSetAsync` factory protocol: `null` means the origin has no value (nothing cached, stale copy dropped); a throw means the origin is unreachable (fail-safe may serve stale). Do not blur the two.
-- Cached families are item, items, type, types, taxonomy, taxonomies. Languages, single elements, used-in and all dynamic queries always reach the API; preview, `WaitForLoadingNewContent(true)` and dynamic results are never cached. The preview bypass lives in `DeliveryClient`, not in the cache manager.
+- Cached families are item, items, type, types, taxonomy, taxonomies. Languages, single elements, used-in and all dynamic queries always reach the API; preview, `WaitForLoadingNewContent(true)` and dynamic results are never cached. `QueryCache` checks preview mode and the cache environment at execution. Cache fills carry those options through Refit to the authentication handler.
 - Keys are built by `Caching/CacheKeyBuilder`: readable, deterministic, order-independent, filters hashed, model type appended only in hydrated-object mode, credentials never part of identity. `FusionCacheManager` folds the environment id into the prefix and the backplane channel name, and `DistributedFormatVersion` is bumped whenever a cached type or FusionCache's entry format changes.
 - Tag data outlives entries; tag reads fail open, invalidations do not and report `false`. `PurgeAsync` reports the same way — `false` when a distributed purge cannot complete — and only cancellation and disposal throw.
 - Asset elements are not tagged, because the URL GUID identifies the binary, not the asset; `InvalidateAssetAsync` is the route for asset events.

@@ -24,7 +24,7 @@ internal sealed class DynamicItemQuery(
         codename,
         contentItemMapper,
         contentDeserializer,
-        cacheManager: null,
+        cache: null,
         defaultRenditionPreset,
         customAssetDomain,
         logger);

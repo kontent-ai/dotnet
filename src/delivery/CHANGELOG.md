@@ -8,6 +8,15 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Security
+
+- **Configuration reloads keep preview and environment caches isolated.**
+
+  Queries now check preview mode at execution. A cache fill keeps the same endpoint across retries.
+  Changing `EnvironmentId` bypasses the original cache until that environment returns. Use separate
+  named clients to cache multiple environments. If you switched endpoints at runtime, purge any
+  affected caches after upgrading.
+
 ## 20.1.0 (2026-11-03)
 
 ### Security

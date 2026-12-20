@@ -544,7 +544,7 @@ public partial class CachingIntegrationTests
     }
 
     [Fact]
-    public async Task MemoryCache_RuntimeEnvironmentIdChange_UsesExistingCacheUntilPurged()
+    public async Task MemoryCache_RuntimeEnvironmentIdChange_BypassesExistingCache()
     {
         var initialEnvironmentId = _guid.ToString();
         var updatedEnvironmentId = Guid.NewGuid().ToString();
@@ -567,7 +567,6 @@ public partial class CachingIntegrationTests
         var serviceProvider = BuildNamedMemoryCacheServiceProvider(mock, mutableOptions, clientName);
         var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>(clientName);
         var optionsCache = serviceProvider.GetRequiredService<IOptionsMonitorCache<DeliveryOptions>>();
-        var cacheManager = serviceProvider.GetRequiredKeyedService<IDeliveryCacheManager>(clientName);
 
         var result1 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
 
@@ -576,17 +575,10 @@ public partial class CachingIntegrationTests
 
         var result2 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
 
-        var purger = Assert.IsAssignableFrom<IDeliveryCachePurger>(cacheManager);
-        Assert.True(await purger.PurgeAsync());
-
-        var result3 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-
         Assert.True(result1.IsSuccess);
         Assert.True(result2.IsSuccess);
-        Assert.True(result3.IsSuccess);
         Assert.False(result1.IsCacheHit);
-        Assert.True(result2.IsCacheHit);
-        Assert.False(result3.IsCacheHit);
+        Assert.False(result2.IsCacheHit);
         mock.VerifyNoOutstandingExpectation();
     }
 
