@@ -22,6 +22,10 @@ Open **Actions → Prepare release** on the branch you want to release. Each pro
 accepting `prerelease`, `release`, `patch`, `minor`, `major`, or an explicit version such as
 `2.1.0-rc.1`. Leave a field empty to skip that product.
 
+Every bump must sort above the current version in NuGet. Use dotted counters such as `rc.9`
+so the next bump sorts correctly. NuGet sorts `beta-10` below `beta-9` and treats `RC.1` and
+`rc.1` as the same version. If a sequence stalls, enter a higher explicit version.
+
 One run bumps the selected products, promotes each one's `## Unreleased` changelog section,
 and opens one PR for the batch. Review the versions and release notes before merging.
 Prepare release publishes nothing.
