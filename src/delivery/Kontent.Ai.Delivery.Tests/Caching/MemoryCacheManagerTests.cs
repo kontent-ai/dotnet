@@ -1102,31 +1102,50 @@ public class MemoryCacheManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task InvalidateAsync_IsRememberedForTagsDefaultEntryOptionsDuration()
+    public async Task InvalidateAsync_ShortTagDuration_CannotReviveQuietEntry()
     {
-        // An invalidation is a tag-expiration entry the next read of each tagged entry checks, so it has to
-        // outlive the entries it applies to. It is stored with TagsDefaultEntryOptions - ten days unless the
-        // consumer shortens it, as this test does to make the lifetime observable - not with the write
-        // options, whose duration would forget a webhook's invalidation long before a quiet entry was read.
-        // The wait is the observation: a read while the tag data is live applies the invalidation and
-        // removes the entry, so there is nothing to poll.
-        TimeSpan? handedToTheHook = null;
-        using var cache = new MemoryCache(new MemoryCacheOptions());
-        using var manager = FusionCacheManager.CreateMemory(cache, new DeliveryCacheOptions()
-            .ConfigureFusionCache(fusion =>
-            {
-                handedToTheHook = fusion.TagsDefaultEntryOptions.Duration;
-                fusion.TagsDefaultEntryOptions.Duration = TimeSpan.FromMilliseconds(100);
-            }));
+        using var manager = FusionCacheManager.CreateMemory(_memoryCache, new DeliveryCacheOptions()
+            .ConfigureFusionCache(fusion => fusion.TagsDefaultEntryOptions.Duration = TimeSpan.FromMilliseconds(100)));
 
-        Assert.Equal(TimeSpan.FromDays(10), handedToTheHook);
-
-        await PopulateCache(manager, "quiet_key", new TestCacheValue { Id = 1, Name = "Quiet" }, ["dep1"]);
-        await manager.InvalidateAsync(["dep1"]);
+        await PopulateCache(manager, "quiet_key", new TestCacheValue { Id = 1 }, ["dep1"]);
+        Assert.True(await manager.InvalidateAsync(["dep1"]));
+        // Reading before the configured marker expires would evict the entry and hide the bug.
         await Task.Delay(400);
 
-        // The shortened tag data has lapsed, so the entry it applied to is served again.
-        Assert.False(await IsFactoryCalledAsync(manager, "quiet_key"));
+        Assert.True(await IsFactoryCalledAsync(manager, "quiet_key"));
+    }
+
+    [Fact]
+    public async Task GetOrSetAsync_QueryExpirationCannotOutliveTag()
+    {
+        using var manager = FusionCacheManager.CreateMemory(_memoryCache, new DeliveryCacheOptions
+        {
+            DefaultExpiration = TimeSpan.FromMilliseconds(50)
+        }.ConfigureFusionCache(fusion => fusion.TagsDefaultEntryOptions.Duration = TimeSpan.FromMilliseconds(200)));
+
+        await PopulateCache(manager, "long", new TestCacheValue { Id = 1 }, ["dep1"], TimeSpan.FromHours(1));
+        Assert.True(await WaitUntilAsync(() => IsFactoryCalledAsync(manager, "long"),
+            TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(20)));
+    }
+
+    [Fact]
+    public async Task GetOrSetAsync_EagerRefreshReturnsNull_RemovesEntryBeforeExpiry()
+    {
+        using var manager = FusionCacheManager.CreateMemory(_memoryCache, new DeliveryCacheOptions
+        {
+            DefaultExpiration = TimeSpan.FromSeconds(10),
+            EagerRefreshThreshold = 0.01f,
+            IsFailSafeEnabled = true
+        });
+        await PopulateCache(manager, "gone", new TestCacheValue { Id = 1 }, ["item_gone"]);
+        await Task.Delay(250);
+
+        var hit = await GetCachedValue<TestCacheValue>(manager, "gone");
+        Assert.NotNull(hit);
+        Assert.True(await WaitUntilAsync(
+            () => Task.FromResult(!_memoryCache.TryGetValue("gone", out _)),
+            TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(20)));
+        Assert.True(await IsFactoryCalledAsync(manager, "gone"));
     }
 
     [Fact]

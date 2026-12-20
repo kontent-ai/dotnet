@@ -160,10 +160,9 @@ appended only in hydrated-object mode.
 `Kontent.Ai.Delivery.Caching` implements the contract over FusionCache (`FusionCacheManager.cs`) in
 two shapes: memory, storing hydrated objects, and hybrid, storing raw payloads in a memory tier in
 front of an `IDistributedCache`, with an optional backplane. Dependency keys are FusionCache tags.
-The things easy to undo by accident there are commented at the point they matter: tag data lives ten
-days so an invalidation outlives every entry it could apply to; reads fail open when the distributed
-store is down; an invalidation does not, and reports `false` when it did not reach every tier; the
-key prefix carries the environment id so two environments sharing one Redis cannot serve each other.
+Tag retention covers entry lifetimes and limits per-query overrides. Tag reads fail open when the
+distributed store is down. Invalidation returns `false` if it cannot reach every tier. The key prefix
+includes the environment ID to isolate environments sharing one Redis instance.
 
 ## Logging
 

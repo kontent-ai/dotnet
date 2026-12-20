@@ -109,7 +109,8 @@ public sealed class DeliveryCacheOptions
     /// the environment ID into <c>CacheKeyPrefix</c>; replace it, and clients for different environments that share
     /// a store can read each other's entries. <c>TagsDefaultEntryOptions</c> is what an
     /// invalidation is stored with: its duration, ten days by default, is how long an invalidation is
-    /// remembered for an entry that has not been read since, and must exceed your longest expiration.
+    /// remembered. The SDK extends it to cover configured entry lifetimes, fail-safe and jitter.
+    /// Per-query expiration is capped at this duration minus maximum jitter.
     /// </para>
     /// <para>
     /// Prefer the <c>ConfigureFusionCache</c> extension from <c>Kontent.Ai.Delivery.Caching</c>, which takes
