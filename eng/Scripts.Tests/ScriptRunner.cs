@@ -13,16 +13,19 @@ internal static class ScriptRunner
 
     private static readonly ConcurrentDictionary<string, Lazy<Task<ScriptResult>>> Builds = new();
 
-    public static async Task<ScriptResult> RunAsync(string script, string workingDirectory, string[] args)
+    public static async Task<ScriptResult> RunAsync(string script, string workingDirectory, string[] args, string? nugetFeed = null)
     {
         var path = Path.Combine(RepoRoot, "eng", "scripts", $"{script}.cs");
         var build = await Builds.GetOrAdd(path, p => new(() => DotnetAsync(RepoRoot, ["build", p]))).Value;
         Assert.True(build.ExitCode == 0, $"building {script} failed:\n{build.Output}{build.Error}");
 
-        return await DotnetAsync(workingDirectory, ["run", path, "--no-build", "--", .. args]);
+        // --file, or a project in the working directory is run instead of the script.
+        return await DotnetAsync(workingDirectory, ["run", "--file", path, "--no-build", "--", .. args], nugetFeed);
     }
 
-    private static async Task<ScriptResult> DotnetAsync(string workingDirectory, string[] args)
+    // Without a fake feed, the scripts that read nuget.org get an address that refuses connections,
+    // so no test depends on the live feed.
+    private static async Task<ScriptResult> DotnetAsync(string workingDirectory, string[] args, string? nugetFeed = null)
     {
         var info = new ProcessStartInfo("dotnet")
         {
@@ -32,6 +35,7 @@ internal static class ScriptRunner
         };
         args.ToList().ForEach(info.ArgumentList.Add);
         info.Environment["DOTNET_NOLOGO"] = "1";
+        info.Environment["KONTENT_NUGET_FEED"] = nugetFeed ?? "http://127.0.0.1:9/";
 
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync();

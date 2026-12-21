@@ -106,7 +106,8 @@ static int Fail(string message)
 static string? FindRepoRoot()
 {
     var dir = Directory.GetCurrentDirectory();
-    while (dir is not null && !Directory.Exists(Path.Combine(dir, ".git")))
+    // .git is a folder in a clone and a file in a linked worktree.
+    while (dir is not null && !Path.Exists(Path.Combine(dir, ".git")))
         dir = Path.GetDirectoryName(dir);
     return dir;
 }

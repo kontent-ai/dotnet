@@ -1,6 +1,6 @@
 // Reports how far each cross-product floor in Directory.Packages.props lags nuget.org.
 //
-//   dotnet run eng/scripts/dependency-floors.cs [-- --json]
+//   dotnet run eng/scripts/dependency-floors.cs
 //
 // Lagging is NOT an error - a floor is a minimum, and raising it forces every downstream
 // consumer to upgrade, so this reports and leaves the decision to a human. Exits non-zero only
@@ -9,17 +9,19 @@
 // Ordering is nuget.org's own SemVer order, in which `beta-5` is a single alphanumeric
 // identifier compared as text - so `9.0.0-beta-10` sorts BEFORE `9.0.0-beta-5`. The
 // out-of-order pass below catches that rather than under-reporting it.
+//
+// KONTENT_NUGET_FEED replaces nuget.org's flat container URL. The script tests point it at a local feed.
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
-
-var asJson = args.Contains("--json");
+using System.Xml;
+using System.Xml.Linq;
 
 var repoRoot = FindRepoRoot();
 if (repoRoot is null) { Console.Error.WriteLine("dependency-floors: not inside a git repository"); return 1; }
 
 var products = JsonDocument.Parse(File.ReadAllText(Path.Combine(repoRoot, "eng", "products.json")));
-var packagesXml = File.ReadAllText(Path.Combine(repoRoot, "Directory.Packages.props"));
+var packagesProps = XDocument.Load(Path.Combine(repoRoot, "Directory.Packages.props"), LoadOptions.SetLineInfo);
 
 // Which product ships each package, and which products consume that product. dependsOn is the
 // declared cross-product graph, so this stays right as products are added without a second list.
@@ -35,14 +37,39 @@ string[] ConsumersOf(string package) =>
             .Select(p => p.Name)]
         : [];
 
+// Every Kontent.Ai.* declaration is either checked or reported: a floor this script cannot read
+// would otherwise drop out of the check unnoticed.
+var declarations = packagesProps.Descendants()
+    .Where(e => e.Name.LocalName == "PackageVersion")
+    .Select(e => (Element: e, Id: (string?)e.Attribute("Include") ?? (string?)e.Attribute("Update") ?? ""))
+    .Where(d => d.Id.StartsWith("Kontent.Ai.", StringComparison.OrdinalIgnoreCase))
+    .ToList();
+
+if (declarations.Count == 0)
+{
+    Console.Error.WriteLine("dependency-floors: no Kontent.Ai.* entries found in Directory.Packages.props");
+    return 1;
+}
+
+var unreadable = declarations
+    .Select(d => (d.Element, d.Id, Problem: ProblemWith(d.Element, d.Id)))
+    .Where(d => d.Problem is not null)
+    .Select(d => $"Directory.Packages.props:{((IXmlLineInfo)d.Element).LineNumber}: {d.Id} {d.Problem}")
+    .ToList();
+if (unreadable.Count > 0)
+{
+    unreadable.ForEach(u => Console.Error.WriteLine($"dependency-floors: {u}"));
+    Console.Error.WriteLine("dependency-floors: declare each floor as <PackageVersion Include=\"<id>\" Version=\"<version>\" />, with no condition.");
+    return 1;
+}
+
+var feed = Environment.GetEnvironmentVariable("KONTENT_NUGET_FEED") ?? "https://api.nuget.org/v3-flatcontainer/";
 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
 var rows = new List<Row>();
 
-foreach (Match m in Regex.Matches(packagesXml, @"<PackageVersion\s+Include=""(Kontent\.Ai\.[^""]+)""\s+Version=""([^""]+)"""))
+foreach (var (id, floor) in declarations.Select(d => (d.Id, d.Element.Attribute("Version")!.Value)))
 {
-    var (id, floor) = (m.Groups[1].Value, m.Groups[2].Value);
-
     var published = await PublishedVersions(id);
     if (published is null)
     {
@@ -66,31 +93,7 @@ foreach (Match m in Regex.Matches(packagesXml, @"<PackageVersion\s+Include=""(Ko
     rows.Add(new Row(id, floor, newer.Count == 0 ? floor : newer[^1], newer.Count, status, ConsumersOf(id)));
 }
 
-if (rows.Count == 0)
-{
-    Console.Error.WriteLine("dependency-floors: no Kontent.Ai.* entries found in Directory.Packages.props");
-    return 1;
-}
-
 var broken = rows.Where(r => r.Status == "NOT ON NUGET").ToArray();
-
-if (asJson)
-{
-    // Written by hand rather than via JsonSerializer, matching release-status.cs: the
-    // reflection-based overload trips IL2026/IL3050 (trim/AOT) warnings on a shape this small.
-    Console.WriteLine("[");
-    for (var i = 0; i < rows.Count; i++)
-    {
-        var r = rows[i];
-        var consumers = string.Join(", ", r.Consumers.Select(c => $"\"{c}\""));
-        Console.WriteLine($"  {{ \"package\": \"{r.Package}\", \"floor\": \"{r.Floor}\", " +
-                          $"\"latest\": \"{r.Latest}\", \"behindBy\": {r.BehindBy}, " +
-                          $"\"status\": \"{r.Status}\", \"consumers\": [{consumers}] }}" +
-                          (i < rows.Count - 1 ? "," : ""));
-    }
-    Console.WriteLine("]");
-    return broken.Length > 0 ? 1 : 0;
-}
 
 var wPackage = Math.Max(7, rows.Max(r => r.Package.Length));
 var wFloor = Math.Max(5, rows.Max(r => r.Floor.Length));
@@ -136,7 +139,7 @@ return 0;
 
 async Task<List<string>?> PublishedVersions(string id)
 {
-    var url = $"https://api.nuget.org/v3-flatcontainer/{id.ToLowerInvariant()}/index.json";
+    var url = $"{feed}{id.ToLowerInvariant()}/index.json";
     using var response = await http.GetAsync(url);
     // A package that has never shipped at all has no index.
     if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
@@ -145,6 +148,14 @@ async Task<List<string>?> PublishedVersions(string id)
     using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
     return [.. doc.RootElement.GetProperty("versions").EnumerateArray().Select(v => v.GetString()!)];
 }
+
+string? ProblemWith(XElement element, string id) =>
+    element.Attribute("Include") is null ? "uses Update instead of Include"
+    : element.AncestorsAndSelf().Any(e => e.Attribute("Condition") is not null) ? "is conditional"
+    : element.Attribute("Version") is not { } version ? "has no Version attribute"
+    : version.Value.Contains("$(") ? "takes its version from a property"
+    : !owner.ContainsKey(id) ? "is not shipped by any product in eng/products.json"
+    : null;
 
 // True when `candidate` is a later prerelease of the same core version than `floor` despite
 // sorting earlier - i.e. same core, same label prefix, larger trailing number. Covers the
@@ -172,7 +183,8 @@ static bool IsLaterPrereleaseOutOfOrder(string floor, string candidate)
 static string? FindRepoRoot()
 {
     var dir = Directory.GetCurrentDirectory();
-    while (dir is not null && !Directory.Exists(Path.Combine(dir, ".git")))
+    // .git is a folder in a clone and a file in a linked worktree.
+    while (dir is not null && !Path.Exists(Path.Combine(dir, ".git")))
         dir = Path.GetDirectoryName(dir);
     return dir;
 }

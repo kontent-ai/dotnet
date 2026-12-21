@@ -4,8 +4,17 @@ using System.Text.RegularExpressions;
 
 namespace Scripts.Tests;
 
-internal sealed record FixtureProduct(string Name, string Version, string Changelog = FixtureProduct.DefaultChangelog, bool IsTool = false)
+// Packages default to the one package Fixture.<name>.
+internal sealed record FixtureProduct(
+    string Name,
+    string Version,
+    string Changelog = FixtureProduct.DefaultChangelog,
+    bool IsTool = false,
+    string[]? Packages = null,
+    string[]? DependsOn = null)
 {
+    public string[] ExpectedPackages => Packages ?? [$"Fixture.{Name}"];
+
     public const string DefaultChangelog = """
         # Changelog
 
@@ -24,10 +33,11 @@ internal sealed record FixtureProduct(string Name, string Version, string Change
 }
 
 // A throwaway repository holding only what the release scripts read: the product manifest,
-// eng/Versions.props, each product's changelog and its first project file.
+// eng/Versions.props, each product's changelog and its first project file. The space in its path
+// is deliberate: every script gets run from a path with one.
 internal sealed class FixtureRepo : IDisposable
 {
-    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("kontent-scripts-");
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("kontent scripts-");
 
     public FixtureRepo(params FixtureProduct[] products)
     {
@@ -41,7 +51,8 @@ internal sealed class FixtureRepo : IDisposable
             versionProperty = $"{p.Name}Version",
             changelog = ChangelogPath(p.Name),
             projects = new[] { ProjectPath(p.Name) },
-            expectedPackages = new[] { $"Fixture.{p.Name}" },
+            expectedPackages = p.ExpectedPackages,
+            dependsOn = p.DependsOn ?? [],
         })));
 
         var properties = string.Concat(products.Select(p => $"    <{p.Name}Version>{p.Version}</{p.Name}Version>\n"));
@@ -63,8 +74,28 @@ internal sealed class FixtureRepo : IDisposable
     public string Version(string product) =>
         Regex.Match(Read("eng/Versions.props"), $"<{product}Version>([^<]*)<").Groups[1].Value;
 
-    public Task<ScriptResult> RunAsync(string script, params string[] args) =>
-        ScriptRunner.RunAsync(script, _root.FullName, args);
+    // Where the scripts that read nuget.org look instead: a FakeNuGetFeed's URL.
+    public string? NuGetFeed { get; set; }
+
+    public Task<ScriptResult> RunAsync(string script, params string[] args) => RunFromAsync(".", script, args);
+
+    public Task<ScriptResult> RunFromAsync(string relativeDirectory, string script, params string[] args)
+    {
+        var directory = PathOf(relativeDirectory);
+        Directory.CreateDirectory(directory);
+        return ScriptRunner.RunAsync(script, directory, args, NuGetFeed);
+    }
+
+    // A linked worktree's .git is a file pointing at the main repository's git directory.
+    public void MakeWorktree()
+    {
+        Directory.Delete(PathOf(".git"));
+        Write(".git", "gitdir: /elsewhere/.git/worktrees/fixture\n");
+    }
+
+    public void RemoveGit() => Directory.Delete(PathOf(".git"));
+
+    public void CreateDirectory(string relativePath) => Directory.CreateDirectory(PathOf(relativePath));
 
     public void Write(string relativePath, string content)
     {
