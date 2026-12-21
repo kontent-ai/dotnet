@@ -63,6 +63,7 @@ jobs:
           dotnet build eng/scripts/release-status.cs
           dotnet build eng/scripts/release-notes.cs
           dotnet build eng/scripts/dependency-floors.cs
+          dotnet build eng/scripts/check-packages.cs
 
       - name: Plan
         id: plan
@@ -178,14 +179,9 @@ jobs:
                 /p:ContinuousIntegrationBuild=true
             done
 
-            missing=0
-            for pkg in $(jq -r --arg p "$product" '.[$p].expectedPackages[]' eng/products.json); do
-              if [ ! -f "$out/$pkg.$version.nupkg" ]; then
-                echo "::error::Missing expected package: $pkg.$version.nupkg"
-                missing=1
-              fi
-            done
-            if [ "$missing" -ne 0 ]; then
+            # The checked list is what gets pushed and attached, so nothing else in the folder ships.
+            if ! dotnet run eng/scripts/check-packages.cs --no-build -- "$product" "$version" "$out" > "$out/packages.txt" 2> /tmp/check.err; then
+              sed 's/^/::error::/' /tmp/check.err
               echo "Produced instead:"; ls -la "$out"; exit 1
             fi
 
@@ -265,16 +261,24 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
           while IFS=$'\t' read -r product version tag title status prerelease; do
             out="$PACK_OUTPUT/$product"
             echo "::group::$tag"
+            mapfile -t packages < "$out/packages.txt"
 
             # --skip-duplicate makes a re-run after a partial failure a no-op for what already landed.
             # Symbols go separately: NuGet skips a package's symbols when the package itself was a
             # duplicate, so a retry after a failed symbol upload would otherwise never push them.
-            dotnet nuget push "$out/*.nupkg" -s https://api.nuget.org/v3/index.json -k "$NUGET_KEY" --skip-duplicate --no-symbols
-            dotnet nuget push "$out/*.snupkg" -s https://api.nuget.org/v3/index.json -k "$NUGET_KEY" --skip-duplicate
+            for pkg in "${packages[@]}"; do
+              if [[ "$pkg" == *.nupkg ]]; then
+                dotnet nuget push "$pkg" -s https://api.nuget.org/v3/index.json -k "$NUGET_KEY" --skip-duplicate --no-symbols
+              fi
+            done
+            for pkg in "${packages[@]}"; do
+              if [[ "$pkg" == *.snupkg ]]; then
+                dotnet nuget push "$pkg" -s https://api.nuget.org/v3/index.json -k "$NUGET_KEY" --skip-duplicate
+              fi
+            done
 
             # Draft until the assets are up: leaving draft is what marks the release complete.
             if ! gh release view "$tag" >/dev/null 2>&1; then
@@ -287,7 +291,7 @@ jobs:
                 --notes-file "$out/notes.md" \
                 $prerelease_flag
             fi
-            gh release upload "$tag" "$out"/*.nupkg "$out"/*.snupkg --clobber
+            gh release upload "$tag" "${packages[@]}" --clobber
             gh release edit "$tag" --draft=false
             echo "::endgroup::"
           done < /tmp/order.tsv

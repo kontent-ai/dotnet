@@ -87,9 +87,11 @@ auto-merge, gets no CI run of its own; Publish then stops and asks you to run
 **Actions → Build & Test** on the branch first.
 
 The workflow refuses to publish a product if its changelog has no entry for the declared version,
-a cross-product dependency floor names a version that is not on NuGet, or a shipped project has a
-dependency with a known high or critical advisory. It records each release with a
-`<product>-v<version>` tag and a GitHub Release whose notes come from the changelog.
+a cross-product dependency floor names a version that is not on NuGet, a shipped project has a
+dependency with a known high or critical advisory, or the packed files are not exactly one package
+and one symbol package for each of the product's `expectedPackages` in
+[`eng/products.json`](./eng/products.json). Only those checked files are pushed. It records each
+release with a `<product>-v<version>` tag and a GitHub Release whose notes come from the changelog.
 Repository links in those notes are pinned to the tag; links inside the destination guides may
 still point to `main`.
 

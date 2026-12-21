@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -65,6 +66,23 @@ internal sealed class FixtureRepo : IDisposable
     public Task<ScriptResult> RunAsync(string script, params string[] args) =>
         ScriptRunner.RunAsync(script, _root.FullName, args);
 
+    public void Write(string relativePath, string content)
+    {
+        var path = PathOf(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content.ReplaceLineEndings("\n"));
+    }
+
+    // A package as far as the scripts read one: a zip with its .nuspec at the root.
+    public void WritePackage(string relativePath, string id, string version)
+    {
+        var path = PathOf(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        using var nuspec = new StreamWriter(zip.CreateEntry($"{id}.nuspec").Open());
+        nuspec.Write($"""<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"><metadata><id>{id}</id><version>{version}</version></metadata></package>""");
+    }
+
     public void Dispose() => _root.Delete(recursive: true);
 
     private static string ChangelogPath(string product) => $"src/{product}/CHANGELOG.md";
@@ -72,11 +90,4 @@ internal sealed class FixtureRepo : IDisposable
     private static string ProjectPath(string product) => $"src/{product}/{product}.csproj";
 
     private string PathOf(string relativePath) => Path.Combine(_root.FullName, relativePath);
-
-    private void Write(string relativePath, string content)
-    {
-        var path = PathOf(relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, content.ReplaceLineEndings("\n"));
-    }
 }
