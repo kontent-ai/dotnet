@@ -44,6 +44,7 @@ jobs:
     permissions:
       contents: write        # push the branch
       pull-requests: write   # open the PR
+      actions: write         # start CI on the branch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,10 +149,12 @@ jobs:
               done <<< "$MAJORS"
               echo "> \`\`\`"
               echo ">"
-              echo "> *Publish* refuses a new stable major that has none. See [RELEASING.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/RELEASING.md) for the overview requirements."
+              echo "> The *Release guardrails* check on this PR fails without one, and *Publish* refuses it. See [RELEASING.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/RELEASING.md) for the overview requirements."
               echo
             fi
-            echo "Review each version property and its promoted changelog entry, then merge."
+            echo "Review each version property and its promoted changelog entry, then merge. The"
+            echo "*Release guardrails* check renders the release notes of every new version and fails"
+            echo "on an empty entry; fix the changelog on this branch."
             echo
             echo "Once this is merged, run **Actions -> Publish** from this PR's base branch. It packs"
             echo "and pushes every product whose declared version is not yet on NuGet, then records"
@@ -161,7 +164,8 @@ jobs:
             cat /tmp/tags.txt
             echo '```'
             echo
-            echo "It defaults to a dry run. A run that fails part-way is fixed by re-running that run."
+            echo "It defaults to a dry run, and waits for CI on the merged commit before tagging anything."
+            echo "A run that fails part-way is fixed by re-running that run."
             echo
             echo "Releases are independent - publish or abandon one without affecting the others."
             echo
@@ -185,3 +189,8 @@ jobs:
             --body-file /tmp/body.md \
             --base "$GITHUB_REF_NAME" \
             --head "$BRANCH"
+
+          # A push or PR made with this workflow's token starts no other workflow, so CI is started
+          # explicitly. It reports the PR's required checks: build and test take the result of the
+          # commit underneath, and Release guardrails renders the release notes of every new version.
+          gh workflow run ci.yml --ref "$BRANCH"

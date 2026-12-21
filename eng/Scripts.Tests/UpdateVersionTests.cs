@@ -90,7 +90,19 @@ public sealed class UpdateVersionTests
     }
 
     [Fact]
-    public async Task MissingUnreleased_Fails()
+    public async Task EmptyUnreleased_WarnsButBumps()
+    {
+        using var repo = new FixtureRepo(new FixtureProduct("alpha", "1.2.3", "# Changelog\n\n## Unreleased\n\n## 1.2.3 (2026-01-01)\n\n- **Old**\n"));
+
+        var result = await repo.RunAsync("update-version", "alpha", "patch");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("'## Unreleased' is empty", result.Error);
+        Assert.Equal("1.2.4", repo.Version("alpha"));
+    }
+
+    [Fact]
+    public async Task MissingUnreleased_FailsWithoutWriting()
     {
         using var repo = new FixtureRepo(new FixtureProduct("alpha", "1.2.3", "# Changelog\n\n## 1.2.3 (2026-01-01)\n\n- **Old**\n"));
 
@@ -98,6 +110,7 @@ public sealed class UpdateVersionTests
 
         Assert.Equal(1, result.ExitCode);
         Assert.Contains("no '## Unreleased' heading", result.Error);
+        Assert.Equal("1.2.3", repo.Version("alpha"));
     }
 
     [Fact]
