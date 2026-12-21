@@ -61,6 +61,26 @@ public class HybridCacheCoherenceTests
     }
 
     [Fact]
+    public async Task NoValueAtTheOrigin_WithABackplane_EvictsTheOtherNode()
+    {
+        var channel = Guid.NewGuid().ToString("N");
+        var shared = NewDistributedCache();
+        using var nodeA = NewNode(shared, NewBackplane(channel));
+        using var nodeB = NewNode(shared, NewBackplane(channel));
+
+        await nodeB.GetOrSetAsync("k", Factory("v1"));
+        // As after a Redis eviction: node A goes to the origin while node B still serves from memory.
+        await shared.RemoveAsync("v1:k");
+
+        Assert.Null(await nodeA.GetOrSetAsync<Payload>("k", _ => Task.FromResult<CacheEntry<Payload>?>(null)));
+
+        var served = await EventuallyAsync(async () =>
+            (await nodeB.GetOrSetAsync("k", Factory("v2")))!.Value.Value);
+
+        Assert.Equal("v2", served);
+    }
+
+    [Fact]
     public async Task Invalidation_WithoutABackplane_CanFailToReachTheOtherNode()
     {
         // One ordering that does not propagate: B has already read the entry when A invalidates it. Other

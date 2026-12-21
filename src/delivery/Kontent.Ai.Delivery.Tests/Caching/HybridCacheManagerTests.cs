@@ -102,6 +102,47 @@ public class HybridCacheManagerTests
     }
 
     [Fact]
+    public async Task GetOrSetAsync_EagerRefreshReturnsNull_RemovesDistributedCopy()
+    {
+        using var manager = FusionCacheManager.CreateHybrid(_mockCache, new DeliveryCacheOptions
+        {
+            DefaultExpiration = TimeSpan.FromSeconds(10),
+            EagerRefreshThreshold = 0.01f,
+            IsFailSafeEnabled = true
+        }.ConfigureFusionCache(fusion => fusion.DefaultEntryOptions.DistributedCacheDuration = TimeSpan.FromMinutes(1)));
+
+        await manager.GetOrSetAsync("gone", _ => Task.FromResult<CacheEntry<string>?>(new("published", [])));
+        Assert.NotNull(_mockCache.Get("v1:gone"));
+        await Task.Delay(250);
+
+        var hit = await manager.GetOrSetAsync("gone", _ => Task.FromResult<CacheEntry<string>?>(null));
+        Assert.Equal("published", hit?.Value);
+        Assert.True(await WaitUntilAsync(
+            () => Task.FromResult(_mockCache.Get("v1:gone") is null),
+            TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(20)));
+    }
+
+    [Fact]
+    public void TagRetention_CoversDistributedFailSafeAndJitter()
+    {
+        ZiggyCreatures.Caching.Fusion.FusionCacheOptions? configured = null;
+        using var manager = FusionCacheManager.CreateHybrid(_mockCache, new DeliveryCacheOptions
+        {
+            IsFailSafeEnabled = true,
+            JitterMaxDuration = TimeSpan.FromMinutes(5)
+        }.ConfigureFusionCache(fusion =>
+        {
+            configured = fusion;
+            fusion.DefaultEntryOptions.DistributedCacheFailSafeMaxDuration = TimeSpan.FromDays(12);
+            fusion.TagsDefaultEntryOptions.DistributedCacheDuration = TimeSpan.FromMinutes(1);
+        }));
+
+        var tags = configured!.TagsDefaultEntryOptions;
+        Assert.Equal(TimeSpan.FromDays(12) + TimeSpan.FromMinutes(5), tags.Duration);
+        Assert.Equal(tags.Duration, tags.DistributedCacheDuration);
+    }
+
+    [Fact]
     public async Task GetOrSetAsync_DistributedCacheThrows_AnswersFromTheFactoryAndThenFromMemory()
     {
         // A distributed tier that is down is worked around: the factory answers the first call, the

@@ -18,7 +18,12 @@
     {
       "ruleId": "SW004",
       "pattern": "**/Caching/MemoryCacheManagerTests.cs",
-      "justification": "One test pins how long an invalidation is remembered, which is the lifetime of FusionCache's tag data. That lifetime is observable only by letting it lapse: any read while it is live is what applies the invalidation and removes the entry, so the test cannot poll. It shortens the lifetime through the consumer hook and waits past it once."
+      "justification": "FusionCache reads the system clock and the manager exposes no clock to replace. The eager-refresh tests wait once past the refresh threshold, then poll for the background refresh. The tag-lifetime test shortens the tag duration through the consumer hook and waits past it once, to show the SDK extended it: a read before then applies the invalidation and removes the entry, so it cannot poll."
+    },
+    {
+      "ruleId": "SW004",
+      "pattern": "**/Caching/HybridCacheManagerTests.cs",
+      "justification": "One test waits once past the eager-refresh threshold, then polls for the background refresh to remove the distributed copy. FusionCache reads the system clock and the manager exposes no clock to replace."
     },
     {
       "ruleId": "SW004",

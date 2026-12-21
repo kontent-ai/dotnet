@@ -20,7 +20,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
 {
     private readonly IFusionCache _cache;
     private readonly CacheStorageMode _storageMode;
-    private readonly TimeSpan _defaultExpiration;
+    private readonly TimeSpan _maxExpiration;
     private readonly string _keyPrefix;
     private readonly ILogger? _logger;
     private readonly FusionCacheEntryOptions _baseWriteOptions;
@@ -66,7 +66,6 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     private FusionCacheManager(
         IFusionCache cache,
         CacheStorageMode storageMode,
-        TimeSpan defaultExpiration,
         string keyPrefix,
         ILogger? logger,
         FusionCacheEntryOptions baseWriteOptions,
@@ -74,7 +73,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     {
         _cache = cache;
         _storageMode = storageMode;
-        _defaultExpiration = defaultExpiration;
+        _maxExpiration = invalidationOptions.Duration - baseWriteOptions.JitterMaxDuration;
         _keyPrefix = keyPrefix;
         _logger = logger;
         _baseWriteOptions = baseWriteOptions;
@@ -147,7 +146,6 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         return new FusionCacheManager(
             fusion,
             CacheStorageMode.HydratedObject,
-            cacheOptions.DefaultExpiration,
             fusionCacheOptions.CacheKeyPrefix ?? string.Empty,
             logger,
             WriteOptions(fusionCacheOptions, cacheOptions, memoryOnly: true),
@@ -217,7 +215,6 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         return new FusionCacheManager(
             fusion,
             CacheStorageMode.RawJson,
-            cacheOptions.DefaultExpiration,
             fusionCacheOptions.CacheKeyPrefix ?? string.Empty,
             logger,
             WriteOptions(fusionCacheOptions, cacheOptions, memoryOnly: false),
@@ -236,6 +233,23 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     {
         cacheOptions.ConfigureFusionCacheOptions?.Invoke(fusionCacheOptions);
         fusionCacheOptions.EnableSyncEventHandlersExecution = true;
+
+        // A quiet entry can become visible again if its invalidation disappears first.
+        var entries = fusionCacheOptions.DefaultEntryOptions;
+        var tags = fusionCacheOptions.TagsDefaultEntryOptions;
+        var retention = new[]
+        {
+            cacheOptions.DefaultExpiration,
+            entries.DistributedCacheDuration.GetValueOrDefault(),
+            cacheOptions.IsFailSafeEnabled ? cacheOptions.FailSafeMaxDuration : TimeSpan.Zero,
+            cacheOptions.IsFailSafeEnabled ? entries.DistributedCacheFailSafeMaxDuration.GetValueOrDefault() : TimeSpan.Zero
+        }.Max();
+
+        var minimum = retention + cacheOptions.JitterMaxDuration;
+        if (tags.Duration < minimum)
+            tags.Duration = minimum;
+        if (tags.DistributedCacheDuration < tags.Duration)
+            tags.DistributedCacheDuration = tags.Duration;
     }
 
     /// <summary>
@@ -358,7 +372,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
 
         try
         {
-            var envelope = await _cache.GetOrSetAsync<CacheEnvelope<T>>(
+            var envelope = await _cache.GetOrSetAsync<CacheEnvelope<T>?>(
                 cacheKey,
                 async (ctx, ct) =>
                 {
@@ -366,11 +380,11 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
 
                     if (factoryResult is null)
                     {
-                        // The origin has no value for this key. Fail-safe is for an origin that cannot be
-                        // reached, which arrives as a thrown exception; an answer must not be papered over
-                        // with a stale copy, so this call opts out of it and the copy is removed below.
+                        // Eager refresh completes after the caller returns. Let FusionCache remove both
+                        // copies as part of the factory result, even when nobody awaits the refresh.
                         ctx.Options.IsFailSafeEnabled = false;
-                        throw new CacheFactoryFailedException();
+                        ctx.Options.SetDurationZero().SetDistributedCacheDurationZero();
+                        return null;
                     }
 
                     // Dependency keys serve two purposes:
@@ -382,7 +396,9 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
                         .ToArray();
 
                     ctx.Tags = deps;
-                    ctx.Options.Duration = expiration ?? _defaultExpiration;
+                    // An override cannot extend the lifetime of invalidations already in the store.
+                    if (expiration is { } duration)
+                        ctx.Options.Duration = duration > _maxExpiration ? _maxExpiration : duration;
                     return producedHere = new CacheEnvelope<T>(factoryResult.Value, deps);
                 },
                 _baseWriteOptions,
@@ -399,27 +415,11 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
                 IsStale = !fromFactory && observation.Stale,
             };
         }
-        catch (CacheFactoryFailedException)
-        {
-            // Opting out of fail-safe keeps the stale copy in the store, where the next call with
-            // fail-safe on would find it - so it goes explicitly.
-            await _cache.RemoveAsync(cacheKey, _baseWriteOptions, cancellationToken).ConfigureAwait(false);
-            return null;
-        }
         finally
         {
             CurrentCall.Value = null;
         }
     }
-
-    /// <summary>
-    /// Sentinel thrown inside the FusionCache factory when the upstream factory returns <c>null</c>, so
-    /// FusionCache abandons the call without storing anything. It never leaves
-    /// <see cref="GetOrSetAsync{T}"/> - it is caught immediately after the <c>GetOrSetAsync</c> call.
-    /// </summary>
-#pragma warning disable S3871 // Intentionally private sentinel — never leaves this class
-    private sealed class CacheFactoryFailedException : Exception;
-#pragma warning restore S3871
 
     /// <summary>
     /// What the event handlers record for the call in flight: whether FusionCache served it a stale

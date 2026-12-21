@@ -16,6 +16,20 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   Use separate named clients to cache more than one environment. If an application switched `UsePreviewApi` or `EnvironmentId` at runtime, purge its caches after upgrading.
 
+### Fixed
+
+- **Eager refresh removes unpublished content from both cache tiers.**
+
+  With eager refresh enabled, a background refresh that found the content gone, for example an unpublished item, left the cached copy in both tiers, so it was served until the entry expired. Only a request that waited on its own fetch removed it. The background refresh now removes the entry from both tiers and, over a backplane, from the other nodes' memory.
+
+  The request that starts the refresh still receives the cached copy.
+
+- **Cache invalidations last through the configured entry lifetime.**
+
+  An invalidation is kept as tag data for `TagsDefaultEntryOptions.Duration`, ten days by default. An entry that lived longer, through a longer per-query expiration, fail-safe retention, a distributed cache duration or jitter, and was not read in that time was served again with the invalidated content once the tag data expired. The SDK now raises the tag duration to cover the longest configured entry lifetime, fail-safe and maximum jitter included, and caps per-query expiration at the tag duration minus maximum jitter.
+
+  A longer per-query expiration is shortened to that cap. To keep it, raise `TagsDefaultEntryOptions.Duration` on every client that shares the cache.
+
 ## 20.1.0 (2026-11-03)
 
 ### Security
