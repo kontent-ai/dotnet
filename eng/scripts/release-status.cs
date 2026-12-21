@@ -1,6 +1,6 @@
 // Reports, per product, whether the version declared in eng/Versions.props is on nuget.org.
 //
-//   dotnet run eng/scripts/release-status.cs [-- --json | --order [--include-published]]
+//   dotnet run eng/scripts/release-status.cs [-- --order [--include-published]]
 //
 // Prepared-but-unpublished is a legitimate but invisible state, so the reporting modes exit 0
 // unless they cannot do the job. --order is the exception: it fails when a product has no version.
@@ -8,11 +8,12 @@
 // --order emits the rows the Publish workflow works through, alphabetical, tab-separated:
 //   <product>\t<version>\t<tag>\t<release title>\t<NuGet status>\t<"prerelease"|"">
 // --include-published lets the workflow also find unfinished GitHub releases.
+//
+// KONTENT_NUGET_FEED replaces nuget.org's flat container URL. The script tests point it at a local feed.
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-var asJson = args.Contains("--json");
 var asOrder = args.Contains("--order");
 var includePublished = args.Contains("--include-published");
 
@@ -22,6 +23,7 @@ if (repoRoot is null) { Console.Error.WriteLine("release-status: not inside a gi
 var products = JsonDocument.Parse(File.ReadAllText(Path.Combine(repoRoot, "eng", "products.json")));
 var versionsXml = File.ReadAllText(Path.Combine(repoRoot, "eng", "Versions.props"));
 
+var feed = Environment.GetEnvironmentVariable("KONTENT_NUGET_FEED") ?? "https://api.nuget.org/v3-flatcontainer/";
 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
 var rows = new List<Row>();
@@ -78,23 +80,6 @@ if (asOrder)
     return 0;
 }
 
-if (asJson)
-{
-    // Written by hand rather than via JsonSerializer: the reflection-based overload trips
-    // IL2026/IL3050 (trim/AOT) warnings, and this shape is three fields.
-    Console.WriteLine("[");
-    for (var i = 0; i < rows.Count; i++)
-    {
-        var r = rows[i];
-        var missing = string.Join(", ", r.UnpublishedPackages.Select(p => $"\"{p}\""));
-        Console.WriteLine($"  {{ \"product\": \"{r.Product}\", \"version\": \"{r.Version}\", " +
-                          $"\"status\": \"{r.Status}\", \"unpublishedPackages\": [{missing}] }}" +
-                          (i < rows.Count - 1 ? "," : ""));
-    }
-    Console.WriteLine("]");
-    return 0;
-}
-
 var wProduct = Math.Max(7, rows.Max(r => r.Product.Length));
 var wVersion = Math.Max(7, rows.Max(r => r.Version.Length));
 Console.WriteLine($"{"product".PadRight(wProduct)}  {"version".PadRight(wVersion)}  status");
@@ -120,7 +105,7 @@ return 0;
 
 async Task<bool> IsPublished(string id, string version)
 {
-    var url = $"https://api.nuget.org/v3-flatcontainer/{id.ToLowerInvariant()}/index.json";
+    var url = $"{feed}{id.ToLowerInvariant()}/index.json";
     using var response = await http.GetAsync(url);
     // A package that has never shipped at all has no index; that counts as unpublished.
     if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
@@ -134,7 +119,8 @@ async Task<bool> IsPublished(string id, string version)
 static string? FindRepoRoot()
 {
     var dir = Directory.GetCurrentDirectory();
-    while (dir is not null && !Directory.Exists(Path.Combine(dir, ".git")))
+    // .git is a folder in a clone and a file in a linked worktree.
+    while (dir is not null && !Path.Exists(Path.Combine(dir, ".git")))
         dir = Path.GetDirectoryName(dir);
     return dir;
 }

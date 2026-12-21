@@ -141,7 +141,8 @@ dotnet run eng/scripts/dependency-floors.cs
 
 Prepare release includes the same report in its PR, and **Actions → Dependency floors** runs it
 monthly. A floor behind the latest release is reported, not rejected. A floor that names a version
-absent from NuGet fails the check.
+absent from NuGet fails the check, and so does a `Kontent.Ai.*` entry it cannot read: one with a
+condition, a version taken from a property, or a package no product in `eng/products.json` ships.
 
 ## Dependency updates
 

@@ -72,7 +72,7 @@ README for the prose.
 - **A product's first stable release publishes after the products it depends on.** Intra-product references are ProjectReferences and pack at the product's own version, but a cross-product floor is whatever `Directory.Packages.props` names - so publishing `aspnetcore` or `model-generator` in the same wave as `delivery` and `management` would ship a stable package declaring a prerelease dependency. Publish the depended-on products, raise the floors in their own PR, then publish the dependents; `release.yml` takes a product list for exactly this.
 - **`dependency-floors.yml`** (scheduled, monthly) — reports how far the cross-product floors lag nuget.org. Deliberately not a CI gate: a floor is *meant* to lag; raise it only when the consuming code needs the newer API.
 
-`eng/Scripts.Tests` runs `update-version.cs`, `release-notes.cs` and `check-packages.cs` against throwaway fixture repositories as part of the root `dotnet test`. A change to any of them adds its case there.
+`eng/Scripts.Tests` runs the scripts under `eng/scripts` against throwaway fixture repositories, with a local stand-in for nuget.org, as part of the root `dotnet test`. A change to any of them adds its case there.
 
 Plans, analyses, review notes and probe results are working material, not documentation: keep them in the root `scratch/` folder, which is gitignored, and never commit them. What survives of a plan is the code, its tests, the changelog entry and the docs it changed.
 
