@@ -58,12 +58,12 @@ if (suffix.Success && suffix.Index > 0)
     if (bump != "prerelease")
     {
         Console.Error.WriteLine($"warning: '{label}' glues its number into one label, so '{prefix}10' would sort before '{prefix}2'.");
-        Console.Error.WriteLine($"         Prefer a dotted label - '{prefix.TrimEnd('-', '.')}.{suffix.Value}' compares the number numerically.");
+        Console.Error.WriteLine($"         Prefer a dotted label - '{prefix.TrimEnd('-', '.')}.{suffix.Value.TrimStart('0').PadLeft(1, '0')}' compares the number numerically.");
     }
     else if (suffix.Value.All(digit => digit == '9'))
     {
         Console.Error.WriteLine($"warning: '{label}' is the last label of this form that sorts correctly - the next one would sort before it.");
-        Console.Error.WriteLine("         Move to a dotted label (rc.1) or to GA rather than continuing this sequence.");
+        Console.Error.WriteLine($"         Release it next, or continue with a dotted counter such as '{label}.1'.");
     }
 }
 
