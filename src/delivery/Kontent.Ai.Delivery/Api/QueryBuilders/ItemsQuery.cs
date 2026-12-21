@@ -16,7 +16,7 @@ internal sealed class ItemsQuery<TModel>(
     ContentItemMapper contentItemMapper,
     ContentDeserializer contentDeserializer,
     ITypeProvider typeProvider,
-    IDeliveryCacheManager? cacheManager,
+    QueryCache? cache,
     string? defaultRenditionPreset = null,
     Uri? customAssetDomain = null,
     ILogger? logger = null) : IItemsQuery<TModel>, ICacheExpirationConfigurable
@@ -110,13 +110,12 @@ internal sealed class ItemsQuery<TModel>(
         _log.LogQueryStarting();
         var stopwatch = _log.StartTimingIfEnabled();
         bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
-        var shouldBypassCache = _waitForLoadingNewContent;
 
-        return cacheManager is not null && !shouldBypassCache
+        return !_waitForLoadingNewContent && cache?.GetCacheableOptions() is { } options
             ? await ExecuteWithCacheAsync(
-                cacheManager,
+                cache.Manager,
                 stopwatch,
-                waitForLoadingNewContent,
+                options,
                 cancellationToken).ConfigureAwait(false)
             : await ExecuteWithoutCacheAsync(stopwatch, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
     }
@@ -124,7 +123,7 @@ internal sealed class ItemsQuery<TModel>(
     private async Task<IDeliveryResult<IDeliveryItemListingResponse<TModel>>> ExecuteWithCacheAsync(
         IDeliveryCacheManager cacheManager,
         Stopwatch? stopwatch,
-        bool? waitForLoadingNewContent,
+        DeliveryOptions options,
         CancellationToken cancellationToken)
     {
         var cacheKey = BuildCacheKey(cacheManager.StorageMode);
@@ -134,7 +133,7 @@ internal sealed class ItemsQuery<TModel>(
                 cacheManager,
                 cacheKey,
                 CacheExpiration,
-                fetch: token => FetchFromApiAsync(waitForLoadingNewContent, token),
+                fetch: token => FetchFromApiAsync(null, options, token),
                 captureApiResult,
                 process: ProcessItemsAsync,
                 toPayload: (response, _) => CachedRawItemsPayload.FromListing(response),
@@ -181,7 +180,7 @@ internal sealed class ItemsQuery<TModel>(
         bool? waitForLoadingNewContent,
         CancellationToken cancellationToken)
     {
-        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
+        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, null, cancellationToken).ConfigureAwait(false);
         if (!deliveryResult.IsSuccess)
         {
             _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
@@ -215,12 +214,14 @@ internal sealed class ItemsQuery<TModel>(
 
     private async Task<IDeliveryResult<DeliveryItemListingResponse<TModel>>> FetchFromApiAsync(
         bool? waitForLoadingNewContent,
+        DeliveryOptions? cachedOptions,
         CancellationToken cancellationToken)
     {
         var rawResponse = await api.GetItemsInternalAsync<TModel>(
             _params,
             FilterQueryString.Render(_serializedFilters),
             waitForLoadingNewContent,
+            cachedOptions,
             cancellationToken).ConfigureAwait(false);
         return await rawResponse.ToDeliveryResultAsync(logger).ConfigureAwait(false);
     }
@@ -265,7 +266,7 @@ internal sealed class ItemsQuery<TModel>(
 
         return async (ct) =>
         {
-            var nextQuery = new ItemsQuery<TModel>(api, contentItemMapper, contentDeserializer, typeProvider, cacheManager, defaultRenditionPreset, customAssetDomain, logger)
+            var nextQuery = new ItemsQuery<TModel>(api, contentItemMapper, contentDeserializer, typeProvider, cache, defaultRenditionPreset, customAssetDomain, logger)
             {
                 _params = parametersSnapshot with { Skip = nextSkip },
                 _waitForLoadingNewContent = waitForLoadingSnapshot,

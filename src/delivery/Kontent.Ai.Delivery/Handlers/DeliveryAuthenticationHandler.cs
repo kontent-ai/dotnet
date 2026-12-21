@@ -10,6 +10,9 @@ namespace Kontent.Ai.Delivery.Handlers;
 /// </summary>
 internal sealed class DeliveryAuthenticationHandler : DelegatingHandler
 {
+    internal const string CachedOptionsName = "Kontent.Ai.Delivery.CachedOptions";
+    private static readonly HttpRequestOptionsKey<DeliveryOptions> CachedOptions = new(CachedOptionsName);
+
     private readonly IOptionsAccessor<DeliveryOptions> _options;
     private readonly ILogger<DeliveryAuthenticationHandler>? _logger;
 
@@ -65,7 +68,8 @@ internal sealed class DeliveryAuthenticationHandler : DelegatingHandler
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var opts = _options.Current;
+        // A cache fill must use the options that admitted it, including on retries and eager refresh.
+        var opts = request.Options.TryGetValue(CachedOptions, out var snapshot) ? snapshot : _options.Current;
         var baseUri = new Uri(opts.GetBaseUrl().TrimEnd('/'), UriKind.Absolute);
         var isTrustedDeliveryRequest = request.RequestUri is null ||
                                        !request.RequestUri.IsAbsoluteUri ||

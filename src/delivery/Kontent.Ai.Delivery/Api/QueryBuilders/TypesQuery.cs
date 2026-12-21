@@ -11,7 +11,7 @@ namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 /// <inheritdoc cref="ITypesQuery"/>
 internal sealed class TypesQuery(
     IDeliveryApi api,
-    IDeliveryCacheManager? cacheManager,
+    QueryCache? cache,
     ILogger? logger = null) : ITypesQuery, ICacheExpirationConfigurable
 {
     private readonly QueryLoggingHelper _log = new(logger, "Types", "list");
@@ -56,13 +56,12 @@ internal sealed class TypesQuery(
         _log.LogQueryStarting();
         var stopwatch = _log.StartTimingIfEnabled();
         bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
-        var shouldBypassCache = _waitForLoadingNewContent;
 
-        return cacheManager is not null && !shouldBypassCache
+        return !_waitForLoadingNewContent && cache?.GetCacheableOptions() is { } options
             ? await ExecuteWithCacheAsync(
-                cacheManager,
+                cache.Manager,
                 stopwatch,
-                waitForLoadingNewContent,
+                options,
                 cancellationToken).ConfigureAwait(false)
             : await ExecuteWithoutCacheAsync(stopwatch, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
     }
@@ -70,7 +69,7 @@ internal sealed class TypesQuery(
     private async Task<IDeliveryResult<IDeliveryTypeListingResponse>> ExecuteWithCacheAsync(
         IDeliveryCacheManager cacheManager,
         Stopwatch? stopwatch,
-        bool? waitForLoadingNewContent,
+        DeliveryOptions options,
         CancellationToken cancellationToken)
     {
         var cacheKey = CacheKeyBuilder.BuildTypesKey(_params, _serializedFilters);
@@ -80,7 +79,7 @@ internal sealed class TypesQuery(
                 cacheKey,
                 async factoryToken =>
                 {
-                    var result = await FetchFromApiAsync(waitForLoadingNewContent, factoryToken).ConfigureAwait(false);
+                    var result = await FetchFromApiAsync(null, options, factoryToken).ConfigureAwait(false);
                     captureApiResult(result);
                     if (!result.IsSuccess)
                     {
@@ -129,7 +128,7 @@ internal sealed class TypesQuery(
         bool? waitForLoadingNewContent,
         CancellationToken cancellationToken)
     {
-        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
+        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, null, cancellationToken).ConfigureAwait(false);
         if (!deliveryResult.IsSuccess)
         {
             _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
@@ -146,12 +145,14 @@ internal sealed class TypesQuery(
 
     private async Task<IDeliveryResult<DeliveryTypeListingResponse>> FetchFromApiAsync(
         bool? waitForLoadingNewContent,
+        DeliveryOptions? cachedOptions,
         CancellationToken cancellationToken)
     {
         var response = await api.GetTypesInternalAsync(
             _params,
             FilterQueryString.Render(_serializedFilters),
             waitForLoadingNewContent,
+            cachedOptions,
             cancellationToken).ConfigureAwait(false);
         return await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
     }
@@ -205,7 +206,7 @@ internal sealed class TypesQuery(
         TimeSpan? cacheExpirationSnapshot,
         SerializedFilterCollection serializedFiltersSnapshot)
     {
-        var nextQuery = new TypesQuery(api, cacheManager, logger)
+        var nextQuery = new TypesQuery(api, cache, logger)
         {
             _params = parametersSnapshot with { Skip = nextSkip },
             _waitForLoadingNewContent = waitForLoadingSnapshot,

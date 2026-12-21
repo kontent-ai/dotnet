@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Kontent.Ai.Common;
 using Kontent.Ai.Common.Clients;
+using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
@@ -96,6 +97,9 @@ public static partial class ServiceCollectionExtensions
         services.AddKeyedSingleton<IOptionsAccessor<DeliveryOptions>>(name, (sp, _) =>
             new MonitorBackedOptionsAccessor<DeliveryOptions>(sp.GetRequiredService<IOptionsMonitor<DeliveryOptions>>(), name));
 
+        services.AddKeyedSingleton<CacheEnvironment>(name, (sp, _) =>
+            new CacheEnvironment(sp.GetRequiredKeyedService<IOptionsAccessor<DeliveryOptions>>(name).Current.EnvironmentId));
+
         builder.HttpClient = ClientRegistration.AddTransport<DeliveryOptions, IDeliveryApi>(
             builder,
             Transport(name),
@@ -148,7 +152,7 @@ public static partial class ServiceCollectionExtensions
             contentItemMapper,
             contentDeserializer,
             typeProvider,
-            cacheManager,
+            cacheManager is null ? null : new QueryCache(cacheManager, sp.GetRequiredKeyedService<CacheEnvironment>(clientName), optionsAccessor),
             logger,
             optionsAccessor,
             ownedResources);

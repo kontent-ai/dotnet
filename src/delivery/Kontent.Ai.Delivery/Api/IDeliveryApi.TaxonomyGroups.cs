@@ -11,12 +11,14 @@ internal partial interface IDeliveryApi
     /// </summary>
     /// <param name="codename">The codename of the taxonomy group.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
+    /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
     /// <returns>Raw JSON response containing the taxonomy group.</returns>
     [Get("/taxonomies/{codename}")]
     internal Task<IApiResponse<TaxonomyGroup>> GetTaxonomyInternalAsync(
         string codename,
         [Header(HttpRequestHeadersExtensions.WaitForLoadingNewContentHeaderName)] bool? waitForLoadingNewContent = null,
+        [Property(DeliveryAuthenticationHandler.CachedOptionsName)] DeliveryOptions? cachedOptions = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -25,6 +27,7 @@ internal partial interface IDeliveryApi
     /// <param name="queryParameters">Query parameters as a dictionary.</param>
     /// <param name="filters">Filters as a dictionary.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
+    /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
     /// <returns>Raw JSON response containing the taxonomy groups.</returns>
     [Get("/taxonomies")]
@@ -32,5 +35,6 @@ internal partial interface IDeliveryApi
         [Query] ListTaxonomyGroupsParams? queryParameters = null,
         [Property(FilterQueryHandler.FiltersOptionName)] string? filters = null,
         [Header(HttpRequestHeadersExtensions.WaitForLoadingNewContentHeaderName)] bool? waitForLoadingNewContent = null,
+        [Property(DeliveryAuthenticationHandler.CachedOptionsName)] DeliveryOptions? cachedOptions = null,
         CancellationToken cancellationToken = default);
 }

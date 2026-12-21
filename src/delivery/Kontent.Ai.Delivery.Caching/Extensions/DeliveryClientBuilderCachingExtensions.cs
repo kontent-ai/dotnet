@@ -6,7 +6,6 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using ZiggyCreatures.Caching.Fusion;
 
 namespace Kontent.Ai.Delivery;
@@ -154,7 +153,7 @@ public static class DeliveryClientBuilderCachingExtensions
     // The environment the cached content actually came from, so entries cannot be served to a client
     // pointing somewhere else - see FusionCacheManager.ComposeKeyPrefix.
     private static string EnvironmentIdOf(IServiceProvider sp, string clientName) =>
-        sp.GetRequiredService<IOptionsMonitor<DeliveryOptions>>().Get(clientName).EnvironmentId;
+        sp.GetRequiredKeyedService<CacheEnvironment>(clientName).Id;
 
     private static string ResolveCacheKeyPrefix(string clientName, string? keyPrefix)
         => keyPrefix ?? (clientName == NamedClients.Default ? string.Empty : clientName);

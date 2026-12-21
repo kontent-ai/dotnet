@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Kontent.Ai.Common;
+using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +17,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     private readonly ContentItemMapper _contentItemMapper;
     private readonly ContentDeserializer _contentDeserializer;
     private readonly ITypeProvider _typeProvider;
-    private readonly IDeliveryCacheManager? _cacheManager;
+    private readonly QueryCache? _cache;
     private readonly ILogger<DeliveryClient>? _logger;
     private readonly IOptionsAccessor<DeliveryOptions>? _optionsAccessor;
     private readonly IDisposable? _ownedResources;
@@ -29,7 +30,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     /// <param name="contentItemMapper">The content item mapper for element hydration.</param>
     /// <param name="contentDeserializer">The content deserializer for JSON to object conversion.</param>
     /// <param name="typeProvider">The type provider for content type to CLR type mapping.</param>
-    /// <param name="cacheManager">Optional cache manager for caching API responses (injected when EnableCaching is true).</param>
+    /// <param name="cache">Optional cache for this client.</param>
     /// <param name="logger">Optional logger for diagnostic output.</param>
     /// <param name="optionsAccessor">Provides the effective <see cref="DeliveryOptions"/> at runtime (monitor- or snapshot-backed).</param>
     /// <param name="ownedResources">
@@ -43,7 +44,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
         ContentItemMapper contentItemMapper,
         ContentDeserializer contentDeserializer,
         ITypeProvider typeProvider,
-        IDeliveryCacheManager? cacheManager = null,
+        QueryCache? cache = null,
         ILogger<DeliveryClient>? logger = null,
         IOptionsAccessor<DeliveryOptions>? optionsAccessor = null,
         IDisposable? ownedResources = null)
@@ -52,7 +53,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
         _contentItemMapper = contentItemMapper;
         _contentDeserializer = contentDeserializer;
         _typeProvider = typeProvider;
-        _cacheManager = cacheManager;
+        _cache = cache;
         _logger = logger;
         _optionsAccessor = optionsAccessor;
         _ownedResources = ownedResources;
@@ -91,7 +92,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     /// the default client; a client from <see cref="Create(Action{IDeliveryClientBuilder})"/> owns its
     /// container, so this is how its cache is invalidated or purged.
     /// </summary>
-    public IDeliveryCacheManager? CacheManager => _cacheManager;
+    public IDeliveryCacheManager? CacheManager => _cache?.Manager;
 
     private static DeliveryClient CreateOwned(Action<IServiceCollection> register)
     {
@@ -125,7 +126,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
             codename,
             _contentItemMapper,
             _contentDeserializer,
-            GetEffectiveCacheManager(),
+            _cache,
             GetDefaultRenditionPreset(),
             GetCustomAssetDomain(),
             _logger);
@@ -151,7 +152,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
         _contentItemMapper,
         _contentDeserializer,
         _typeProvider,
-        GetEffectiveCacheManager(),
+        _cache,
         GetDefaultRenditionPreset(),
         GetCustomAssetDomain(),
         _logger);
@@ -191,11 +192,11 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     public ITypeQuery GetType(string codename)
     {
         EnsureCodenameValid(codename);
-        return new TypeQuery(_deliveryApi, codename, GetEffectiveCacheManager(), _logger);
+        return new TypeQuery(_deliveryApi, codename, _cache, _logger);
     }
 
     /// <inheritdoc/>
-    public ITypesQuery GetTypes() => new TypesQuery(_deliveryApi, GetEffectiveCacheManager(), _logger);
+    public ITypesQuery GetTypes() => new TypesQuery(_deliveryApi, _cache, _logger);
 
     /// <inheritdoc/>
     public ITypeElementQuery GetContentElement(string contentTypeCodename, string contentElementCodename)
@@ -209,11 +210,11 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     public ITaxonomyQuery GetTaxonomy(string codename)
     {
         EnsureCodenameValid(codename);
-        return new TaxonomyQuery(_deliveryApi, codename, GetEffectiveCacheManager(), _logger);
+        return new TaxonomyQuery(_deliveryApi, codename, _cache, _logger);
     }
 
     /// <inheritdoc/>
-    public ITaxonomiesQuery GetTaxonomies() => new TaxonomiesQuery(_deliveryApi, GetEffectiveCacheManager(), _logger);
+    public ITaxonomiesQuery GetTaxonomies() => new TaxonomiesQuery(_deliveryApi, _cache, _logger);
 
     /// <inheritdoc/>
     public ILanguagesQuery GetLanguages() => new LanguagesQuery(_deliveryApi, _logger);
@@ -271,9 +272,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
         }
     }
 
-    private IDeliveryCacheManager? GetEffectiveCacheManager()
-        => IsPreviewApiEnabled() ? null : _cacheManager;
-
     private string? GetDefaultRenditionPreset()
         => _optionsAccessor?.Current.DefaultRenditionPreset;
 
@@ -282,7 +280,4 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
         var domain = _optionsAccessor?.Current.CustomAssetDomain;
         return string.IsNullOrWhiteSpace(domain) ? null : new Uri(domain, UriKind.Absolute);
     }
-
-    private bool IsPreviewApiEnabled()
-        => _optionsAccessor?.Current.UsePreviewApi ?? false;
 }

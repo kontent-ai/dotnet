@@ -13,6 +13,7 @@ internal partial interface IDeliveryApi
     /// <param name="codename">The codename of the content type.</param>
     /// <param name="queryParameters">Query parameters as a dictionary.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
+    /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
     /// <returns>Raw JSON response containing the content type.</returns>
     [Get("/types/{codename}")]
@@ -20,6 +21,7 @@ internal partial interface IDeliveryApi
         string codename,
         [Query] SingleTypeParams? queryParameters = null,
         [Header(HttpRequestHeadersExtensions.WaitForLoadingNewContentHeaderName)] bool? waitForLoadingNewContent = null,
+        [Property(DeliveryAuthenticationHandler.CachedOptionsName)] DeliveryOptions? cachedOptions = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -28,6 +30,7 @@ internal partial interface IDeliveryApi
     /// <param name="queryParameters">Query parameters as a dictionary.</param>
     /// <param name="filters">Filters as a dictionary.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
+    /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
     /// <returns>Raw JSON response containing the content types.</returns>
     [Get("/types")]
@@ -35,6 +38,7 @@ internal partial interface IDeliveryApi
         [Query] ListTypesParams? queryParameters = null,
         [Property(FilterQueryHandler.FiltersOptionName)] string? filters = null,
         [Header(HttpRequestHeadersExtensions.WaitForLoadingNewContentHeaderName)] bool? waitForLoadingNewContent = null,
+        [Property(DeliveryAuthenticationHandler.CachedOptionsName)] DeliveryOptions? cachedOptions = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

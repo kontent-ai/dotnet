@@ -8,6 +8,14 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Security
+
+- **Configuration reloads keep preview and environment caches isolated.**
+
+  A query decided whether to use the cache when it was created, and the authentication handler read the current options on every attempt. A query created before `UsePreviewApi` was switched on, or a retry sent after the switch, could store preview content in the production cache. After a runtime `EnvironmentId` change, the client kept serving the previous environment's entries and cached the new environment's responses under the previous environment's keys. Queries now check preview mode and `EnvironmentId` when they execute, every attempt of a cache fill goes to the endpoint that admitted it, and a client whose `EnvironmentId` no longer matches its cache bypasses the cache until the original environment returns.
+
+  Use separate named clients to cache more than one environment. If an application switched `UsePreviewApi` or `EnvironmentId` at runtime, purge its caches after upgrading.
+
 ## 20.1.0 (2026-11-03)
 
 ### Security

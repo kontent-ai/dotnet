@@ -583,7 +583,7 @@ An explicit `KeyPrefix = ""` on a named client puts it in the same namespace as 
 
 The prefix is handed to FusionCache, so it covers FusionCache's own bookkeeping too: the tag data an invalidation writes and the marker a purge writes. Two clients sharing one memory cache or one Redis cannot reach each other's entries, and purging one leaves the other's alone.
 
-`DefaultRenditionPreset` and `CustomAssetDomain` are not part of the keys; use separate named clients per configuration. The environment id is read when the cache is created, so changing it at runtime on an existing cached client keeps caching under the old namespace - purge, or recreate the client.
+`DefaultRenditionPreset` and `CustomAssetDomain` are not part of the keys; use separate named clients per configuration.
 
 ### Dependency Tracking
 
@@ -1304,13 +1304,9 @@ if (cacheManager == null)
 
 ### Runtime Option Changes with Existing Cache
 
-**Problem**: You changed `EnvironmentId`, `DefaultRenditionPreset` or `CustomAssetDomain` at runtime, but cached responses still reflect the previous setting. The environment id is read when the cache is created and is part of every key; the other two are baked into the hydrated objects a memory cache holds.
+Each query checks preview mode and `EnvironmentId` when it executes. A cache fill uses the same endpoint through retries. The cache manager stays bound to its original environment, including for invalidation and purge. If you reload a different `EnvironmentId`, queries bypass the cache until the original environment returns. Use separate named clients to cache multiple environments.
 
-**Solutions**:
-
-1. **Purge the client cache** after changing runtime options
-2. **Recreate the client** if purging is not practical
-3. **Prefer separate named clients + key prefixes** for production/preview/tenant/environment splits
+After changing `DefaultRenditionPreset` or `CustomAssetDomain`, purge the memory cache to refresh previously hydrated objects.
 
 ### Memory Pressure
 
