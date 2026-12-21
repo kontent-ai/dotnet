@@ -347,43 +347,41 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$PACK_OUTPUT"
-          missing=0
+          dotnet build eng/scripts/check-packages.cs
+          failed=0
 
+          # One folder per product, as Publish packs them, so the check sees only that product's files.
           for product in $(jq -r 'keys[]' eng/products.json); do
+            out="$PACK_OUTPUT/$product"
+            mkdir -p "$out"
             echo "::group::pack $product"
             for proj in $(jq -r --arg p "$product" '.[$p].projects[]' eng/products.json); do
               dotnet pack "$proj" \
                 --no-build \
                 --configuration Release \
                 --include-symbols \
-                --output "$PACK_OUTPUT" \
+                --output "$out" \
                 /p:UseProjectReferences=false \
                 /p:ContinuousIntegrationBuild=true \
                 /p:PackageVersion="$PACKAGE_VERSION"
             done
-            for pkg in $(jq -r --arg p "$product" '.[$p].expectedPackages[]' eng/products.json); do
-              if [ ! -f "${PACK_OUTPUT}/${pkg}.${PACKAGE_VERSION}.nupkg" ]; then
-                echo "Missing expected package: ${pkg}.${PACKAGE_VERSION}.nupkg"
-                missing=1
-              fi
-            done
             echo "::endgroup::"
+            if ! dotnet run eng/scripts/check-packages.cs --no-build -- "$product" "$PACKAGE_VERSION" "$out" > /dev/null; then
+              echo "Pack validation failed. Produced:"
+              ls -la "$out"
+              failed=1
+            fi
           done
 
-          if [ "$missing" -ne 0 ]; then
-            echo "Pack validation failed. Produced:"
-            ls -la "$PACK_OUTPUT"
-            exit 1
-          fi
+          exit "$failed"
       - name: Upload pack validation artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pack-validation-artifacts
           path: |
-            ./artifacts/pack-validation/*.nupkg
-            ./artifacts/pack-validation/*.snupkg
+            ./artifacts/pack-validation/**/*.nupkg
+            ./artifacts/pack-validation/**/*.snupkg
           if-no-files-found: warn
 
   redis-validation:
