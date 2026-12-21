@@ -67,11 +67,7 @@ if (suffix.Success && suffix.Index > 0)
     }
 }
 
-// --- rewrite eng/Versions.props ----------------------------------------------
-// Braces are required: a bare "$1" followed by a digit would be read as group $10.
-File.WriteAllText(versionsPath, propRegex.Replace(versionsXml, $"${{1}}{next}${{3}}", 1));
-
-// --- promote the changelog ----------------------------------------------------
+// --- check the changelog before writing anything -------------------------------
 var changelog = File.ReadAllText(changelogPath);
 if (!changelog.Contains("## Unreleased"))
 {
@@ -79,10 +75,15 @@ if (!changelog.Contains("## Unreleased"))
     return 1;
 }
 
-var body = Regex.Match(changelog, @"## Unreleased\s*\n(.*?)(?=\n## |\z)", RegexOptions.Singleline).Groups[1].Value.Trim();
+var body = Regex.Match(changelog, @"^## Unreleased[^\n]*\n(.*?)(?=^##\s|\z)", RegexOptions.Multiline | RegexOptions.Singleline).Groups[1].Value.Trim();
 if (body.Length == 0)
     Console.Error.WriteLine("warning: '## Unreleased' is empty - releasing with no changelog entries");
 
+// --- rewrite eng/Versions.props ----------------------------------------------
+// Braces are required: a bare "$1" followed by a digit would be read as group $10.
+File.WriteAllText(versionsPath, propRegex.Replace(versionsXml, $"${{1}}{next}${{3}}", 1));
+
+// --- promote the changelog ----------------------------------------------------
 var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
 // Every prerelease entry in these changelogs carries this marker, so a reader scanning the file
 // can tell at a glance which versions are not GA. Keep generated headings consistent with that.

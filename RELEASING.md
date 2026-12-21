@@ -30,6 +30,11 @@ One run bumps the selected products, promotes each one's `## Unreleased` changel
 and opens one PR for the batch. Review the versions and release notes before merging.
 Prepare release publishes nothing.
 
+It also starts CI on the PR. A batch changes only versions and changelogs, so build and test take
+the result of the commit underneath and finish once that commit's CI has. *Release guardrails*
+renders the notes of every new version and fails on an empty entry or a new stable major without
+an overview. Fix the changelog on the release branch.
+
 The version-update script can also be run locally. For example, to promote Delivery's current
 prerelease to stable:
 
@@ -64,8 +69,8 @@ Render the notes from the release branch to check them. For example, for Deliver
 dotnet run eng/scripts/release-notes.cs -- delivery-v20.0.0
 ```
 
-Publish rejects a new stable major without an overview, and rejects an empty release entry.
-Both checks run during the dry run, before anything is pushed.
+The release PR's *Release guardrails* check rejects a new stable major without an overview, and
+an empty release entry. Publish checks both again during the dry run, before anything is pushed.
 
 ## Publish
 
@@ -75,6 +80,11 @@ whose declared version is missing from NuGet. Any product can be released indepe
 Publish defaults to a dry run: it builds, packs, and renders the release notes without pushing.
 Run it once to inspect the output, then run it again with dry run disabled. The packages and
 notes are available as workflow artifacts in both cases.
+
+A real run waits for CI to pass on its commit before it tags or pushes anything, so it can start
+as soon as the release PR is merged. A commit merged by a workflow, such as a Dependabot
+auto-merge, gets no CI run of its own; Publish then stops and asks you to run
+**Actions → Build & Test** on the branch first.
 
 The workflow refuses to publish a product if its changelog has no entry for the declared version,
 a cross-product dependency floor names a version that is not on NuGet, or a shipped project has a

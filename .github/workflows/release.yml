@@ -46,6 +46,7 @@ jobs:
     permissions:
       id-token: write   # OIDC for NuGet/login
       contents: write   # tags, releases and their assets
+      actions: read     # CI runs on the commit being published
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -209,6 +210,25 @@ jobs:
       - name: Dry run
         if: steps.plan.outputs.count != '0' && inputs.dry_run
         run: echo "Dry run only. Re-run with 'dry_run' unchecked to push these packages and create their releases."
+
+      # Nothing irreversible happens before CI has passed on this commit. A run still in progress is
+      # waited for, so Publish can start as soon as the release PR is merged.
+      - name: Wait for CI on this commit
+        if: steps.plan.outputs.count != '0' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$run" ]; then
+            echo "::error::No CI run on $GITHUB_SHA. A commit merged by a workflow, such as a Dependabot auto-merge, gets none: run Actions -> Build & Test on '$GITHUB_REF_NAME', then re-run this job."
+            exit 1
+          fi
+          if ! gh run watch "$run" --exit-status --compact --interval 30 > /dev/null; then
+            echo "::error::CI did not pass on $GITHUB_SHA: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+            exit 1
+          fi
+          echo "CI passed on $GITHUB_SHA."
 
       # Tagged after everything local has succeeded and before anything irreversible: a version
       # belongs to exactly one commit from here on, whatever happens to the pushes below.

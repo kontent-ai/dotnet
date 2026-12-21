@@ -5,6 +5,9 @@ on:
     branches: [ main, vnext, 'maintenance/**' ]
   pull_request:
     branches: [ main, vnext, 'maintenance/**' ]
+  # Prepare release dispatches this on its batch branch, because a PR opened by a workflow starts
+  # no workflow of its own.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,43 +17,101 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # What a Prepare release batch changes, and all it may change.
+  RELEASE_FILES: '^eng/Versions\.props$|(^|/)CHANGELOG\.md$'
+  # The commit this run is compared with: the PR's base, or the branch tip before this push.
+  # Empty on a dispatched run, which compares with the commit's parent.
+  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+
 jobs:
+  # A change that touches only versions and changelogs builds the same code as the commit under
+  # it, so it takes that commit's CI result instead of running the suite again. Anything else,
+  # including a base whose CI failed, was cancelled or never ran, is built and tested in full.
+  scope:
+    name: Change scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
+    steps:
+      - name: Compare with the commit underneath
+        id: scope
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+
+          base="$BASE_SHA"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            base=$(gh api "repos/$GH_REPO/commits/$HEAD_SHA" --jq '.parents[0].sha')
+          fi
+
+          changed=$(gh api "repos/$GH_REPO/compare/$base...$HEAD_SHA" --jq '.files[].filename')
+          if [[ -z "$changed" ]] || grep -qvE "$RELEASE_FILES" <<< "$changed"; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Only versions and changelogs changed since $base."
+          run=$(gh run list --workflow ci.yml --commit "$base" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -n "$run" ]] && gh run watch "$run" --exit-status --compact --interval 30 > /dev/null; then
+            echo "CI on $base passed, so there is nothing new to build or test."
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "CI on $base did not pass, so this change is built and tested in full."
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # Versions are bumped by the Prepare release workflow, never by hand. A checkbox asking
   # people to remember that is worth less than a check that will not let them forget.
   guardrails:
     name: Release guardrails
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: eng/Versions.props is the release workflow's to change
+        if: github.event_name == 'pull_request'
         shell: bash
         env:
           BASE_REF: ${{ github.base_ref }}
           HEAD_REF: ${{ github.head_ref }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           set -euo pipefail
 
-          # Prepare release opens its batch PR from release/batch-<date>-<run>, including the
-          # hotfix path, where a bump is the whole point.
-          if [[ "$HEAD_REF" == release/* ]]; then
-            echo "Release branch - version bumps expected here."
+          changed=$(git diff --name-only "origin/${BASE_REF}...HEAD")
+          if ! grep -qx 'eng/Versions.props' <<< "$changed"; then
+            echo "eng/Versions.props untouched."
             exit 0
           fi
 
-          if git diff --name-only "origin/${BASE_REF}...HEAD" | grep -qx 'eng/Versions.props'; then
-            echo "::error file=eng/Versions.props::Versions are bumped by the Prepare release workflow, not by hand."
-            echo "Branch '${HEAD_REF}' changes eng/Versions.props."
-            echo "Run Actions -> Prepare release instead: it bumps the version and promotes the"
-            echo "product's '## Unreleased' changelog section together, in one batched PR."
-            exit 1
+          # Prepare release opens its batch PR as github-actions from a branch of this repository,
+          # including the hotfix path, where a bump is the whole point. A maintainer may push
+          # changelog fixes to it; a change to anything else loses the exemption.
+          if [[ "$AUTHOR" == 'github-actions[bot]' && "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]] \
+             && ! grep -qvE "$RELEASE_FILES" <<< "$changed"; then
+            echo "Prepare release batch - version bumps expected here."
+            exit 0
           fi
 
-          echo "eng/Versions.props untouched."
+          echo "::error file=eng/Versions.props::Versions are bumped by the Prepare release workflow, not by hand."
+          echo "Branch '${HEAD_REF}' changes eng/Versions.props."
+          echo "Run Actions -> Prepare release instead: it bumps the version and promotes the"
+          echo "product's '## Unreleased' changelog section together, in one batched PR."
+          exit 1
 
       # Dependabot raises a transitive dependency by adding a direct PackageReference, and in a
       # shipped project that becomes a dependency of the published package.
@@ -73,8 +134,53 @@ jobs:
 
           echo "No project files changed."
 
+      # A new version needs a changelog entry Publish can turn into release notes, and a new stable
+      # major needs its overview. Checked here, so a gap blocks the release PR rather than Publish.
+      - name: Find new versions
+        id: versions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          base="${BASE_SHA:-$(git rev-parse HEAD^)}"
+          tags=""
+          for product in $(jq -r 'keys[]' eng/products.json); do
+            prop=$(jq -r --arg p "$product" '.[$p].versionProperty' eng/products.json)
+            pattern="s|.*<$prop>\(.*\)</$prop>.*|\1|p"
+            new=$(sed -n "$pattern" eng/Versions.props)
+            old=$(git show "$base:eng/Versions.props" | sed -n "$pattern")
+            [[ "$new" == "$old" ]] || tags="$tags $product-v$new"
+          done
+          echo "tags=${tags# }" >> "$GITHUB_OUTPUT"
+      - name: Setup .NET
+        if: steps.versions.outputs.tags != ''
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: New versions have release notes
+        if: steps.versions.outputs.tags != ''
+        shell: bash
+        env:
+          TAGS: ${{ steps.versions.outputs.tags }}
+        run: |
+          set -euo pipefail
+
+          dotnet build eng/scripts/release-notes.cs
+          failed=0
+          for tag in $TAGS; do
+            if error=$(dotnet run eng/scripts/release-notes.cs --no-build -- "$tag" 2>&1 >/dev/null); then
+              echo "$tag: release notes render."
+            else
+              echo "::error::$error"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
   build:
     name: Build & test (${{ matrix.os }})
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -84,16 +190,22 @@ jobs:
     # so this is empty there. The uploads below skip rather than fail, whichever bot it is.
     env:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+      # 'false' when Change scope found nothing new to build. Gated per step, not per job: the
+      # required checks are per OS, and only a matrix job that runs is sure to report them by name.
+      FULL: ${{ needs.scope.outputs.full != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.FULL == 'true'
         with:
           persist-credentials: false
       - name: Setup .NET
+        if: env.FULL == 'true'
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       # Excludes our own packages: the smoke job packs 0.0.0-smoke.<run> builds into this folder.
       - name: Cache NuGet packages
+        if: env.FULL == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -104,22 +216,24 @@ jobs:
       # Explicit on every leg, so the default in Directory.Build.targets cannot silently
       # change what a job builds.
       - name: Restore dependencies
+        if: env.FULL == 'true'
         run: dotnet restore /p:UseProjectReferences=false
       - name: Build
+        if: env.FULL == 'true'
         run: dotnet build --no-restore /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
       # Coverage is enforced per test project via its own coverlet threshold. Linux only: the
       # uploads below are Linux-only, and coverlet races the exiting test host on Windows.
       - name: Test
-        if: runner.os == 'Linux'
+        if: env.FULL == 'true' && runner.os == 'Linux'
         run: dotnet test --no-build --verbosity normal /p:UseProjectReferences=false /p:CollectCoverage=true /p:CoverletOutputFormat=opencover
       - name: Test (no coverage)
-        if: runner.os == 'Windows'
+        if: env.FULL == 'true' && runner.os == 'Windows'
         run: dotnet test --no-build --verbosity normal /p:UseProjectReferences=false
 
       # One flag per product - a merged repo-wide percentage across a library and a CLI
       # would be meaningless. A new product needs its own step here.
       - name: Codecov (aspnetcore)
-        if: runner.os == 'Linux' && env.CODECOV_TOKEN != ''
+        if: env.FULL == 'true' && runner.os == 'Linux' && env.CODECOV_TOKEN != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ env.CODECOV_TOKEN }}
@@ -127,7 +241,7 @@ jobs:
           flags: aspnetcore
           fail_ci_if_error: true
       - name: Codecov (management)
-        if: runner.os == 'Linux' && env.CODECOV_TOKEN != ''
+        if: env.FULL == 'true' && runner.os == 'Linux' && env.CODECOV_TOKEN != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ env.CODECOV_TOKEN }}
@@ -135,7 +249,7 @@ jobs:
           flags: management
           fail_ci_if_error: true
       - name: Codecov (delivery)
-        if: runner.os == 'Linux' && env.CODECOV_TOKEN != ''
+        if: env.FULL == 'true' && runner.os == 'Linux' && env.CODECOV_TOKEN != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ env.CODECOV_TOKEN }}
@@ -143,7 +257,7 @@ jobs:
           flags: delivery
           fail_ci_if_error: true
       - name: Codecov (sync)
-        if: runner.os == 'Linux' && env.CODECOV_TOKEN != ''
+        if: env.FULL == 'true' && runner.os == 'Linux' && env.CODECOV_TOKEN != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ env.CODECOV_TOKEN }}
@@ -151,7 +265,7 @@ jobs:
           flags: sync
           fail_ci_if_error: true
       - name: Codecov (model-generator)
-        if: runner.os == 'Linux' && env.CODECOV_TOKEN != ''
+        if: env.FULL == 'true' && runner.os == 'Linux' && env.CODECOV_TOKEN != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ env.CODECOV_TOKEN }}
@@ -159,14 +273,16 @@ jobs:
           flags: model-generator
           fail_ci_if_error: true
       - name: Restore local tools
-        if: runner.os == 'Linux'
+        if: env.FULL == 'true' && runner.os == 'Linux'
         run: dotnet tool restore
       - name: Run Slopwatch
-        if: runner.os == 'Linux'
+        if: env.FULL == 'true' && runner.os == 'Linux'
         run: dotnet slopwatch analyze -d . --fail-on warning
 
   project-references:
     name: Build against repo source
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     # Early-warning leg: the `build` job compiles against published packages, this one against
     # in-repo sources, so a sibling breaking change fails in the PR that makes it. Blocking -
@@ -197,6 +313,8 @@ jobs:
 
   pack-validation:
     name: Pack validation
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -270,6 +388,8 @@ jobs:
 
   redis-validation:
     name: Redis integration tests (delivery)
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     services:
       redis:
@@ -311,6 +431,8 @@ jobs:
 
   smoke-tests:
     name: Package smoke tests
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Pack validation proves the packages exist; this proves a consumer can install and use them,

@@ -111,7 +111,8 @@ release decides which version it lands under. The [release guide](./RELEASING.md
 describes the full flow.
 
 CI enforces this: the *Release guardrails* job fails a pull request that touches
-`eng/Versions.props` from any branch other than the `release/*` one *Prepare release* creates.
+`eng/Versions.props`, unless *Prepare release* opened it and it changes only versions and
+changelogs.
 
 
 ## Submitting pull requests
