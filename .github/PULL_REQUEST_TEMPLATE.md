@@ -1,33 +1,13 @@
-## Description
+## Summary
 
-<!-- Provide a clear summary of what this PR does and why. -->
+<!-- What was wrong or missing, and what this changes. "Closes #123" if there is an issue. -->
 
-## Type of Change
+## Consumer impact
 
-- [ ] New feature
-- [ ] Bug fix
-- [ ] Breaking change
-- [ ] Refactoring (no functional changes)
-- [ ] Documentation update
-- [ ] Infrastructure / CI/CD
-- [ ] Performance improvement
+<!-- The changelog entry this adds, or why there is none (test-only, CI, docs).
+A breaking change: what a consumer sees, what to do, and the upgrade guide entry.
+A public API change: the approval snapshot diff. -->
 
-## Changes Made
+## Validation
 
-<!-- List the specific changes. Be precise. -->
-
--
--
--
-
-## How to Test
-
-<!-- Step-by-step instructions for reviewers to verify this works. -->
-
-1.
-2.
-3.
-
-## Related Issues
-
-<!-- Link related tickets or issues. Use "Closes #123" to auto-close. -->
+<!-- What you ran and what it showed, with counts. Say what you did not run. -->
