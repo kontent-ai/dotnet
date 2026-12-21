@@ -20,11 +20,15 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 - **Eager refresh removes unpublished content from both cache tiers.**
 
-  The request that triggers a background refresh can still receive the cached value. Once the origin confirms the content is gone, subsequent requests can no longer use that copy, even with fail-safe enabled.
+  With eager refresh enabled, a background refresh that found the content gone, for example an unpublished item, left the cached copy in both tiers, so it was served until the entry expired. Only a request that waited on its own fetch removed it. The background refresh now removes the entry from both tiers and, over a backplane, from the other nodes' memory.
+
+  The request that starts the refresh still receives the cached copy.
 
 - **Cache invalidations last through the configured entry lifetime.**
 
-  The SDK extends tag retention to cover memory and distributed expiration, fail-safe and jitter. Per-query expiration is capped at the tag duration minus maximum jitter. For longer overrides, increase `TagsDefaultEntryOptions.Duration` on all clients sharing the cache.
+  An invalidation is kept as tag data for `TagsDefaultEntryOptions.Duration`, ten days by default. An entry that lived longer, through a longer per-query expiration, fail-safe retention, a distributed cache duration or jitter, and was not read in that time was served again with the invalidated content once the tag data expired. The SDK now raises the tag duration to cover the longest configured entry lifetime, fail-safe and maximum jitter included, and caps per-query expiration at the tag duration minus maximum jitter.
+
+  A longer per-query expiration is shortened to that cap. To keep it, raise `TagsDefaultEntryOptions.Duration` on every client that shares the cache.
 
 ## 20.1.0 (2026-11-03)
 
