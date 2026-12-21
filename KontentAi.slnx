@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/eng/">
+    <Project Path="eng/Scripts.Tests/Scripts.Tests.csproj" />
+  </Folder>
   <Folder Name="/src/" />
   <Folder Name="/src/aspnetcore/">
     <Project Path="src/aspnetcore/Kontent.Ai.AspNetCore.Tests/Kontent.Ai.AspNetCore.Tests.csproj" />

@@ -1,0 +1,82 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Scripts.Tests;
+
+internal sealed record FixtureProduct(string Name, string Version, string Changelog = FixtureProduct.DefaultChangelog, bool IsTool = false)
+{
+    public const string DefaultChangelog = """
+        # Changelog
+
+        ## Unreleased
+
+        ### Fixed
+
+        - **Fix a thing**
+
+        ## 1.0.0 (2026-01-01)
+
+        ### Added
+
+        - **First release**
+        """;
+}
+
+// A throwaway repository holding only what the release scripts read: the product manifest,
+// eng/Versions.props, each product's changelog and its first project file.
+internal sealed class FixtureRepo : IDisposable
+{
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("kontent-scripts-");
+
+    public FixtureRepo(params FixtureProduct[] products)
+    {
+        // The scripts take the nearest directory holding .git as the repository root, and global.json
+        // keeps `dotnet run` on the SDK the scripts were built with.
+        Directory.CreateDirectory(PathOf(".git"));
+        File.Copy(Path.Combine(ScriptRunner.RepoRoot, "global.json"), PathOf("global.json"));
+
+        Write("eng/products.json", JsonSerializer.Serialize(products.ToDictionary(p => p.Name, p => new
+        {
+            versionProperty = $"{p.Name}Version",
+            changelog = ChangelogPath(p.Name),
+            projects = new[] { ProjectPath(p.Name) },
+            expectedPackages = new[] { $"Fixture.{p.Name}" },
+        })));
+
+        var properties = string.Concat(products.Select(p => $"    <{p.Name}Version>{p.Version}</{p.Name}Version>\n"));
+        Write("eng/Versions.props", $"<Project>\n  <PropertyGroup>\n{properties}  </PropertyGroup>\n</Project>\n");
+
+        foreach (var product in products)
+        {
+            Write(ChangelogPath(product.Name), product.Changelog);
+            Write(ProjectPath(product.Name), product.IsTool
+                ? "<Project><PropertyGroup><PackAsTool>true</PackAsTool></PropertyGroup></Project>"
+                : "<Project />");
+        }
+    }
+
+    public string Read(string relativePath) => File.ReadAllText(PathOf(relativePath));
+
+    public string Changelog(string product) => Read(ChangelogPath(product));
+
+    public string Version(string product) =>
+        Regex.Match(Read("eng/Versions.props"), $"<{product}Version>([^<]*)<").Groups[1].Value;
+
+    public Task<ScriptResult> RunAsync(string script, params string[] args) =>
+        ScriptRunner.RunAsync(script, _root.FullName, args);
+
+    public void Dispose() => _root.Delete(recursive: true);
+
+    private static string ChangelogPath(string product) => $"src/{product}/CHANGELOG.md";
+
+    private static string ProjectPath(string product) => $"src/{product}/{product}.csproj";
+
+    private string PathOf(string relativePath) => Path.Combine(_root.FullName, relativePath);
+
+    private void Write(string relativePath, string content)
+    {
+        var path = PathOf(relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content.ReplaceLineEndings("\n"));
+    }
+}
