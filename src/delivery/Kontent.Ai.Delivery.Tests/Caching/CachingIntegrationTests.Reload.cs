@@ -83,7 +83,7 @@ public partial class CachingIntegrationTests
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
         configuration["EnvironmentId"] = _guid.ToString();
-        configuration["PreviewApiKey"] = "eyJhbGciOiJIUzI1NiJ9.eyJ0ZXN0Ijp0cnVlfQ.dGVzdA";
+        configuration["PreviewApiKey"] = "preview.api.key";
         return configuration;
     }
 
