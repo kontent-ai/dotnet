@@ -59,7 +59,7 @@ public sealed class ReleaseNotesTests
 
             **Full changelog**: [`src/alpha/CHANGELOG.md`](https://github.com/kontent-ai/dotnet/blob/alpha-v1.2.3/src/alpha/CHANGELOG.md)
 
-            """, result.Output.ReplaceLineEndings("\n"));
+            """, result.Output, ignoreLineEndingDifferences: true);
     }
 
     [Fact]
