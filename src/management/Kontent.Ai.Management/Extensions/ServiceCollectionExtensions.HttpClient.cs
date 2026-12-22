@@ -35,27 +35,6 @@ public static partial class ServiceCollectionExtensions
         });
 
     /// <summary>
-    /// Resolves the API clients a standalone <see cref="ManagementClient"/> uses from a provider the caller
-    /// assembled - the same keyed clients the container path resolves - and hands the provider back as the
-    /// resource the client owns. Takes ownership of <paramref name="provider"/> even when construction fails.
-    /// </summary>
-    internal static (IManagementApi? Api, ISubscriptionApi? SubscriptionApi, IDisposable OwnedResources) CreateOwnedApis(
-        ServiceProvider provider,
-        string name)
-    {
-        try
-        {
-            var (api, subscriptionApi) = ResolveApis(provider, name);
-            return (api, subscriptionApi, provider);
-        }
-        catch
-        {
-            provider.Dispose();
-            throw;
-        }
-    }
-
-    /// <summary>
     /// The shared write pipeline with this API's exceptions to the by-method rule. <see cref="ManagementOptions.Timeout"/>
     /// bounds each request, retries included.
     /// </summary>

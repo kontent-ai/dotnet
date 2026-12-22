@@ -64,12 +64,15 @@ public class ClientRegistrationTests
     }
 
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("has space")]
-    public void AddClient_RejectsAnInvalidName(string name)
+    [InlineData(" leading")]
+    [InlineData("trailing ")]
+    public void AddClient_RejectsAnInvalidName(string? name)
     {
-        var act = () => AddProbe(new ServiceCollection(), name);
+        var act = () => AddProbe(new ServiceCollection(), name!);
 
         act.Should().Throw<ArgumentException>();
     }

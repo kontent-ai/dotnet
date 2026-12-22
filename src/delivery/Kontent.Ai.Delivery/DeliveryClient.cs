@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Kontent.Ai.Common;
+using Kontent.Ai.Common.Clients;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
@@ -20,8 +21,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     private readonly QueryCache? _cache;
     private readonly ILogger<DeliveryClient>? _logger;
     private readonly IOptionsAccessor<DeliveryOptions>? _optionsAccessor;
-    private readonly IDisposable? _ownedResources;
-    private int _disposeState;
+    private readonly OwnedResources _ownedResources;
 
     /// <summary>
     /// Initializes a new client for retrieving content of the specified environment.
@@ -56,7 +56,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
         _cache = cache;
         _logger = logger;
         _optionsAccessor = optionsAccessor;
-        _ownedResources = ownedResources;
+        _ownedResources = new OwnedResources(ownedResources);
     }
 
     /// <summary>
@@ -94,28 +94,12 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     /// </summary>
     public IDeliveryCacheManager? CacheManager => _cache?.Manager;
 
+    // Built through the same factory the container uses, handed the provider as the resource it owns - so
+    // disposing this client tears down the provider and everything registered in it.
     private static DeliveryClient CreateOwned(Action<IServiceCollection> register)
-    {
-        var services = new ServiceCollection();
-        register(services);
-
-        // ValidateOnBuild checks every registration can be constructed; ValidateOnStart needs a host,
-        // which this path does not have. The options themselves are validated when first read.
-        var provider = services.BuildServiceProvider(
-            new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-
-        try
-        {
-            // Built through the same factory the container uses, handed the provider as the resource it
-            // owns - so disposing this client tears down the provider and everything registered in it.
-            return ServiceCollectionExtensions.CreateDeliveryClient(provider, NamedClients.Default, ownedResources: provider);
-        }
-        catch
-        {
-            provider.Dispose();
-            throw;
-        }
-    }
+        => OwnedClients.Create(
+            register,
+            static provider => ServiceCollectionExtensions.CreateDeliveryClient(provider, NamedClients.Default, ownedResources: provider));
 
     /// <inheritdoc/>
     public IItemQuery<T> GetItem<T>(string codename)
@@ -236,33 +220,10 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     /// <summary>
     /// Releases what this client owns. Nothing, when a container supplied its dependencies.
     /// </summary>
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref _disposeState, 1) != 0)
-        {
-            return;
-        }
-
-        _ownedResources?.Dispose();
-    }
+    public void Dispose() => _ownedResources.Dispose();
 
     /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _disposeState, 1) != 0)
-        {
-            return;
-        }
-
-        if (_ownedResources is IAsyncDisposable asyncDisposable)
-        {
-            await asyncDisposable.DisposeAsync().ConfigureAwait(false);
-        }
-        else
-        {
-            _ownedResources?.Dispose();
-        }
-    }
+    public ValueTask DisposeAsync() => _ownedResources.DisposeAsync();
 
     private static void EnsureCodenameValid(string? codename, [CallerArgumentExpression(nameof(codename))] string? parameterName = null)
     {

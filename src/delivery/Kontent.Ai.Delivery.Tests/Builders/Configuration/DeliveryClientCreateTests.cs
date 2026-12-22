@@ -569,11 +569,13 @@ public sealed class DeliveryClientCreateTests : IDisposable
         return false;
     }
 
-    // Create hands the client its own container as the resource it owns, one field away.
+    // Create hands the client its own container as the resource it owns, two fields away.
     private static IServiceProvider OwnedServices(DeliveryClient client)
     {
-        var field = typeof(DeliveryClient).GetField("_ownedResources", BindingFlags.Instance | BindingFlags.NonPublic);
-        return Assert.IsAssignableFrom<IServiceProvider>(field!.GetValue(client));
+        return Assert.IsAssignableFrom<IServiceProvider>(Field(Field(client, "_ownedResources"), "_resources"));
+
+        static object Field(object target, string name) =>
+            target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
     }
 
     private sealed class CapturedRequest

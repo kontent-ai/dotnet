@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Kontent.Ai.Common;
+using Kontent.Ai.Common.Clients;
 using Kontent.Ai.Sync.Api;
 using Kontent.Ai.Sync.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,8 +20,7 @@ public sealed class SyncClient : ISyncClient, IDisposable, IAsyncDisposable
 {
     private readonly ISyncApi _syncApi;
     private readonly IOptionsAccessor<SyncOptions> _optionsAccessor;
-    private readonly IDisposable? _ownedResources;
-    private int _disposeState;
+    private readonly OwnedResources _ownedResources;
 
     /// <summary>
     /// Creates a client over an already-configured Refit client.
@@ -35,7 +35,7 @@ public sealed class SyncClient : ISyncClient, IDisposable, IAsyncDisposable
     {
         _syncApi = syncApi;
         _optionsAccessor = optionsAccessor;
-        _ownedResources = ownedResources;
+        _ownedResources = new OwnedResources(ownedResources);
     }
 
     /// <summary>
@@ -63,28 +63,12 @@ public sealed class SyncClient : ISyncClient, IDisposable, IAsyncDisposable
         return CreateOwned(services => services.AddSyncClient(options, configure));
     }
 
+    // Built through the same factory the container uses, handed the provider as the resource it owns - so
+    // disposing this client tears down the provider and everything registered in it.
     private static SyncClient CreateOwned(Action<IServiceCollection> register)
-    {
-        var services = new ServiceCollection();
-        register(services);
-
-        // ValidateOnBuild checks every registration can be constructed; ValidateOnStart needs a host,
-        // which this path does not have. The options themselves are validated when first read.
-        var provider = services.BuildServiceProvider(
-            new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-
-        try
-        {
-            // Built through the same factory the container uses, handed the provider as the resource it
-            // owns - so disposing this client tears down the provider and everything registered in it.
-            return ServiceCollectionExtensions.CreateSyncClient(provider, NamedClients.Default, ownedResources: provider);
-        }
-        catch
-        {
-            provider.Dispose();
-            throw;
-        }
-    }
+        => OwnedClients.Create(
+            register,
+            static provider => ServiceCollectionExtensions.CreateSyncClient(provider, NamedClients.Default, ownedResources: provider));
 
     private string EnvironmentId => _optionsAccessor.Current.EnvironmentId;
 
@@ -159,31 +143,8 @@ public sealed class SyncClient : ISyncClient, IDisposable, IAsyncDisposable
         && delta.Taxonomies.Count == 0;
 
     /// <inheritdoc/>
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref _disposeState, 1) != 0)
-        {
-            return;
-        }
-
-        _ownedResources?.Dispose();
-    }
+    public void Dispose() => _ownedResources.Dispose();
 
     /// <inheritdoc/>
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _disposeState, 1) != 0)
-        {
-            return;
-        }
-
-        if (_ownedResources is IAsyncDisposable asyncDisposable)
-        {
-            await asyncDisposable.DisposeAsync().ConfigureAwait(false);
-        }
-        else
-        {
-            _ownedResources?.Dispose();
-        }
-    }
+    public ValueTask DisposeAsync() => _ownedResources.DisposeAsync();
 }
