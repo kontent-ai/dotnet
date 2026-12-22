@@ -38,7 +38,17 @@ var changelogPath = Path.Combine(repoRoot, entry.GetProperty("changelog").GetStr
 var versionsXml = File.ReadAllText(versionsPath);
 var propRegex = new Regex($@"(<{versionProperty}>)([^<]*)(</{versionProperty}>)");
 var match = propRegex.Match(versionsXml);
-if (!match.Success) { Console.Error.WriteLine($"{versionProperty} not found in eng/Versions.props"); return 1; }
+if (!match.Success)
+{
+    // A product has no property until its first release, and nothing for a bump word to start from.
+    if (bump is "major" or "minor" or "patch" or "prerelease" or "release")
+    {
+        Console.Error.WriteLine($"{product} has no version yet. Give its first one explicitly, such as 1.0.0-beta.1.");
+        return 1;
+    }
+    versionsXml = versionsXml.Replace("</PropertyGroup>", $"  <{versionProperty}>0.0.0</{versionProperty}>\n  </PropertyGroup>");
+    match = propRegex.Match(versionsXml);
+}
 
 var current = NuGetVersion.Parse(match.Groups[2].Value);
 var next = NextVersion(current, bump);

@@ -90,6 +90,42 @@ public sealed class UpdateVersionTests
     }
 
     [Fact]
+    public async Task FirstVersion_AddsThePropertyAndPromotesUnreleased()
+    {
+        using var repo = new FixtureRepo(new FixtureProduct("alpha", "1.2.3"), new FixtureProduct("delta", null));
+
+        var result = await repo.RunAsync("update-version", "delta", "1.0.0-beta.1");
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(
+            "<Project>\n  <PropertyGroup>\n    <alphaVersion>1.2.3</alphaVersion>\n    <deltaVersion>1.0.0-beta.1</deltaVersion>\n  </PropertyGroup>\n</Project>\n",
+            repo.Read("eng/Versions.props"));
+        Assert.Matches(@"## Unreleased\n\n## 1\.0\.0-beta\.1 \(", repo.Changelog("delta"));
+    }
+
+    [Theory]
+    [InlineData("major", "delta has no version yet. Give its first one explicitly")]
+    [InlineData("minor", "delta has no version yet. Give its first one explicitly")]
+    [InlineData("patch", "delta has no version yet. Give its first one explicitly")]
+    [InlineData("prerelease", "delta has no version yet. Give its first one explicitly")]
+    [InlineData("release", "delta has no version yet. Give its first one explicitly")]
+    [InlineData("1.0", "is not a valid version")]
+    [InlineData("1.0.0+build.5", "Build metadata (+...) is not part of a NuGet package identity")]
+    public async Task InvalidFirstVersion_FailsWithoutWriting(string bump, string error)
+    {
+        using var repo = new FixtureRepo(new FixtureProduct("delta", null));
+        var versions = repo.Read("eng/Versions.props");
+        var changelog = repo.Changelog("delta");
+
+        var result = await repo.RunAsync("update-version", "delta", bump);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(error, result.Error);
+        Assert.Equal(versions, repo.Read("eng/Versions.props"));
+        Assert.Equal(changelog, repo.Changelog("delta"));
+    }
+
+    [Fact]
     public async Task EmptyUnreleased_WarnsButBumps()
     {
         using var repo = new FixtureRepo(new FixtureProduct("alpha", "1.2.3", "# Changelog\n\n## Unreleased\n\n## 1.2.3 (2026-01-01)\n\n- **Old**\n"));
