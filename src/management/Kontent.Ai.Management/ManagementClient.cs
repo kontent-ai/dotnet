@@ -1,4 +1,5 @@
 using Kontent.Ai.Common;
+using Kontent.Ai.Common.Clients;
 using Kontent.Ai.Management.Api;
 using Kontent.Ai.Management.Configuration;
 using Kontent.Ai.Management.Extensions;
@@ -15,12 +16,11 @@ public sealed partial class ManagementClient : IManagementClient, IDisposable, I
 {
     private readonly IManagementApi? _managementApi;
     private readonly ISubscriptionApi? _subscriptionApi;
-    private readonly IDisposable? _ownedResources;
+    private readonly OwnedResources _ownedResources;
     private readonly Conversion.ContentItemEnvelopeConverter _contentConverter;
     // When we built the converter ourselves, auto-scan the consumer's generated-models assembly on first use so
     // rich-text component types resolve. When one was injected (tests / advanced callers), trust its registry as-is.
     private readonly bool _autoScanContentTypes;
-    private int _disposed;
 
     // Each scope's Refit client exists only when its identifier was configured, so reaching for one that was
     // not says which option is missing rather than sending a request to a path with an empty segment.
@@ -79,55 +79,24 @@ public sealed partial class ManagementClient : IManagementClient, IDisposable, I
     {
         _managementApi = managementApi;
         _subscriptionApi = subscriptionApi;
-        _ownedResources = ownedResources;
+        _ownedResources = new OwnedResources(ownedResources);
         _contentConverter = contentConverter ?? new Conversion.ContentItemEnvelopeConverter();
         _autoScanContentTypes = contentConverter is null;
     }
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-        {
-            return;
-        }
-
-        _ownedResources?.Dispose();
-    }
+    public void Dispose() => _ownedResources.Dispose();
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-        {
-            return;
-        }
+    public ValueTask DisposeAsync() => _ownedResources.DisposeAsync();
 
-        if (_ownedResources is IAsyncDisposable asyncDisposable)
-        {
-            await asyncDisposable.DisposeAsync().ConfigureAwait(false);
-        }
-        else
-        {
-            _ownedResources?.Dispose();
-        }
-    }
-
-    // Runs the registration inside a private container and draws the clients from it. The options are
-    // validated when first read, which CreateOwnedApis does, so every standalone path fails the same way.
-    private static (IManagementApi? Api, ISubscriptionApi? SubscriptionApi, IDisposable OwnedResources) BuildOwned(
+    // Resolves the same keyed API clients the container path does. That reads the options, which validates
+    // them, so every standalone path fails the same way.
+    internal static (IManagementApi? Api, ISubscriptionApi? SubscriptionApi, IDisposable OwnedResources) BuildOwned(
         Action<IServiceCollection> register)
-    {
-        ArgumentNullException.ThrowIfNull(register);
-
-        var services = new ServiceCollection();
-        register(services);
-
-        // ValidateOnBuild checks every registration can be constructed; ValidateOnStart needs a host,
-        // which this path does not have.
-        var provider = services.BuildServiceProvider(
-            new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-
-        return ServiceCollectionExtensions.CreateOwnedApis(provider, NamedClients.Default);
-    }
+        => OwnedClients.Create(register, static provider =>
+        {
+            var (api, subscriptionApi) = ServiceCollectionExtensions.ResolveApis(provider, NamedClients.Default);
+            return (api, subscriptionApi, (IDisposable)provider);
+        });
 }

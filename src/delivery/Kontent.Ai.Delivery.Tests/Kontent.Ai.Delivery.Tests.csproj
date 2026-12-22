@@ -24,6 +24,8 @@
     <Compile Include="$(KontentTestingPath)Http\DefaultResilienceTests.cs" Link="Testing\Http\DefaultResilienceTests.cs" />
     <Compile Include="$(KontentTestingPath)Http\HttpClientTimeoutsTests.cs" Link="Testing\Http\HttpClientTimeoutsTests.cs" />
     <Compile Include="$(KontentTestingPath)Clients\ClientRegistrationTests.cs" Link="Testing\Clients\ClientRegistrationTests.cs" />
+    <Compile Include="$(KontentTestingPath)Clients\OwnedClientsTests.cs" Link="Testing\Clients\OwnedClientsTests.cs" />
+    <Compile Include="$(KontentTestingPath)Clients\OwnedResourcesTests.cs" Link="Testing\Clients\OwnedResourcesTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

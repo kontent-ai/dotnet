@@ -112,7 +112,7 @@ public static partial class ServiceCollectionExtensions
     /// and used for the other fails naming the missing option rather than sending a request to a path with an
     /// empty segment. Both entry points resolve through here so they cannot drift apart.
     /// </summary>
-    private static (IManagementApi? Api, ISubscriptionApi? SubscriptionApi) ResolveApis(IServiceProvider serviceProvider, string name)
+    internal static (IManagementApi? Api, ISubscriptionApi? SubscriptionApi) ResolveApis(IServiceProvider serviceProvider, string name)
     {
         var options = serviceProvider.GetRequiredService<IOptionsMonitor<ManagementOptions>>().Get(name);
         var api = options.HasEnvironmentId()

@@ -46,7 +46,8 @@ another's.
 probe types of its own: the name and duplicate checks, options validated on read, the unnamed mirror of
 the default client's options and the reload that reaches it, startup validation reporting a failure
 once, the factory registered once and the default alias. The transport step needs a generated Refit
-client, so its ordering is pinned by each product's DI tests.
+client, so its ordering is pinned by each product's DI tests. `OwnedClientsTests` and
+`OwnedResourcesTests` pin who disposes the private container behind a product's `Create`.
 
 The rule is the same as for the printer: a shared test file pins the shared file and nothing else.
 What a product composes out of it - its default pipeline, its endpoint idempotency, how it reads its
