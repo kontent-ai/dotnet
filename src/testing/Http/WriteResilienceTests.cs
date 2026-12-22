@@ -22,28 +22,30 @@ public class WriteResilienceTests
     [Fact]
     public async Task ConfigureWritePipeline_HonorsRetryAfterDeltaForm()
     {
-        var (invoker, stub) = CreateInvoker(attempt => attempt < 2
+        var delays = new List<TimeSpan>();
+        var (invoker, _) = CreateInvoker(attempt => attempt < 2
             ? WithRetryAfter(new HttpResponseMessage(HttpStatusCode.TooManyRequests), TimeSpan.Zero)
-            : new HttpResponseMessage(HttpStatusCode.OK));
+            : new HttpResponseMessage(HttpStatusCode.OK), delays);
 
         var response = await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "https://example.test/"), CancellationToken.None);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        stub.Attempts.Should().Be(2);
+        delays.Should().Equal(TimeSpan.Zero);
     }
 
     [Fact]
     public async Task ConfigureWritePipeline_HonorsRetryAfterDateForm()
     {
-        // A date in the past resolves to a zero delay — the retry happens immediately instead of stalling the test.
-        var (invoker, stub) = CreateInvoker(attempt => attempt < 2
+        // A date in the past resolves to a zero delay, so the test does not wait.
+        var delays = new List<TimeSpan>();
+        var (invoker, _) = CreateInvoker(attempt => attempt < 2
             ? WithRetryAfterDate(new HttpResponseMessage(HttpStatusCode.TooManyRequests), DateTimeOffset.UtcNow.AddSeconds(-30))
-            : new HttpResponseMessage(HttpStatusCode.OK));
+            : new HttpResponseMessage(HttpStatusCode.OK), delays);
 
         var response = await invoker.SendAsync(new HttpRequestMessage(HttpMethod.Get, "https://example.test/"), CancellationToken.None);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        stub.Attempts.Should().Be(2);
+        delays.Should().Equal(TimeSpan.Zero);
     }
 
     [Theory]
@@ -245,10 +247,16 @@ public class WriteResilienceTests
             .Should().BeTrue();
     }
 
-    private static (HttpMessageInvoker Invoker, StubHandler Stub) CreateInvoker(Func<int, HttpResponseMessage> responder)
+    private static (HttpMessageInvoker Invoker, StubHandler Stub) CreateInvoker(
+        Func<int, HttpResponseMessage> responder,
+        List<TimeSpan>? retryDelays = null)
     {
         var builder = new ResiliencePipelineBuilder<HttpResponseMessage>();
-        WriteResilience.ConfigureWritePipeline(builder, NoExceptions);
+        WriteResilience.ConfigureWritePipeline(builder, NoExceptions, retry => retry.OnRetry = args =>
+        {
+            retryDelays?.Add(args.RetryDelay);
+            return ValueTask.CompletedTask;
+        });
         var stub = new StubHandler(responder);
         return (new HttpMessageInvoker(new ResilienceHandler(builder.Build()) { InnerHandler = stub }), stub);
     }

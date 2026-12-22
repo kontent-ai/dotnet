@@ -12,7 +12,7 @@ namespace Kontent.Ai.Common.Http;
 /// The default pipeline of the SDKs that write. Retries are idempotency-aware: HTTP 429 retries every request (it
 /// was rejected, not processed), as does a failure to resolve or connect, which sends nothing. Other transient
 /// failures - 408/5xx and transport exceptions, where the request may already have been applied - retry idempotent
-/// requests only. The HTTP method decides, except for the endpoints a product lists.
+/// requests only. The HTTP method decides, except for the endpoints a product lists by Refit method name.
 /// </summary>
 /// <remarks>
 /// There is no per-attempt timeout, unlike in <c>DefaultResilience</c>; the product's <c>HttpClient.Timeout</c>
@@ -22,11 +22,6 @@ internal static class WriteResilience
 {
     private static readonly HttpRequestOptionsKey<string> RefitMethodName = new(HttpRequestMessageOptions.MethodName);
 
-    /// <param name="builder">The pipeline to configure.</param>
-    /// <param name="endpointIdempotency">
-    /// The endpoints whose idempotency differs from their HTTP method's, by Refit method name.
-    /// </param>
-    /// <param name="tuneRetry">The consumer's retry tuning.</param>
     internal static void ConfigureWritePipeline(
         ResiliencePipelineBuilder<HttpResponseMessage> builder,
         IReadOnlyDictionary<string, bool> endpointIdempotency,
@@ -64,7 +59,7 @@ internal static class WriteResilience
     }
 
     // An unknown method - no request message available - is treated as non-idempotent: no retry unless provably safe.
-    // DELETE is not idempotent here: the API answers a repeated delete with 404.
+    // DELETE counts as non-idempotent: were a repeated delete to return 404, a retry would report a completed one as failed.
     internal static bool IsIdempotent(HttpMethod? method)
         => method == HttpMethod.Get
         || method == HttpMethod.Head

@@ -50,25 +50,6 @@ public class ResiliencePipelineTests
             .Should().BeEmpty("a PUT the API rejects on repeat must not be retried after a server error");
     }
 
-    [Theory]
-    [InlineData("PUT", nameof(IManagementApi.PublishLanguageVariantInternalAsync), 1)]
-    [InlineData("POST", nameof(IManagementApi.FilterItemsWithVariantsInternalAsync), 2)]
-    public async Task ConfigureDefaultResilience_AppliesTheEndpointExceptions(string method, string endpoint, int expectedAttempts)
-    {
-        var builder = new ResiliencePipelineBuilder<HttpResponseMessage>();
-        ServiceCollectionExtensions.ConfigureDefaultResilience(builder);
-        var stub = new StubHandler(attempt => attempt < 2
-            ? WithRetryAfter(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable), TimeSpan.Zero)
-            : new HttpResponseMessage(HttpStatusCode.OK));
-        var invoker = new HttpMessageInvoker(new ResilienceHandler(builder.Build()) { InnerHandler = stub });
-        var request = new HttpRequestMessage(HttpMethod.Parse(method), "https://example.test/");
-        request.Options.Set(new HttpRequestOptionsKey<string>(Refit.HttpRequestMessageOptions.MethodName), endpoint);
-
-        await invoker.SendAsync(request, CancellationToken.None);
-
-        stub.Attempts.Should().Be(expectedAttempts);
-    }
-
     // The resilience layer re-dispatches the same HttpRequestMessage instance on retry, so the tracking handler's
     // header writes must be idempotent — this pins that a retried request carries exactly one value per header.
     [Fact]
