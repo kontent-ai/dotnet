@@ -103,6 +103,39 @@ public sealed class ReleaseStatusTests
         Assert.Contains("a product has no declared version", result.Error);
     }
 
+    // A hotfix from a commit that listed delta before its first release, run after that release.
+    [Fact]
+    public async Task Order_ForNamedProducts_IgnoresAnotherThatShippedSince()
+    {
+        using var feed = new FakeNuGetFeed(new Dictionary<string, string[]>(Published) { ["Fixture.delta"] = ["1.0.0-beta.1"] });
+        using var repo = new FixtureRepo([.. Products, new("delta", null)]) { NuGetFeed = feed.Url };
+
+        var everything = await repo.RunAsync("release-status", "--order", "--include-published");
+        var hotfix = await repo.RunAsync("release-status", "--order", "--include-published", "beta", "alpha");
+
+        Assert.Equal(1, everything.ExitCode);
+        Assert.Contains("a product has no declared version: delta", everything.Error);
+        Assert.Equal(0, hotfix.ExitCode);
+        Assert.Equal(
+            new[] { "alpha", "beta" },
+            hotfix.Output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(row => row.Split('\t')[0]));
+    }
+
+    [Theory]
+    [InlineData("delta", "a product has no declared version: delta")]
+    [InlineData("omega", "unknown product 'omega'")]
+    public async Task Order_ForANamedProductItCannotPublish_Fails(string product, string error)
+    {
+        using var feed = new FakeNuGetFeed(Published);
+        using var repo = new FixtureRepo([.. Products, new("delta", null)]) { NuGetFeed = feed.Url };
+
+        var result = await repo.RunAsync("release-status", "--order", "alpha", product);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains(error, result.Error);
+        Assert.Empty(result.Output);
+    }
+
     [Fact]
     public async Task Order_FailsWhenTheFeedCannotSayWhetherAProductShipped()
     {

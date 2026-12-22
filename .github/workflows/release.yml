@@ -90,14 +90,10 @@ jobs:
           # One product per line, alphabetical:
           #   <product>\t<version>\t<tag>\t<release title>\t<NuGet status>\t<"prerelease"|"">
           # Kept out of a pipeline so a script failure (exit 1) fails the run, unlike an empty batch.
-          if ! dotnet run eng/scripts/release-status.cs --no-build -- --order --include-published > /tmp/candidates.tsv; then
+          # PRODUCTS is unquoted because it is a list; the loop above has checked every name in it.
+          if ! dotnet run eng/scripts/release-status.cs --no-build -- --order --include-published $PRODUCTS > /tmp/selected.tsv; then
             echo "::error::could not read the release status - see the message above"
             exit 1
-          fi
-          if [ -n "$PRODUCTS" ]; then
-            awk -F'\t' -v keep=" $PRODUCTS " 'index(keep, " " $1 " ")' /tmp/candidates.tsv > /tmp/selected.tsv
-          else
-            cp /tmp/candidates.tsv /tmp/selected.tsv
           fi
 
           # A product is complete once its packages are on nuget.org and its release has left

@@ -1,11 +1,14 @@
 // Reports, per product, whether the version declared in eng/Versions.props is on nuget.org.
 //
-//   dotnet run eng/scripts/release-status.cs [-- --order [--include-published]]
+//   dotnet run eng/scripts/release-status.cs [-- --order [--include-published] [<product>...]]
 //
 // Prepared-but-unpublished is a legitimate but invisible state, so the reporting modes exit 0
 // unless they cannot do the job. --order is the exception: it fails when a product that has shipped
 // has no version. One that never shipped has none until Prepare release gives it its first, and
 // --order leaves it out.
+//
+// Naming products limits the run to them, and each must then have a version. A maintenance branch
+// needs this: it can list a product that got its first version after the branch's commit.
 //
 // --order emits the rows the Publish workflow works through, alphabetical, tab-separated:
 //   <product>\t<version>\t<tag>\t<release title>\t<NuGet status>\t<"prerelease"|"">
@@ -18,6 +21,7 @@ using System.Text.RegularExpressions;
 
 var asOrder = args.Contains("--order");
 var includePublished = args.Contains("--include-published");
+var named = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
 
 var repoRoot = FindRepoRoot();
 if (repoRoot is null) { Console.Error.WriteLine("release-status: not inside a git repository"); return 1; }
@@ -25,12 +29,18 @@ if (repoRoot is null) { Console.Error.WriteLine("release-status: not inside a gi
 var products = JsonDocument.Parse(File.ReadAllText(Path.Combine(repoRoot, "eng", "products.json")));
 var versionsXml = File.ReadAllText(Path.Combine(repoRoot, "eng", "Versions.props"));
 
+if (named.FirstOrDefault(n => !products.RootElement.TryGetProperty(n, out _)) is { } unknown)
+{
+    Console.Error.WriteLine($"release-status: unknown product '{unknown}'");
+    return 1;
+}
+
 var feed = Environment.GetEnvironmentVariable("KONTENT_NUGET_FEED") ?? "https://api.nuget.org/v3-flatcontainer/";
 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
 var rows = new List<Row>();
 
-foreach (var product in products.RootElement.EnumerateObject())
+foreach (var product in products.RootElement.EnumerateObject().Where(p => named.Length == 0 || named.Contains(p.Name)))
 {
     var versionProperty = product.Value.GetProperty("versionProperty").GetString()!;
     var declared = Regex.Match(versionsXml, $@"<{versionProperty}>([^<]*)</{versionProperty}>").Groups[1].Value;
@@ -62,9 +72,11 @@ foreach (var product in products.RootElement.EnumerateObject())
 
 if (asOrder)
 {
-    if (rows.Any(r => r.Status == "NO VERSION PROPERTY"))
+    var undeclared = rows.Where(r => r.Status == "NO VERSION PROPERTY" || (named.Length > 0 && r.Status == "NOT YET RELEASED"))
+        .Select(r => r.Product).ToArray();
+    if (undeclared.Length > 0)
     {
-        Console.Error.WriteLine("release-status: a product has no declared version");
+        Console.Error.WriteLine($"release-status: a product has no declared version: {string.Join(", ", undeclared)}");
         return 1;
     }
     // Alphabetical, so the same repository state always produces the same batch. Every product
