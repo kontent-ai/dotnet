@@ -4,19 +4,12 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kontent.Ai.Common.Clients;
 
-/// <summary>
-/// Builds a client without a container of the consumer's own: the product's registration runs in a private
-/// one.
-/// </summary>
 internal static class OwnedClients
 {
     /// <summary>
-    /// Runs <paramref name="register"/> in a private container and draws the client from it.
+    /// Runs <paramref name="register"/> in a private container and creates the client from it. The client owns
+    /// the container from then on; when <paramref name="createClient"/> throws, it is disposed here.
     /// </summary>
-    /// <param name="register">The product's own registration.</param>
-    /// <param name="createClient">
-    /// Creates the client and hands it the provider to own. When it throws, the provider is disposed here.
-    /// </param>
     internal static TClient Create<TClient>(Action<IServiceCollection> register, Func<ServiceProvider, TClient> createClient)
     {
         var services = new ServiceCollection();
