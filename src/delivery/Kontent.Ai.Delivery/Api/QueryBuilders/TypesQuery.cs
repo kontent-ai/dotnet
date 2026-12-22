@@ -1,9 +1,6 @@
-using System.Diagnostics;
-using System.Net;
 using Kontent.Ai.Delivery.Api.Filtering;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 using Kontent.Ai.Delivery.Caching;
-using Kontent.Ai.Delivery.ContentTypes;
 using Microsoft.Extensions.Logging;
 
 namespace Kontent.Ai.Delivery.Api.QueryBuilders;
@@ -14,7 +11,7 @@ internal sealed class TypesQuery(
     QueryCache? cache,
     ILogger? logger = null) : ITypesQuery, ICacheExpirationConfigurable
 {
-    private readonly QueryLoggingHelper _log = new(logger, "Types", "list");
+    private readonly QueryExecutor _executor = new("Types", "list", logger, cache);
     private readonly SerializedFilterCollection _serializedFilters = [];
     private ListTypesParams _params = new();
     private bool _waitForLoadingNewContent;
@@ -51,170 +48,39 @@ internal sealed class TypesQuery(
         return this;
     }
 
-    public async Task<IDeliveryResult<IDeliveryTypeListingResponse>> ExecuteAsync(CancellationToken cancellationToken = default)
-    {
-        _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
-        bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
+    public Task<IDeliveryResult<IDeliveryTypeListingResponse>> ExecuteAsync(CancellationToken cancellationToken = default)
+        => ExecuteAsync(_params, _serializedFilters.Clone(), new QueryPolicy(_waitForLoadingNewContent, CacheExpiration), cancellationToken);
 
-        return !_waitForLoadingNewContent && cache?.GetCacheableOptions() is { } options
-            ? await ExecuteWithCacheAsync(
-                cache.Manager,
-                stopwatch,
-                options,
-                cancellationToken).ConfigureAwait(false)
-            : await ExecuteWithoutCacheAsync(stopwatch, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<IDeliveryResult<IDeliveryTypeListingResponse>> ExecuteWithCacheAsync(
-        IDeliveryCacheManager cacheManager,
-        Stopwatch? stopwatch,
-        DeliveryOptions options,
+    private async Task<IDeliveryResult<IDeliveryTypeListingResponse>> ExecuteAsync(
+        ListTypesParams parameters,
+        SerializedFilterCollection filters,
+        QueryPolicy policy,
         CancellationToken cancellationToken)
     {
-        var cacheKey = CacheKeyBuilder.BuildTypesKey(_params, _serializedFilters);
-
-        var outcome = await CachedQueryExecutor.ExecuteAsync<DeliveryTypeListingResponse, DeliveryTypeListingResponse>(
-            (captureApiResult, ct) => cacheManager.GetOrSetAsync(
-                cacheKey,
-                async factoryToken =>
-                {
-                    var result = await FetchFromApiAsync(null, options, factoryToken).ConfigureAwait(false);
-                    captureApiResult(result);
-                    if (!result.IsSuccess)
-                    {
-                        CachedQueryExecutor.ThrowIfOriginUnavailable(result);
-                        return null;
-                    }
-
-                    return new CacheEntry<DeliveryTypeListingResponse>(result.Value, BuildDependencies(result.Value.Types));
-                },
-                CacheExpiration,
-                ct),
+        var result = await _executor.ExecuteCachedAsync(
+            policy,
+            () => CacheKeyBuilder.BuildTypesKey(parameters, filters),
+            async (options, token) =>
+            {
+                var response = await api.GetTypesInternalAsync(
+                    parameters, FilterQueryString.Render(filters), policy.WaitHeader, options, token).ConfigureAwait(false);
+                var fetched = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+                return fetched.WithDependencies(static page =>
+                [
+                    DeliveryCacheDependencies.TypesListScope,
+                    .. page.Types
+                        .Select(item => item.System.Codename)
+                        .Where(codename => !string.IsNullOrWhiteSpace(codename))
+                        .Select(DeliveryCacheDependencies.ForType),
+                ]);
+            },
             cancellationToken).ConfigureAwait(false);
 
-        var cached = outcome.Cached;
-
-        if (outcome.Source is not CachedQuerySource.Fetched)
+        return result.Map(page => page with
         {
-            _log.LogQueryCompleted(stopwatch, HttpStatusCode.OK, cacheHit: true);
-
-            return outcome.Source is CachedQuerySource.FailSafeHit
-                ? DeliveryResult.FailSafeHit<IDeliveryTypeListingResponse>(
-                    WithNextPageFetcher(cached!.Value), cached.DependencyKeys)
-                : DeliveryResult.CacheHit<IDeliveryTypeListingResponse>(
-                    WithNextPageFetcher(cached!.Value), cached.DependencyKeys);
-        }
-
-        var apiResult = QueryExecutionResultHelper.EnsureApiResult(outcome.ApiResult, "Types", "list");
-
-        if (!apiResult.IsSuccess)
-        {
-            _log.LogQueryFailed(apiResult.StatusCode, apiResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-            return CreateFailureResult(apiResult);
-        }
-
-        _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-        var response = cached?.Value ?? apiResult.Value;
-        return WrapSuccess(
-            WithNextPageFetcher(response),
-            apiResult,
-            cached?.DependencyKeys ?? BuildDependencies(response.Types));
+            NextPageFetcher = OffsetPaginationHelper.NextPage(
+                page.Pagination,
+                (skip, token) => ExecuteAsync(parameters with { Skip = skip }, filters, policy, token)),
+        });
     }
-
-    private async Task<IDeliveryResult<IDeliveryTypeListingResponse>> ExecuteWithoutCacheAsync(
-        Stopwatch? stopwatch,
-        bool? waitForLoadingNewContent,
-        CancellationToken cancellationToken)
-    {
-        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, null, cancellationToken).ConfigureAwait(false);
-        if (!deliveryResult.IsSuccess)
-        {
-            _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-            return CreateFailureResult(deliveryResult);
-        }
-
-        _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-        return WrapSuccess(
-            WithNextPageFetcher(deliveryResult.Value),
-            deliveryResult,
-            BuildDependencies(deliveryResult.Value.Types));
-    }
-
-    private async Task<IDeliveryResult<DeliveryTypeListingResponse>> FetchFromApiAsync(
-        bool? waitForLoadingNewContent,
-        DeliveryOptions? cachedOptions,
-        CancellationToken cancellationToken)
-    {
-        var response = await api.GetTypesInternalAsync(
-            _params,
-            FilterQueryString.Render(_serializedFilters),
-            waitForLoadingNewContent,
-            cachedOptions,
-            cancellationToken).ConfigureAwait(false);
-        return await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
-    }
-
-    private static string[] BuildDependencies(IReadOnlyList<ContentType> types) =>
-    [
-        DeliveryCacheDependencies.TypesListScope,
-        .. types
-            .Where(type => !string.IsNullOrWhiteSpace(type.System.Codename))
-            .Select(type => DeliveryCacheDependencies.ForType(type.System.Codename)),
-    ];
-
-    private static IDeliveryResult<IDeliveryTypeListingResponse> WrapSuccess(
-        DeliveryTypeListingResponse response,
-        IDeliveryResult<DeliveryTypeListingResponse> apiResult,
-        IReadOnlyList<string> dependencyKeys)
-        => DeliveryResult.SuccessFrom<IDeliveryTypeListingResponse, DeliveryTypeListingResponse>(
-            response, apiResult, dependencyKeys);
-
-    private static IDeliveryResult<IDeliveryTypeListingResponse> CreateFailureResult(
-        IDeliveryResult<DeliveryTypeListingResponse> deliveryResult)
-        => DeliveryResult.FailureFrom<IDeliveryTypeListingResponse, DeliveryTypeListingResponse>(deliveryResult);
-
-    private DeliveryTypeListingResponse WithNextPageFetcher(DeliveryTypeListingResponse response)
-        => response with { NextPageFetcher = CreateNextPageFetcher(response.Pagination) };
-
-    private Func<CancellationToken, Task<IDeliveryResult<IDeliveryTypeListingResponse>>>? CreateNextPageFetcher(IPagination pagination)
-    {
-        if (string.IsNullOrEmpty(pagination.NextPageUrl))
-            return null;
-
-        var nextSkip = OffsetPaginationHelper.GetNextSkip(pagination);
-        var parametersSnapshot = _params;
-        var waitForLoadingSnapshot = _waitForLoadingNewContent;
-        var cacheExpirationSnapshot = CacheExpiration;
-        var serializedFiltersSnapshot = _serializedFilters.Clone();
-
-        return ct => CreateNextPageQuery(
-                nextSkip,
-                parametersSnapshot,
-                waitForLoadingSnapshot,
-                cacheExpirationSnapshot,
-                serializedFiltersSnapshot)
-            .ExecuteAsync(ct);
-    }
-
-    private TypesQuery CreateNextPageQuery(
-        int nextSkip,
-        ListTypesParams parametersSnapshot,
-        bool waitForLoadingSnapshot,
-        TimeSpan? cacheExpirationSnapshot,
-        SerializedFilterCollection serializedFiltersSnapshot)
-    {
-        var nextQuery = new TypesQuery(api, cache, logger)
-        {
-            _params = parametersSnapshot with { Skip = nextSkip },
-            _waitForLoadingNewContent = waitForLoadingSnapshot,
-            CacheExpiration = cacheExpirationSnapshot
-        };
-
-        nextQuery._serializedFilters.CopyFrom(serializedFiltersSnapshot);
-        return nextQuery;
-    }
-
 }

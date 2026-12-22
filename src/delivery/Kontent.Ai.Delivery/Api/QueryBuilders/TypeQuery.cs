@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Net;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.ContentTypes;
@@ -14,7 +12,7 @@ internal sealed class TypeQuery(
     QueryCache? cache,
     ILogger? logger = null) : ITypeQuery, ICacheExpirationConfigurable
 {
-    private readonly QueryLoggingHelper _log = new(logger, "Type", codename);
+    private readonly QueryExecutor _executor = new("Type", codename, logger, cache);
     private SingleTypeParams _params = new();
     private bool _waitForLoadingNewContent;
     public TimeSpan? CacheExpiration { get; set; }
@@ -33,106 +31,21 @@ internal sealed class TypeQuery(
 
     public async Task<IDeliveryResult<IContentType>> ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
-        bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
+        var parameters = _params;
+        var policy = new QueryPolicy(_waitForLoadingNewContent, CacheExpiration);
 
-        return !_waitForLoadingNewContent && cache?.GetCacheableOptions() is { } options
-            ? await ExecuteWithCacheAsync(
-                cache.Manager,
-                stopwatch,
-                options,
-                cancellationToken).ConfigureAwait(false)
-            : await ExecuteWithoutCacheAsync(stopwatch, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<IDeliveryResult<IContentType>> ExecuteWithCacheAsync(
-        IDeliveryCacheManager cacheManager,
-        Stopwatch? stopwatch,
-        DeliveryOptions options,
-        CancellationToken cancellationToken)
-    {
-        var cacheKey = CacheKeyBuilder.BuildTypeKey(codename, _params);
-
-        var outcome = await CachedQueryExecutor.ExecuteAsync<ContentType, IContentType>(
-            (captureApiResult, ct) => cacheManager.GetOrSetAsync(
-                cacheKey,
-                async factoryToken =>
-                {
-                    var result = await FetchFromApiAsync(null, options, factoryToken).ConfigureAwait(false);
-                    captureApiResult(result);
-                    if (!result.IsSuccess)
-                    {
-                        CachedQueryExecutor.ThrowIfOriginUnavailable(result);
-                        return null;
-                    }
-
-                    return new CacheEntry<ContentType>((ContentType)result.Value, BuildDependencies(result.Value));
-                },
-                CacheExpiration,
-                ct),
+        return await _executor.ExecuteCachedAsync(
+            policy,
+            () => CacheKeyBuilder.BuildTypeKey(codename, parameters),
+            async (options, token) =>
+            {
+                var response = await api.GetTypeInternalAsync(codename, parameters, policy.WaitHeader, options, token).ConfigureAwait(false);
+                var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+                return result.WithDependencies(DependenciesOf);
+            },
             cancellationToken).ConfigureAwait(false);
-
-        var cached = outcome.Cached;
-
-        if (outcome.Source is not CachedQuerySource.Fetched)
-        {
-            _log.LogQueryCompleted(stopwatch, HttpStatusCode.OK, cacheHit: true);
-
-            return outcome.Source is CachedQuerySource.FailSafeHit
-                ? DeliveryResult.FailSafeHit<IContentType>(cached!.Value, cached.DependencyKeys)
-                : DeliveryResult.CacheHit<IContentType>(cached!.Value, cached.DependencyKeys);
-        }
-
-        var apiResult = QueryExecutionResultHelper.EnsureApiResult(outcome.ApiResult, "Type", codename);
-
-        if (!apiResult.IsSuccess)
-        {
-            _log.LogQueryFailed(apiResult.StatusCode, apiResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-            return apiResult;
-        }
-
-        _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-        return WrapSuccess(
-            cached?.Value ?? apiResult.Value,
-            apiResult,
-            cached?.DependencyKeys ?? BuildDependencies(apiResult.Value));
     }
 
-    private async Task<IDeliveryResult<IContentType>> ExecuteWithoutCacheAsync(
-        Stopwatch? stopwatch,
-        bool? waitForLoadingNewContent,
-        CancellationToken cancellationToken)
-    {
-        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, null, cancellationToken).ConfigureAwait(false);
-        if (!deliveryResult.IsSuccess)
-            _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
-
-        _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-        return deliveryResult.IsSuccess
-            ? WrapSuccess(deliveryResult.Value, deliveryResult, BuildDependencies(deliveryResult.Value))
-            : deliveryResult;
-    }
-
-    private async Task<IDeliveryResult<IContentType>> FetchFromApiAsync(
-        bool? waitForLoadingNewContent,
-        DeliveryOptions? cachedOptions,
-        CancellationToken cancellationToken)
-    {
-        var response = await api.GetTypeInternalAsync(codename, _params, waitForLoadingNewContent, cachedOptions, cancellationToken).ConfigureAwait(false);
-        return await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
-    }
-
-    private static string[] BuildDependencies(IContentType contentType)
-        => string.IsNullOrWhiteSpace(contentType.System.Codename)
-            ? []
-            : [DeliveryCacheDependencies.ForType(contentType.System.Codename)];
-
-    private static IDeliveryResult<IContentType> WrapSuccess(
-        IContentType contentType,
-        IDeliveryResult<IContentType> apiResult,
-        IReadOnlyList<string> dependencyKeys)
-        => DeliveryResult.SuccessFrom(contentType, apiResult, dependencyKeys);
-
+    private static string[] DependenciesOf(ContentType value)
+        => string.IsNullOrWhiteSpace(value.System.Codename) ? [] : [DeliveryCacheDependencies.ForType(value.System.Codename)];
 }

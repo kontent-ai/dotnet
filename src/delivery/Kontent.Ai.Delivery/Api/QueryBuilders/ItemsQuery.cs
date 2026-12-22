@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Net;
 using Kontent.Ai.Delivery.Api.Filtering;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 using Kontent.Ai.Delivery.Caching;
@@ -21,7 +19,7 @@ internal sealed class ItemsQuery<TModel>(
     Uri? customAssetDomain = null,
     ILogger? logger = null) : IItemsQuery<TModel>, ICacheExpirationConfigurable
 {
-    private readonly QueryLoggingHelper _log = new(logger, "Items", "list");
+    private readonly QueryExecutor _executor = new("Items", "list", logger, cache);
     private readonly SerializedFilterCollection _serializedFilters = [];
     private ListItemsParams _params = new();
     private bool _waitForLoadingNewContent;
@@ -107,101 +105,61 @@ internal sealed class ItemsQuery<TModel>(
     {
         ApplyGenericTypeFilter();
 
-        _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
-        bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
-
-        return !_waitForLoadingNewContent && cache?.GetCacheableOptions() is { } options
-            ? await ExecuteWithCacheAsync(
-                cache.Manager,
-                stopwatch,
-                options,
-                cancellationToken).ConfigureAwait(false)
-            : await ExecuteWithoutCacheAsync(stopwatch, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
+        return await ExecuteAsync(
+            _params,
+            _serializedFilters.Clone(),
+            new QueryPolicy(_waitForLoadingNewContent, CacheExpiration),
+            cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<IDeliveryResult<IDeliveryItemListingResponse<TModel>>> ExecuteWithCacheAsync(
-        IDeliveryCacheManager cacheManager,
-        Stopwatch? stopwatch,
-        DeliveryOptions options,
+    private async Task<IDeliveryResult<IDeliveryItemListingResponse<TModel>>> ExecuteAsync(
+        ListItemsParams parameters,
+        SerializedFilterCollection filters,
+        QueryPolicy policy,
         CancellationToken cancellationToken)
     {
-        var cacheKey = BuildCacheKey(cacheManager.StorageMode);
-
-        var outcome = await CachedQueryExecutor.ExecuteAsync<DeliveryItemListingResponse<TModel>, DeliveryItemListingResponse<TModel>>(
-            (captureApiResult, ct) => CachedItemsFetch.ExecuteAsync<DeliveryItemListingResponse<TModel>, DeliveryItemListingResponse<TModel>>(
-                cacheManager,
-                cacheKey,
-                CacheExpiration,
-                fetch: token => FetchFromApiAsync(null, options, token),
-                captureApiResult,
-                process: ProcessItemsAsync,
-                toPayload: (response, _) => CachedRawItemsPayload.FromListing(response),
-                rehydrate: (payload, token) => CachePayloadHelper.RehydrateListingAsync<TModel>(
-                    payload,
-                    contentDeserializer,
-                    contentItemMapper,
-                    IsDynamicModel,
-                    defaultRenditionPreset,
-                    customAssetDomain,
-                    logger,
-                    token),
-                ct),
+        var result = await _executor.ExecuteCachedAsync<DeliveryItemListingResponse<TModel>, DeliveryItemListingResponse<TModel>>(
+            policy,
+            mode => CacheKeyBuilder.BuildItemsKey(parameters, filters, mode is CacheStorageMode.RawJson ? null : typeof(TModel)),
+            (options, token) => FetchAsync(parameters, filters, policy, options, token),
+            static page => page,
+            new(
+                CachedRawItemsPayload.FromListing,
+                (payload, token) => CachePayloadHelper.RehydrateListingAsync<TModel>(
+                    payload, contentDeserializer, contentItemMapper, IsDynamicModel, defaultRenditionPreset, customAssetDomain, logger, token)),
             cancellationToken).ConfigureAwait(false);
 
-        var cached = outcome.Cached;
-
-        if (outcome.Source is not CachedQuerySource.Fetched)
+        return result.Map(page => page with
         {
-            _log.LogQueryCompleted(stopwatch, HttpStatusCode.OK, cacheHit: true);
-
-            return outcome.Source is CachedQuerySource.FailSafeHit
-                ? DeliveryResult.FailSafeHit<IDeliveryItemListingResponse<TModel>>(
-                    WithNextPageFetcher(cached!.Value), cached.DependencyKeys)
-                : DeliveryResult.CacheHit<IDeliveryItemListingResponse<TModel>>(
-                    WithNextPageFetcher(cached!.Value), cached.DependencyKeys);
-        }
-
-        var apiResult = QueryExecutionResultHelper.EnsureApiResult(outcome.ApiResult, "Items", "list");
-        if (!apiResult.IsSuccess)
-        {
-            _log.LogQueryFailed(apiResult.StatusCode, apiResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-            return CreateFailureResult(apiResult);
-        }
-
-        _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-        var response = cached?.Value ?? apiResult.Value;
-        return WrapSuccess(WithNextPageFetcher(response), apiResult, cached?.DependencyKeys);
+            NextPageFetcher = OffsetPaginationHelper.NextPage(
+                page.Pagination,
+                (skip, token) => ExecuteAsync(parameters with { Skip = skip }, filters, policy, token)),
+        });
     }
 
-    private async Task<IDeliveryResult<IDeliveryItemListingResponse<TModel>>> ExecuteWithoutCacheAsync(
-        Stopwatch? stopwatch,
-        bool? waitForLoadingNewContent,
+    private async Task<IDeliveryResult<DeliveryItemListingResponse<TModel>>> FetchAsync(
+        ListItemsParams parameters,
+        SerializedFilterCollection filters,
+        QueryPolicy policy,
+        DeliveryOptions? options,
         CancellationToken cancellationToken)
     {
-        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, null, cancellationToken).ConfigureAwait(false);
-        if (!deliveryResult.IsSuccess)
+        var response = await api.GetItemsInternalAsync<TModel>(
+            parameters, FilterQueryString.Render(filters), policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
+        var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+
+        if (result.IsSuccess && !IsDynamicModel)
         {
-            _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-            return CreateFailureResult(deliveryResult);
+            foreach (var item in result.Value.Items)
+            {
+                await contentItemMapper.CompleteItemAsync(
+                    item, result.Value.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken).ConfigureAwait(false);
+            }
         }
 
-        var (resp, dependencyKeys) = await ProcessItemsAsync(deliveryResult.Value, cancellationToken).ConfigureAwait(false);
-        _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-        return WrapSuccess(WithNextPageFetcher(resp), deliveryResult, dependencyKeys);
+        return result.WithDependencies(static page =>
+            [.. ResponseDependencyExtractor.Extract(page.Items, page.ModularContent), DeliveryCacheDependencies.ItemsListScope]);
     }
-
-    private DeliveryItemListingResponse<TModel> WithNextPageFetcher(DeliveryItemListingResponse<TModel> resp)
-        => resp with { NextPageFetcher = CreateNextPageFetcher(resp.Pagination) };
-
-    private static IDeliveryResult<IDeliveryItemListingResponse<TModel>> WrapSuccess(
-        DeliveryItemListingResponse<TModel> response,
-        IDeliveryResult<DeliveryItemListingResponse<TModel>> apiResult,
-        IReadOnlyList<string>? dependencyKeys) =>
-        DeliveryResult.SuccessFrom<IDeliveryItemListingResponse<TModel>, DeliveryItemListingResponse<TModel>>(
-            response, apiResult, dependencyKeys);
 
     private void ApplyGenericTypeFilter()
     {
@@ -211,79 +169,4 @@ internal sealed class ItemsQuery<TModel>(
         SystemFilterHelpers.AddGenericTypeFilter<TModel>(_serializedFilters, typeProvider, logger);
         _typeFilterApplied = true;
     }
-
-    private async Task<IDeliveryResult<DeliveryItemListingResponse<TModel>>> FetchFromApiAsync(
-        bool? waitForLoadingNewContent,
-        DeliveryOptions? cachedOptions,
-        CancellationToken cancellationToken)
-    {
-        var rawResponse = await api.GetItemsInternalAsync<TModel>(
-            _params,
-            FilterQueryString.Render(_serializedFilters),
-            waitForLoadingNewContent,
-            cachedOptions,
-            cancellationToken).ConfigureAwait(false);
-        return await rawResponse.ToDeliveryResultAsync(logger).ConfigureAwait(false);
-    }
-
-    private async Task<(DeliveryItemListingResponse<TModel> Response, string[] Dependencies)> ProcessItemsAsync(
-        DeliveryItemListingResponse<TModel> resp, CancellationToken cancellationToken)
-    {
-        var items = resp.Items;
-
-        if (!IsDynamicModel)
-        {
-            foreach (var item in items)
-            {
-                await contentItemMapper.CompleteItemAsync(
-                        item,
-                        resp.ModularContent,
-                        defaultRenditionPreset,
-                        customAssetDomain,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-            }
-        }
-
-        return (resp, [.. ResponseDependencyExtractor.Extract(items, resp.ModularContent), DeliveryCacheDependencies.ItemsListScope]);
-    }
-
-    private static IDeliveryResult<IDeliveryItemListingResponse<TModel>> CreateFailureResult(
-        IDeliveryResult<DeliveryItemListingResponse<TModel>> deliveryResult) =>
-        DeliveryResult.FailureFrom<IDeliveryItemListingResponse<TModel>, DeliveryItemListingResponse<TModel>>(deliveryResult);
-
-    private Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemListingResponse<TModel>>>>? CreateNextPageFetcher(IPagination pagination)
-    {
-        if (string.IsNullOrEmpty(pagination.NextPageUrl))
-            return null;
-
-        var nextSkip = OffsetPaginationHelper.GetNextSkip(pagination);
-        var parametersSnapshot = _params;
-        var waitForLoadingSnapshot = _waitForLoadingNewContent;
-        var typeFilterAppliedSnapshot = _typeFilterApplied;
-        var cacheExpirationSnapshot = CacheExpiration;
-        var serializedFiltersSnapshot = _serializedFilters.Clone();
-
-        return async (ct) =>
-        {
-            var nextQuery = new ItemsQuery<TModel>(api, contentItemMapper, contentDeserializer, typeProvider, cache, defaultRenditionPreset, customAssetDomain, logger)
-            {
-                _params = parametersSnapshot with { Skip = nextSkip },
-                _waitForLoadingNewContent = waitForLoadingSnapshot,
-                _typeFilterApplied = typeFilterAppliedSnapshot,
-                CacheExpiration = cacheExpirationSnapshot
-            };
-
-            nextQuery._serializedFilters.CopyFrom(serializedFiltersSnapshot);
-
-            return await nextQuery.ExecuteAsync(ct).ConfigureAwait(false);
-        };
-    }
-
-    private string BuildCacheKey(CacheStorageMode storageMode)
-    {
-        var modelType = storageMode == CacheStorageMode.RawJson ? null : typeof(TModel);
-        return CacheKeyBuilder.BuildItemsKey(_params, _serializedFilters, modelType);
-    }
-
 }

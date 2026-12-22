@@ -1,7 +1,5 @@
-using System.Diagnostics;
 using Kontent.Ai.Delivery.Api.Filtering;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
-using Kontent.Ai.Delivery.Languages;
 using Microsoft.Extensions.Logging;
 
 namespace Kontent.Ai.Delivery.Api.QueryBuilders;
@@ -11,7 +9,7 @@ internal sealed class LanguagesQuery(
     IDeliveryApi api,
     ILogger? logger = null) : ILanguagesQuery
 {
-    private readonly QueryLoggingHelper _log = new(logger, "Languages", "list");
+    private readonly QueryExecutor _executor = new("Languages", "list", logger);
     private LanguagesParams _params = new();
     private bool _waitForLoadingNewContent;
 
@@ -47,65 +45,27 @@ internal sealed class LanguagesQuery(
         return this;
     }
 
-    public async Task<IDeliveryResult<IDeliveryLanguageListingResponse>> ExecuteAsync(CancellationToken cancellationToken = default)
-    {
-        _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
-        return await ExecuteWithoutCacheAsync(stopwatch, cancellationToken).ConfigureAwait(false);
-    }
+    public Task<IDeliveryResult<IDeliveryLanguageListingResponse>> ExecuteAsync(CancellationToken cancellationToken = default)
+        => ExecuteAsync(_params, new QueryPolicy(_waitForLoadingNewContent), cancellationToken);
 
-    private async Task<IDeliveryResult<IDeliveryLanguageListingResponse>> ExecuteWithoutCacheAsync(
-        Stopwatch? stopwatch,
+    private async Task<IDeliveryResult<IDeliveryLanguageListingResponse>> ExecuteAsync(
+        LanguagesParams parameters,
+        QueryPolicy policy,
         CancellationToken cancellationToken)
     {
-        var deliveryResult = await FetchFromApiAsync(cancellationToken).ConfigureAwait(false);
-        if (!deliveryResult.IsSuccess)
+        var result = await _executor.ExecuteAsync(
+            async token =>
+            {
+                var response = await api.GetLanguagesInternalAsync(parameters, policy.WaitHeader, token).ConfigureAwait(false);
+                return await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return result.Map(page => page with
         {
-            _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-            return CreateFailureResult(deliveryResult);
-        }
-
-        _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-        return WrapSuccess(WithNextPageFetcher(deliveryResult.Value), deliveryResult);
+            NextPageFetcher = OffsetPaginationHelper.NextPage(
+                page.Pagination,
+                (skip, token) => ExecuteAsync(parameters with { Skip = skip }, policy, token)),
+        });
     }
-
-    private async Task<IDeliveryResult<DeliveryLanguageListingResponse>> FetchFromApiAsync(CancellationToken cancellationToken)
-    {
-        bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
-        var response = await api.GetLanguagesInternalAsync(_params, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
-        return await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
-    }
-
-    private static IDeliveryResult<IDeliveryLanguageListingResponse> WrapSuccess(
-        DeliveryLanguageListingResponse response,
-        IDeliveryResult<DeliveryLanguageListingResponse> apiResult)
-        => DeliveryResult.SuccessFrom<IDeliveryLanguageListingResponse, DeliveryLanguageListingResponse>(response, apiResult);
-
-    private static IDeliveryResult<IDeliveryLanguageListingResponse> CreateFailureResult(
-        IDeliveryResult<DeliveryLanguageListingResponse> deliveryResult)
-        => DeliveryResult.FailureFrom<IDeliveryLanguageListingResponse, DeliveryLanguageListingResponse>(deliveryResult);
-
-    private DeliveryLanguageListingResponse WithNextPageFetcher(DeliveryLanguageListingResponse response)
-        => response with { NextPageFetcher = CreateNextPageFetcher(response.Pagination) };
-
-    private Func<CancellationToken, Task<IDeliveryResult<IDeliveryLanguageListingResponse>>>? CreateNextPageFetcher(IPagination pagination)
-    {
-        if (string.IsNullOrEmpty(pagination.NextPageUrl))
-            return null;
-
-        var nextSkip = OffsetPaginationHelper.GetNextSkip(pagination);
-        var parametersSnapshot = _params;
-        var waitForLoadingSnapshot = _waitForLoadingNewContent;
-
-        return ct => CreateNextPageQuery(nextSkip, parametersSnapshot, waitForLoadingSnapshot).ExecuteAsync(ct);
-    }
-
-    private LanguagesQuery CreateNextPageQuery(int nextSkip, LanguagesParams parametersSnapshot, bool waitForLoadingSnapshot)
-        => new(api, logger)
-        {
-            _params = parametersSnapshot with { Skip = nextSkip },
-            _waitForLoadingNewContent = waitForLoadingSnapshot
-        };
-
 }

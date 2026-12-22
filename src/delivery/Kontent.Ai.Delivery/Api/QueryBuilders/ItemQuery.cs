@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.Net;
-using System.Text.Json;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.ContentItems;
@@ -21,7 +18,7 @@ internal sealed class ItemQuery<TModel>(
     Uri? customAssetDomain = null,
     ILogger? logger = null) : IItemQuery<TModel>, ICacheExpirationConfigurable
 {
-    private readonly QueryLoggingHelper _log = new(logger, "Item", codename);
+    private readonly QueryExecutor _executor = new("Item", codename, logger, cache);
     private SingleItemParams _params = new();
     private bool _waitForLoadingNewContent;
     public TimeSpan? CacheExpiration { get; set; }
@@ -57,155 +54,47 @@ internal sealed class ItemQuery<TModel>(
         return this;
     }
 
-    public async Task<IDeliveryResult<IContentItem<TModel>>> ExecuteAsync(CancellationToken cancellationToken = default)
+    public Task<IDeliveryResult<IContentItem<TModel>>> ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
-        bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
+        var parameters = _params;
+        var policy = new QueryPolicy(_waitForLoadingNewContent, CacheExpiration);
 
-        return !_waitForLoadingNewContent && cache?.GetCacheableOptions() is { } options
-            ? await ExecuteWithCacheAsync(
-                cache.Manager,
-                stopwatch,
-                options,
-                cancellationToken).ConfigureAwait(false)
-            : (await ExecuteWithoutCacheAsync(stopwatch, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false)).Result;
+        return _executor.ExecuteCachedAsync<DeliveryItemResponse<TModel>, IContentItem<TModel>>(
+            policy,
+            mode => CacheKeyBuilder.BuildItemKey(codename, parameters, mode is CacheStorageMode.RawJson ? null : typeof(TModel)),
+            (options, token) => FetchAsync(parameters, policy, options, token),
+            static response => response.Item,
+            new(
+                static response => CachedRawItemsPayload.FromItem(response.Item, response.ModularContent),
+                async (payload, token) => await CachePayloadHelper.RehydrateItemAsync<TModel>(
+                    payload, contentDeserializer, contentItemMapper, IsDynamicModel, defaultRenditionPreset, customAssetDomain, logger, token)
+                    .ConfigureAwait(false)),
+            cancellationToken);
     }
 
     /// <summary>
-    /// Uncached execution that also returns the response's modular content, which the typed result does not
-    /// carry. Used by the dynamic single-item query, which has no cache.
+    /// Uncached, with the modular content the typed result does not carry. For the dynamic query, which has no cache.
     /// </summary>
-    internal async Task<(IDeliveryResult<IContentItem<TModel>> Result, IReadOnlyDictionary<string, JsonElement>? ModularContent)> ExecuteUncachedAsync(
-        CancellationToken cancellationToken = default)
-    {
-        _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
-        bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
+    internal Task<IDeliveryResult<DeliveryItemResponse<TModel>>> ExecuteUncachedAsync(CancellationToken cancellationToken)
+        => _executor.ExecuteAsync(token => FetchAsync(_params, new QueryPolicy(_waitForLoadingNewContent), null, token), cancellationToken);
 
-        return await ExecuteWithoutCacheAsync(stopwatch, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<IDeliveryResult<IContentItem<TModel>>> ExecuteWithCacheAsync(
-        IDeliveryCacheManager cacheManager,
-        Stopwatch? stopwatch,
-        DeliveryOptions options,
+    private async Task<IDeliveryResult<DeliveryItemResponse<TModel>>> FetchAsync(
+        SingleItemParams parameters,
+        QueryPolicy policy,
+        DeliveryOptions? options,
         CancellationToken cancellationToken)
     {
-        var cacheKey = BuildCacheKey(cacheManager.StorageMode);
+        // A single-item query carries no filters; the parameter exists for the listing endpoints.
+        var response = await api.GetItemInternalAsync<TModel>(
+            codename, parameters, filters: null, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
+        var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
 
-        var outcome = await CachedQueryExecutor.ExecuteAsync<IContentItem<TModel>, DeliveryItemResponse<TModel>>(
-            (captureApiResult, ct) => CachedItemsFetch.ExecuteAsync<IContentItem<TModel>, DeliveryItemResponse<TModel>>(
-                cacheManager,
-                cacheKey,
-                CacheExpiration,
-                fetch: token => FetchFromApiAsync(null, options, token),
-                captureApiResult,
-                process: ProcessItemAsync,
-                toPayload: (item, response) => CachedRawItemsPayload.FromItem(item, response.ModularContent),
-                rehydrate: async (payload, token) => await CachePayloadHelper.RehydrateItemAsync<TModel>(
-                    payload,
-                    contentDeserializer,
-                    contentItemMapper,
-                    IsDynamicModel,
-                    defaultRenditionPreset,
-                    customAssetDomain,
-                    logger,
-                    token).ConfigureAwait(false),
-                ct),
-            cancellationToken).ConfigureAwait(false);
-
-        var cached = outcome.Cached;
-
-        if (outcome.Source is not CachedQuerySource.Fetched)
-        {
-            _log.LogQueryCompleted(stopwatch, HttpStatusCode.OK, cacheHit: true);
-
-            return outcome.Source is CachedQuerySource.FailSafeHit
-                ? DeliveryResult.FailSafeHit(cached!.Value, cached.DependencyKeys)
-                : DeliveryResult.CacheHit(cached!.Value, cached.DependencyKeys);
-        }
-
-        var apiResult = QueryExecutionResultHelper.EnsureApiResult(outcome.ApiResult, "Item", codename);
-        if (!apiResult.IsSuccess)
-        {
-            _log.LogQueryFailed(apiResult.StatusCode, apiResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-            return CreateFailureResult(apiResult);
-        }
-
-        _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-        return WrapSuccess(cached?.Value ?? apiResult.Value.Item, apiResult, cached?.DependencyKeys);
-    }
-
-    private async Task<(IDeliveryResult<IContentItem<TModel>> Result, IReadOnlyDictionary<string, JsonElement>? ModularContent)> ExecuteWithoutCacheAsync(
-        Stopwatch? stopwatch,
-        bool? waitForLoadingNewContent,
-        CancellationToken cancellationToken)
-    {
-        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, null, cancellationToken).ConfigureAwait(false);
-        if (!deliveryResult.IsSuccess)
-        {
-            _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-            return (CreateFailureResult(deliveryResult), null);
-        }
-
-        var (item, dependencyKeys) = await ProcessItemAsync(deliveryResult.Value, cancellationToken).ConfigureAwait(false);
-        _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-        return (WrapSuccess(item, deliveryResult, dependencyKeys), deliveryResult.Value.ModularContent);
-    }
-
-    private static IDeliveryResult<IContentItem<TModel>> WrapSuccess(
-        IContentItem<TModel> item,
-        IDeliveryResult<DeliveryItemResponse<TModel>> apiResult,
-        IReadOnlyList<string>? dependencyKeys) =>
-        DeliveryResult.SuccessFrom(item, apiResult, dependencyKeys);
-
-    private async Task<IDeliveryResult<DeliveryItemResponse<TModel>>> FetchFromApiAsync(
-        bool? waitForLoadingNewContent,
-        DeliveryOptions? cachedOptions,
-        CancellationToken cancellationToken = default)
-    {
-        var rawResponse = await api.GetItemInternalAsync<TModel>(
-                codename,
-                _params,
-                // A single-item query carries no filters; the parameter exists for the listing endpoints.
-                filters: null,
-                waitForLoadingNewContent,
-                cachedOptions,
-                cancellationToken)
-            .ConfigureAwait(false);
-        return await rawResponse.ToDeliveryResultAsync(logger).ConfigureAwait(false);
-    }
-
-    private async Task<(IContentItem<TModel> Item, string[] Dependencies)> ProcessItemAsync(
-        DeliveryItemResponse<TModel> resp, CancellationToken cancellationToken)
-    {
-        var item = resp.Item;
-
-        if (!IsDynamicModel)
+        if (result.IsSuccess && !IsDynamicModel)
         {
             await contentItemMapper.CompleteItemAsync(
-                    item,
-                    resp.ModularContent,
-                    defaultRenditionPreset,
-                    customAssetDomain,
-                    cancellationToken)
-                .ConfigureAwait(false);
+                result.Value.Item, result.Value.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken).ConfigureAwait(false);
         }
 
-        return (item, ResponseDependencyExtractor.Extract([item], resp.ModularContent));
+        return result.WithDependencies(static r => ResponseDependencyExtractor.Extract([r.Item], r.ModularContent));
     }
-
-    private static IDeliveryResult<IContentItem<TModel>> CreateFailureResult(
-        IDeliveryResult<DeliveryItemResponse<TModel>> deliveryResult) =>
-        DeliveryResult.FailureFrom<IContentItem<TModel>, DeliveryItemResponse<TModel>>(deliveryResult);
-
-    private string BuildCacheKey(CacheStorageMode storageMode)
-    {
-        var modelType = storageMode == CacheStorageMode.RawJson ? null : typeof(TModel);
-        return CacheKeyBuilder.BuildItemKey(codename, _params, modelType);
-    }
-
 }
