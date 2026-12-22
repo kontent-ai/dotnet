@@ -10,8 +10,8 @@ namespace Kontent.Ai.Common.Http;
 /// with a per-attempt timeout inside the retry so a hung attempt is retried on a fresh connection.
 /// </summary>
 /// <remarks>
-/// Not used by the Management SDK, which writes: its retries are idempotency-aware and it sets no
-/// per-attempt timeout, since an asset upload takes as long as it takes.
+/// Not for an SDK that writes, which would replay requests that are not safe to repeat; see
+/// <c>WriteResilience</c>.
 /// </remarks>
 internal static class DefaultResilience
 {

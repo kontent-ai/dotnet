@@ -35,10 +35,10 @@ differs per product is not a guard rail.
 ## Shared tests for shared source
 
 `Http/` holds one test file per `src/common/Http` file: `HttpRetryPredicatesTests`,
-`HttpRetryDelayTests`, `SdkTrackingHeadersTests`, `DefaultResilienceTests`,
+`HttpRetryDelayTests`, `SdkTrackingHeadersTests`, `DefaultResilienceTests`, `WriteResilienceTests`,
 `HttpClientTimeoutsTests`. Each product's test project includes the files for the source files its
-product compiles - Management takes only the first and third, because it compiles neither the
-read-side delay and pipeline nor the timeout rule - so the same assertions run against each
+product compiles - Management takes the predicates, tracking headers and write pipeline, because it
+compiles neither the read-side delay and pipeline nor the timeout rule - so the same assertions run against each
 assembly's own copy, and a change to shared code cannot pass one product's suite while breaking
 another's.
 
@@ -49,7 +49,7 @@ once, the factory registered once and the default alias. The transport step need
 client, so its ordering is pinned by each product's DI tests.
 
 The rule is the same as for the printer: a shared test file pins the shared file and nothing else.
-What a product composes out of it - its default pipeline, its idempotency rule, how it reads its
+What a product composes out of it - its default pipeline, its endpoint idempotency, how it reads its
 own source-tracking attribute - stays in that product's tests. A shared test names no product type;
 the SDK assembly under test is `typeof(SdkTrackingHeaders).Assembly`, whichever assembly the file
 was compiled into.
