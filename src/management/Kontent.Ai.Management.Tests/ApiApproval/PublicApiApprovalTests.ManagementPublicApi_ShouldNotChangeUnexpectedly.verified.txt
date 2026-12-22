@@ -2052,9 +2052,9 @@ public sealed class SubscriptionUserRoleLanguageModel : IEquatable<SubscriptionU
 // Kontent.Ai.Management.Models.Subscription
 public sealed class SubscriptionUserRoleModel : IEquatable<SubscriptionUserRoleModel>
     .ctor()
+    String? Codename { get; init; }
     required Guid Id { get; init; }
     required IReadOnlyList<SubscriptionUserRoleLanguageModel> Languages { get; init; }
-    required String Codename { get; init; }
     required String Name { get; init; }
     Boolean Equals(Object? obj)
     Boolean Equals(SubscriptionUserRoleModel? other)

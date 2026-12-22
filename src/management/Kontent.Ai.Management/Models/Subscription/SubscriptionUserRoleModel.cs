@@ -18,10 +18,10 @@ public sealed record SubscriptionUserRoleModel
     public required string Name { get; init; }
 
     /// <summary>
-    /// Role codename.
+    /// Role codename. Only present for the built-in Project manager role; null for all other roles.
     /// </summary>
     [JsonPropertyName("codename")]
-    public required string Codename { get; init; }
+    public string? Codename { get; init; }
 
     /// <summary>
     /// Languages the role is scoped to. An empty array represents the remaining languages not assigned in any other role.

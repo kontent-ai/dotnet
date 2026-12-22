@@ -86,6 +86,20 @@ public class SubscriptionTests
     }
 
     [Fact]
+    public async Task GetSubscriptionUserAsync_CustomRole_HasNoCodename()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        mock.Expect(HttpMethod.Get, $"{MockClientFactory.SubscriptionBaseUrl}/users/some_id")
+            .Respond("application/json", Fixture("User.json"));
+
+        var user = (await client.GetSubscriptionUserAsync(UserIdentifier.ById("some_id"))).EnsureSuccess();
+
+        user.Projects[0].Environments[0].CollectionGroups[0].Roles
+            .Select(role => (role.Name, role.Codename))
+            .Should().Equal(("Project manager", "project-manager"), ("Espanol editor", null));
+    }
+
+    [Fact]
     public async Task GetSubscriptionUserAsync_IdentifierIsNull_Throws()
     {
         var (client, _) = MockClientFactory.Create();

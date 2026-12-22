@@ -45,7 +45,6 @@
                 {
                   "id": "1f4529e0-1234-4388-9d84-694a2963a9f5",
                   "name": "Espanol editor",
-                  "codename": "espanol-editor",
                   "languages": [
                     {
                       "id": "1f4511e0-e343-4388-6984-aaaa2963a9f5",
@@ -66,7 +65,6 @@
                 {
                   "id": "1f4529e0-0000-4388-9d84-694a2963a9f5",
                   "name": "Espanol editor",
-                  "codename": "espanol-editor",
                   "languages": [
                     {
                       "id": "1f4511e0-e343-4388-6984-aaaa2963a9f5",
