@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using Kontent.Ai.Delivery.Api.Filtering;
@@ -264,11 +265,8 @@ internal static class CacheKeyBuilder
         Span<byte> hashBuffer = stackalloc byte[SHA256.HashSizeInBytes];
         SHA256.HashData(Encoding.UTF8.GetBytes(input), hashBuffer);
 
-        // Take first 9 bytes (9 * 8 / 6 = 12 base64 chars = 72 bits of entropy)
-        var base64 = Convert.ToBase64String(hashBuffer[..9]);
-
-        // Replace standard base64 chars with URL-safe alternatives: '+' -> '-', '/' -> '_'
-        return base64.Replace('+', '-').Replace('/', '_');
+        // 9 bytes: 72 bits in 12 characters, with no padding.
+        return Base64Url.EncodeToString(hashBuffer[..9]);
     }
 
     private static string TrimTrailingSeparator(StringBuilder builder)

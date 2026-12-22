@@ -30,6 +30,10 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   A longer per-query expiration is shortened to that cap. To keep it, raise `TagsDefaultEntryOptions.Duration` on every client that shares the cache.
 
+- **A codename with a line break no longer breaks the generated provider.**
+
+  The source generator escaped only quotes and backslashes when it copied a `[ContentTypeCodename]` value into `GeneratedTypeProvider`. A value holding a line break, a Unicode line separator included, made the generated code fail with `CS1010: Newline in constant`, reported against the generated file instead of the attribute. Every value now compiles and keeps its exact text.
+
 ## 20.1.0 (2026-11-03)
 
 ### Security
