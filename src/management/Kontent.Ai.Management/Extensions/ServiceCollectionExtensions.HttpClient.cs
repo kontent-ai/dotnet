@@ -1,4 +1,3 @@
-using System.Net;
 using Kontent.Ai.Common.Clients;
 using Kontent.Ai.Common.Http;
 using Kontent.Ai.Common;
@@ -57,55 +56,13 @@ public static partial class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Configures the default resilience pipeline. Retries are idempotency-aware: HTTP 429 retries every request (it
-    /// was rejected, not processed), while other transient failures — 408/5xx and transport exceptions, where the
-    /// request may already have been applied — retry idempotent requests only. The HTTP method decides, except for the
-    /// endpoints in <see cref="EndpointIdempotency"/>; a failure to resolve or connect, which sends nothing, retries
-    /// any request. Unlike Delivery and Sync there is no
-    /// per-attempt timeout; <see cref="ManagementOptions.Timeout"/> bounds each request, retries included.
+    /// The shared write pipeline with this API's exceptions to the by-method rule. <see cref="ManagementOptions.Timeout"/>
+    /// bounds each request, retries included.
     /// </summary>
     internal static void ConfigureDefaultResilience(
         ResiliencePipelineBuilder<HttpResponseMessage> builder,
         Action<HttpRetryStrategyOptions>? tuneRetry = null)
-    {
-        // No DelayGenerator override: the options' default (ShouldRetryAfterHeader) already honors a server-provided
-        // Retry-After in both delta and HTTP-date form, falling back to the backoff below when absent.
-        var retry = new HttpRetryStrategyOptions
-        {
-            MaxRetryAttempts = 3,
-            Delay = TimeSpan.FromSeconds(1),
-            BackoffType = DelayBackoffType.Exponential,
-            UseJitter = true,
-            ShouldHandle = args => ValueTask.FromResult(ShouldRetry(args.Outcome, args.Context)),
-        };
-        tuneRetry?.Invoke(retry);
-        builder.AddRetry(retry);
-    }
-
-    internal static bool ShouldRetry(Outcome<HttpResponseMessage> outcome, ResilienceContext context)
-    {
-        if (outcome.Result is { } response)
-        {
-            return !response.IsSuccessStatusCode
-                && (response.StatusCode == HttpStatusCode.TooManyRequests
-                    || (HttpRetryPredicates.IsRetryableStatusCode(response.StatusCode)
-                        && IsRequestIdempotent(context.GetRequestMessage() ?? response.RequestMessage)));
-        }
-
-        return HttpRetryPredicates.IsTransientException(outcome.Exception, context.CancellationToken)
-            && (NothingWasSent(outcome.Exception) || IsRequestIdempotent(context.GetRequestMessage()));
-    }
-
-    private static bool NothingWasSent(Exception? exception)
-        => exception is HttpRequestException { HttpRequestError: HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError };
-
-    internal static bool IsRequestIdempotent(HttpRequestMessage? request)
-        => request is not null
-        && (request.Options.TryGetValue(RefitMethodName, out var method) && EndpointIdempotency.TryGetValue(method, out var idempotent)
-            ? idempotent
-            : IsIdempotent(request.Method));
-
-    private static readonly HttpRequestOptionsKey<string> RefitMethodName = new(HttpRequestMessageOptions.MethodName);
+        => WriteResilience.ConfigureWritePipeline(builder, EndpointIdempotency, tuneRetry);
 
     // Verified against the live API: a repeated publish, new version, immediate unpublish, cancellation or
     // mark-as-production fails, while filter and bulk get only read.
@@ -120,13 +77,4 @@ public static partial class ServiceCollectionExtensions
         [nameof(IManagementApi.FilterItemsWithVariantsInternalAsync)] = true,
         [nameof(IManagementApi.BulkGetItemsWithVariantsInternalAsync)] = true,
     };
-
-    // An unknown method — no request message available — is treated as non-idempotent: no retry unless provably safe.
-    // DELETE is not idempotent here: the API answers a repeated delete with 404.
-    internal static bool IsIdempotent(HttpMethod? method)
-        => method == HttpMethod.Get
-        || method == HttpMethod.Head
-        || method == HttpMethod.Options
-        || method == HttpMethod.Put;
-
 }

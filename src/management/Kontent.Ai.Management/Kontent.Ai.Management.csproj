@@ -19,8 +19,9 @@
 
 	<ItemGroup>
 		<!-- HttpRetryDelay is deliberately not included: this SDK leaves Retry-After to the
-		     built-in ShouldRetryAfterHeader. See ConfigureDefaultResilience. -->
+		     built-in ShouldRetryAfterHeader. See WriteResilience. -->
 		<Compile Include="$(KontentCommonPath)Http\HttpRetryPredicates.cs" Link="Common\HttpRetryPredicates.cs" />
+		<Compile Include="$(KontentCommonPath)Http\WriteResilience.cs" Link="Common\WriteResilience.cs" />
 		<Compile Include="$(KontentCommonPath)Http\SdkTrackingHeaders.cs" Link="Common\SdkTrackingHeaders.cs" />
 		<Compile Include="$(KontentCommonPath)Http\RefitResponses.cs" Link="Common\RefitResponses.cs" />
 		<Compile Include="$(KontentCommonPath)Http\RefitErrorParsing.cs" Link="Common\RefitErrorParsing.cs" />

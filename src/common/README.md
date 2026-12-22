@@ -32,8 +32,7 @@ trade — three tags from one pull request is exactly what the monorepo bought.
    two of the three products is normal and correct — do not add a member to a shared file just so a
    third product can compile it unused.
 4. **Deliberate divergence stays visible.** Where a product genuinely needs different behaviour
-   (Management's idempotency-aware retry, its omitted per-attempt timeout), it keeps its own code and
-   says why. Shared source is for what is *identical*, not for what could be unified with enough
+   (which Management endpoints break the by-method retry rule), it keeps its own code and says why. Shared source is for what is *identical*, not for what could be unified with enough
    parameters.
 
 ## `Clients/`
