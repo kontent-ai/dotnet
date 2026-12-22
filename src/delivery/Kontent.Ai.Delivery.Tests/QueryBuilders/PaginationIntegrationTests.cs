@@ -1281,6 +1281,88 @@ public sealed class PaginationIntegrationTests
 
     #endregion
 
+    #region Builder changed during the request
+
+    [Theory]
+    [InlineData("items")]
+    [InlineData("types")]
+    [InlineData("taxonomies")]
+    [InlineData("languages")]
+    public async Task Listing_FetchNextPage_RepeatsTheRequestThatWasSent_WhenTheBuilderChangesMeanwhile(string endpoint)
+    {
+        var env = Guid.NewGuid().ToString();
+        var mockHttp = new MockHttpMessageHandler();
+        var requests = new List<HttpRequestMessage>();
+        Action changeBuilder = () => { };
+
+        mockHttp.When($"https://deliver.kontent.ai/{env}/{endpoint}").Respond(request =>
+        {
+            requests.Add(request);
+            changeBuilder();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(BuildPage(hasNextPage: requests.Count == 1), System.Text.Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var client = BuildClient(env, mockHttp);
+
+        await (endpoint switch
+        {
+            "items" => FetchTwoPagesAsync(
+                client.GetItems<IDynamicElements>().Limit(1),
+                query => query.Limit(5).Where(f => f.System("codename").IsEqualTo("late")).WaitForLoadingNewContent(),
+                query => query.ExecuteAsync(),
+                page => page.FetchNextPageAsync()),
+            "types" => FetchTwoPagesAsync(
+                client.GetTypes().Limit(1),
+                query => query.Limit(5).Where(f => f.System("codename").IsEqualTo("late")).WaitForLoadingNewContent(),
+                query => query.ExecuteAsync(),
+                page => page.FetchNextPageAsync()),
+            "taxonomies" => FetchTwoPagesAsync(
+                client.GetTaxonomies().Limit(1),
+                query => query.Limit(5).Where(f => f.System("codename").IsEqualTo("late")).WaitForLoadingNewContent(),
+                query => query.ExecuteAsync(),
+                page => page.FetchNextPageAsync()),
+            _ => FetchTwoPagesAsync(
+                client.GetLanguages().Limit(1),
+                query => query.Limit(5).WaitForLoadingNewContent(),
+                query => query.ExecuteAsync(),
+                page => page.FetchNextPageAsync()),
+        });
+
+        Assert.Equal(2, requests.Count);
+        var nextPage = requests[1];
+        Assert.Contains("skip=1", nextPage.RequestUri!.Query);
+        Assert.Contains("limit=1", nextPage.RequestUri.Query);
+        Assert.DoesNotContain("late", nextPage.RequestUri.Query);
+        Assert.False(nextPage.Headers.Contains("X-KC-Wait-For-Loading-New-Content"));
+
+        async Task FetchTwoPagesAsync<TQuery, TPage>(
+            TQuery query,
+            Action<TQuery> change,
+            Func<TQuery, Task<IDeliveryResult<TPage>>> execute,
+            Func<TPage, Task<IDeliveryResult<TPage>?>> fetchNext)
+        {
+            changeBuilder = () => change(query);
+            var first = await execute(query);
+            Assert.True(first.IsSuccess);
+
+            var second = await fetchNext(first.Value);
+            Assert.True(second?.IsSuccess);
+        }
+
+        string BuildPage(bool hasNextPage) => endpoint switch
+        {
+            "items" => BuildItemsListingJson(0, 1, 2, ["one"], hasNextPage),
+            "types" => BuildTypesListingJson(0, 1, 2, ["one"], hasNextPage),
+            "taxonomies" => BuildTaxonomiesListingJson(0, 1, 2, ["one"], hasNextPage),
+            _ => BuildLanguagesListingJson(0, 1, 2, ["one"], hasNextPage),
+        };
+    }
+
+    #endregion
+
     #region Enumeration contract
 
     [Fact]
