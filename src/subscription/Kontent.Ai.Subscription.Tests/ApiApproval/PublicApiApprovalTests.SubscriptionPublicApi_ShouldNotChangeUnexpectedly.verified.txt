@@ -5,8 +5,15 @@ public interface ISubscriptionClient
     Task<SubscriptionResult<IReadOnlyList<UserModel>>> ListUsersAsync(CancellationToken cancellationToken)
     Task<SubscriptionResult<ListingPage<ProjectModel>>> ListProjectsPageAsync(String? continuationToken, CancellationToken cancellationToken)
     Task<SubscriptionResult<ListingPage<UserModel>>> ListUsersPageAsync(String? continuationToken, CancellationToken cancellationToken)
+    Task<SubscriptionResult<ProjectModel>> CreateProjectAsync(ProjectCreateModel project, CancellationToken cancellationToken)
     Task<SubscriptionResult<ProjectModel>> GetProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<SubscriptionResult<ProjectModel>> UpdateProjectAsync(Guid projectId, ProjectUpdateModel project, CancellationToken cancellationToken)
     Task<SubscriptionResult<UserModel>> GetUserAsync(UserIdentifier user, CancellationToken cancellationToken)
+    Task<SubscriptionResult> ActivateUserAsync(UserIdentifier user, CancellationToken cancellationToken)
+    Task<SubscriptionResult> ArchiveProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<SubscriptionResult> DeactivateUserAsync(UserIdentifier user, CancellationToken cancellationToken)
+    Task<SubscriptionResult> DeleteProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<SubscriptionResult> RestoreProjectAsync(Guid projectId, CancellationToken cancellationToken)
 
 // Kontent.Ai.Subscription
 public interface ISubscriptionClientBuilder
@@ -35,8 +42,15 @@ public sealed class SubscriptionClient : IAsyncDisposable, IDisposable, ISubscri
     Task<SubscriptionResult<IReadOnlyList<UserModel>>> ListUsersAsync(CancellationToken cancellationToken)
     Task<SubscriptionResult<ListingPage<ProjectModel>>> ListProjectsPageAsync(String? continuationToken, CancellationToken cancellationToken)
     Task<SubscriptionResult<ListingPage<UserModel>>> ListUsersPageAsync(String? continuationToken, CancellationToken cancellationToken)
+    Task<SubscriptionResult<ProjectModel>> CreateProjectAsync(ProjectCreateModel project, CancellationToken cancellationToken)
     Task<SubscriptionResult<ProjectModel>> GetProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<SubscriptionResult<ProjectModel>> UpdateProjectAsync(Guid projectId, ProjectUpdateModel project, CancellationToken cancellationToken)
     Task<SubscriptionResult<UserModel>> GetUserAsync(UserIdentifier user, CancellationToken cancellationToken)
+    Task<SubscriptionResult> ActivateUserAsync(UserIdentifier user, CancellationToken cancellationToken)
+    Task<SubscriptionResult> ArchiveProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<SubscriptionResult> DeactivateUserAsync(UserIdentifier user, CancellationToken cancellationToken)
+    Task<SubscriptionResult> DeleteProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<SubscriptionResult> RestoreProjectAsync(Guid projectId, CancellationToken cancellationToken)
     ValueTask DisposeAsync()
     Void Dispose()
     static SubscriptionClient Create(Action<ISubscriptionClientBuilder> configure)
@@ -149,6 +163,17 @@ public sealed class ListingPage`1<T> : IEquatable<ListingPage<T>>
     String ToString()
 
 // Kontent.Ai.Subscription.Models
+public sealed class ProjectCreateModel : IEquatable<ProjectCreateModel>
+    .ctor()
+    required DatacenterReference Datacenter { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(ProjectCreateModel? other)
+    Int32 GetHashCode()
+    ProjectCreateModel <Clone>$()
+    String ToString()
+
+// Kontent.Ai.Subscription.Models
 public sealed class ProjectEnvironmentModel : IEquatable<ProjectEnvironmentModel>
     .ctor()
     required Boolean IsProduction { get; init; }
@@ -172,6 +197,16 @@ public sealed class ProjectModel : IEquatable<ProjectModel>
     Boolean Equals(ProjectModel? other)
     Int32 GetHashCode()
     ProjectModel <Clone>$()
+    String ToString()
+
+// Kontent.Ai.Subscription.Models
+public sealed class ProjectUpdateModel : IEquatable<ProjectUpdateModel>
+    .ctor()
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(ProjectUpdateModel? other)
+    Int32 GetHashCode()
+    ProjectUpdateModel <Clone>$()
     String ToString()
 
 // Kontent.Ai.Subscription.Models

@@ -14,8 +14,12 @@ namespace Kontent.Ai.Subscription;
 /// </summary>
 public static class ServiceCollectionExtensions
 {
-    // Empty: the HTTP method alone decides which requests are safe to repeat.
-    private static readonly Dictionary<string, bool> EndpointIdempotency = [];
+    // When either of these stops halfway, the API answers a repeat with success but does not finish the work.
+    internal static readonly Dictionary<string, bool> EndpointIdempotency = new()
+    {
+        [nameof(ISubscriptionApi.ArchiveProjectAsync)] = false,
+        [nameof(ISubscriptionApi.RestoreProjectAsync)] = false,
+    };
 
     /// <summary>
     /// Registers the default Subscription client.

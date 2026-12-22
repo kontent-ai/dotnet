@@ -70,6 +70,32 @@ public sealed class SubscriptionClient : ISubscriptionClient, IDisposable, IAsyn
         => _api.GetProjectAsync(projectId, cancellationToken).ToResultAsync();
 
     /// <inheritdoc />
+    public Task<SubscriptionResult<ProjectModel>> CreateProjectAsync(ProjectCreateModel project, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return _api.CreateProjectAsync(project, cancellationToken).ToResultAsync();
+    }
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult<ProjectModel>> UpdateProjectAsync(Guid projectId, ProjectUpdateModel project, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return _api.UpdateProjectAsync(projectId, project, cancellationToken).ToResultAsync();
+    }
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult> ArchiveProjectAsync(Guid projectId, CancellationToken cancellationToken = default)
+        => _api.ArchiveProjectAsync(projectId, cancellationToken).ToResultAsync();
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult> RestoreProjectAsync(Guid projectId, CancellationToken cancellationToken = default)
+        => _api.RestoreProjectAsync(projectId, cancellationToken).ToResultAsync();
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult> DeleteProjectAsync(Guid projectId, CancellationToken cancellationToken = default)
+        => _api.DeleteProjectAsync(projectId, cancellationToken).ToResultAsync();
+
+    /// <inheritdoc />
     public Task<SubscriptionResult<IReadOnlyList<DatacenterModel>>> ListDatacentersAsync(CancellationToken cancellationToken = default)
         => _api.ListDatacentersAsync(cancellationToken).ToResultAsync();
 
@@ -84,19 +110,29 @@ public sealed class SubscriptionClient : ISubscriptionClient, IDisposable, IAsyn
 
     /// <inheritdoc />
     public Task<SubscriptionResult<UserModel>> GetUserAsync(UserIdentifier user, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(user);
+        => Send(user, _api.GetUserByIdAsync, _api.GetUserByEmailAsync, cancellationToken).ToResultAsync();
 
-        var request = user.Id is { } id
-            ? _api.GetUserByIdAsync(id, cancellationToken)
-            : _api.GetUserByEmailAsync(user.Email!, cancellationToken);
+    /// <inheritdoc />
+    public Task<SubscriptionResult> ActivateUserAsync(UserIdentifier user, CancellationToken cancellationToken = default)
+        => Send(user, _api.ActivateUserByIdAsync, _api.ActivateUserByEmailAsync, cancellationToken).ToResultAsync();
 
-        return request.ToResultAsync();
-    }
+    /// <inheritdoc />
+    public Task<SubscriptionResult> DeactivateUserAsync(UserIdentifier user, CancellationToken cancellationToken = default)
+        => Send(user, _api.DeactivateUserByIdAsync, _api.DeactivateUserByEmailAsync, cancellationToken).ToResultAsync();
 
     /// <inheritdoc />
     public void Dispose() => _ownedResources.Dispose();
 
     /// <inheritdoc />
     public ValueTask DisposeAsync() => _ownedResources.DisposeAsync();
+
+    private static Task<TResponse> Send<TResponse>(
+        UserIdentifier user,
+        Func<string, CancellationToken, Task<TResponse>> byId,
+        Func<string, CancellationToken, Task<TResponse>> byEmail,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return user.Id is { } id ? byId(id, cancellationToken) : byEmail(user.Email!, cancellationToken);
+    }
 }

@@ -3,7 +3,7 @@ using Kontent.Ai.Common.Http;
 namespace Kontent.Ai.Subscription.Http;
 
 /// <summary>
-/// Maps Refit responses onto <see cref="SubscriptionResult{T}"/>.
+/// Maps Refit responses onto <see cref="SubscriptionResult"/> and <see cref="SubscriptionResult{T}"/>.
 /// </summary>
 internal static class ApiResponseExtensions
 {
@@ -26,6 +26,18 @@ internal static class ApiResponseExtensions
             : SubscriptionResult<T>.Failure(await ReadErrorAsync(response).ConfigureAwait(false), response.StatusCode, requestUrl);
     }
 
+    internal static async Task<SubscriptionResult> ToResultAsync(this Task<IApiResponse> request)
+    {
+        using var response = await request.ConfigureAwait(false);
+        RefitResponses.RethrowIfCanceled(response.Error);
+
+        var requestUrl = RefitResponses.RequestUrl(response);
+
+        return response.IsSuccessStatusCode
+            ? SubscriptionResult.Success(response.StatusCode, requestUrl)
+            : SubscriptionResult.Failure(await ReadErrorAsync(response).ConfigureAwait(false), response.StatusCode, requestUrl);
+    }
+
     private static async Task<SubscriptionError> ReadErrorAsync(IApiResponse response)
     {
         if (response.IsSuccessStatusCode)
@@ -33,10 +45,11 @@ internal static class ApiResponseExtensions
             var reason = response.Error is { } error
                 ? $"its response could not be read: {error.InnerException?.Message ?? error.Message}"
                 : "the response carried no value.";
+            var created = response.Headers?.Location is { } location ? $" Created: {location}" : "";
 
             return new SubscriptionError
             {
-                Message = $"The request succeeded ({(int?)response.StatusCode}), but {reason}",
+                Message = $"The request succeeded ({(int?)response.StatusCode}), but {reason}{created}",
                 Exception = response.Error,
             };
         }

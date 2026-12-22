@@ -206,8 +206,34 @@ public sealed class UserTests : IDisposable
     }
 
     [Fact]
-    public async Task GetUser_WithoutAnIdentifier_Throws()
-        => await FluentActions.Awaiting(() => _client.GetUserAsync(null!)).Should().ThrowAsync<ArgumentNullException>();
+    public async Task ActivateAndDeactivate_CallTheirEndpoints()
+    {
+        var requests = new List<string>();
+        _http.When("*").Respond(request =>
+        {
+            requests.Add($"{request.Method} {request.RequestUri!.AbsoluteUri[TestClient.BaseUrl.Length..]}");
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
+
+        (await _client.ActivateUserAsync(UserIdentifier.ById("usr_1"))).EnsureSuccess();
+        (await _client.ActivateUserAsync(UserIdentifier.ByEmail("john.doe@example.com"))).EnsureSuccess();
+        (await _client.DeactivateUserAsync(UserIdentifier.ById("usr_1"))).EnsureSuccess();
+        (await _client.DeactivateUserAsync(UserIdentifier.ByEmail("john.doe@example.com"))).EnsureSuccess();
+
+        requests.Should().Equal(
+            "PUT /users/usr_1/activate",
+            "PUT /users/email/john.doe%40example.com/activate",
+            "PUT /users/usr_1/deactivate",
+            "PUT /users/email/john.doe%40example.com/deactivate");
+    }
+
+    [Fact]
+    public async Task MissingIdentifier_Throws()
+    {
+        await FluentActions.Awaiting(() => _client.GetUserAsync(null!)).Should().ThrowAsync<ArgumentNullException>();
+        await FluentActions.Awaiting(() => _client.ActivateUserAsync(null!)).Should().ThrowAsync<ArgumentNullException>();
+        await FluentActions.Awaiting(() => _client.DeactivateUserAsync(null!)).Should().ThrowAsync<ArgumentNullException>();
+    }
 
     [Fact]
     public async Task ListUsers_ReturnsThem()
