@@ -8,6 +8,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Fixed
+
+- **A listing's next page repeats the request that was sent.**
+
+  `GetItems`, `GetTypes`, `GetTaxonomies` and `GetLanguages` read the builder's settings for the next page when the response arrived, so changing the builder while the request was running changed what `FetchNextPageAsync` asked for. The settings are now captured when `ExecuteAsync` starts.
+
 ## 20.1.1 (2026-12-22)
 
 ### Security
