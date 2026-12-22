@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Text;
 
@@ -213,7 +214,7 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
         foreach (var info in infos)
         {
-            sb.AppendLine($"        {{ \"{EscapeString(info.Codename!)}\", typeof({info.FullyQualifiedTypeName}) }},");
+            sb.AppendLine($"        {{ {StringLiteral(info.Codename!)}, typeof({info.FullyQualifiedTypeName}) }},");
         }
         sb.AppendLine("    };");
         sb.AppendLine();
@@ -223,7 +224,7 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
         foreach (var info in infos)
         {
-            sb.AppendLine($"        {{ typeof({info.FullyQualifiedTypeName}), \"{EscapeString(info.Codename!)}\" }},");
+            sb.AppendLine($"        {{ typeof({info.FullyQualifiedTypeName}), {StringLiteral(info.Codename!)} }},");
         }
         sb.AppendLine("    };");
         sb.AppendLine();
@@ -244,12 +245,7 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         return sb.ToString();
     }
 
-    private static string EscapeString(string value)
-    {
-        return value
-            .Replace("\\", "\\\\")
-            .Replace("\"", "\\\"");
-    }
+    private static string StringLiteral(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
     /// <summary>
     /// Lightweight data carrier for the incremental pipeline.

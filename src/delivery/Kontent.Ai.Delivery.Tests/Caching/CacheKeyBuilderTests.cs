@@ -130,6 +130,19 @@ public class CacheKeyBuilderTests
         Assert.Contains("filters=", key);
     }
 
+    // A distributed cache outlives a deployment: a hash that changes between releases leaves every stored
+    // entry unreachable after an upgrade. The two filter hashes hold '_' and '-', where Base64 and its
+    // URL-safe form differ.
+    [Fact]
+    public void HashedSegments_AreStableAcrossReleases()
+    {
+        Assert.Equal("item:hero:model=8AUrxdrrpLou", CacheKeyBuilder.BuildItemKey("hero", new SingleItemParams(), typeof(Article)));
+        Assert.Equal("items:filters=uP8_bZVNhbmj", CacheKeyBuilder.BuildItemsKey(new ListItemsParams(), [new("system.type[eq]", "article0")]));
+        Assert.Equal(
+            "items:filters=w-DPXS2T7SXg",
+            CacheKeyBuilder.BuildItemsKey(new ListItemsParams(), [new("elements.price[gt]", "10"), new("system.type[eq]", "coffee & tea")]));
+    }
+
     [Fact]
     public void BuildItemsKey_WithFilters_IsDeterministic()
     {

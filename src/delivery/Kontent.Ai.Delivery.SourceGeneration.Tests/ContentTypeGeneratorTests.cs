@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using AwesomeAssertions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Kontent.Ai.Delivery.SourceGeneration.Tests;
 
@@ -331,6 +332,28 @@ public class ContentTypeGeneratorTests
 
         diagnostics.Should().BeEmpty();
         output.Should().Contain($"typeof({typeName})");
+    }
+
+    [Theory]
+    [InlineData("say \"hi\"")]
+    [InlineData(@"back\slash")]
+    [InlineData("line\nbreak")]
+    [InlineData("carriage\r\nreturn")]
+    [InlineData("tab\tand\0null")]
+    [InlineData("line\u2028separator")]
+    [InlineData("next\u0085line")]
+    [InlineData("café 😀")]
+    public void Generator_WithAnyCodenameString_EmitsItVerbatim(string codename)
+    {
+        var (diagnostics, output) = RunGenerator(ModelSource(
+            $"[ContentTypeCodename({SymbolDisplay.FormatLiteral(codename, quote: true)})] public class Article {{ }}"));
+
+        diagnostics.Should().BeEmpty();
+        CSharpSyntaxTree.ParseText(output).GetRoot().DescendantNodes()
+            .OfType<LiteralExpressionSyntax>()
+            .Where(literal => literal.IsKind(SyntaxKind.StringLiteralExpression))
+            .Select(literal => literal.Token.ValueText)
+            .Should().Equal(codename, codename);
     }
 
     private static string ModelSource(string declaration) => $"""
