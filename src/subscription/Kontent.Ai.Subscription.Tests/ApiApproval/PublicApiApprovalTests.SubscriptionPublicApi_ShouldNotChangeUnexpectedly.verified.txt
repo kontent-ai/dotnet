@@ -1,6 +1,12 @@
 ﻿// Kontent.Ai.Subscription
 public interface ISubscriptionClient
     Task<SubscriptionResult<IReadOnlyList<DatacenterModel>>> ListDatacentersAsync(CancellationToken cancellationToken)
+    Task<SubscriptionResult<IReadOnlyList<ProjectModel>>> ListProjectsAsync(CancellationToken cancellationToken)
+    Task<SubscriptionResult<IReadOnlyList<UserModel>>> ListUsersAsync(CancellationToken cancellationToken)
+    Task<SubscriptionResult<ListingPage<ProjectModel>>> ListProjectsPageAsync(String? continuationToken, CancellationToken cancellationToken)
+    Task<SubscriptionResult<ListingPage<UserModel>>> ListUsersPageAsync(String? continuationToken, CancellationToken cancellationToken)
+    Task<SubscriptionResult<ProjectModel>> GetProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<SubscriptionResult<UserModel>> GetUserAsync(UserIdentifier user, CancellationToken cancellationToken)
 
 // Kontent.Ai.Subscription
 public interface ISubscriptionClientBuilder
@@ -25,6 +31,12 @@ public static class ServiceCollectionExtensions
 // Kontent.Ai.Subscription
 public sealed class SubscriptionClient : IAsyncDisposable, IDisposable, ISubscriptionClient
     Task<SubscriptionResult<IReadOnlyList<DatacenterModel>>> ListDatacentersAsync(CancellationToken cancellationToken)
+    Task<SubscriptionResult<IReadOnlyList<ProjectModel>>> ListProjectsAsync(CancellationToken cancellationToken)
+    Task<SubscriptionResult<IReadOnlyList<UserModel>>> ListUsersAsync(CancellationToken cancellationToken)
+    Task<SubscriptionResult<ListingPage<ProjectModel>>> ListProjectsPageAsync(String? continuationToken, CancellationToken cancellationToken)
+    Task<SubscriptionResult<ListingPage<UserModel>>> ListUsersPageAsync(String? continuationToken, CancellationToken cancellationToken)
+    Task<SubscriptionResult<ProjectModel>> GetProjectAsync(Guid projectId, CancellationToken cancellationToken)
+    Task<SubscriptionResult<UserModel>> GetUserAsync(UserIdentifier user, CancellationToken cancellationToken)
     ValueTask DisposeAsync()
     Void Dispose()
     static SubscriptionClient Create(Action<ISubscriptionClientBuilder> configure)
@@ -95,6 +107,16 @@ public sealed class ValidationError : IEquatable<ValidationError>
     ValidationError <Clone>$()
 
 // Kontent.Ai.Subscription.Models
+public sealed class CollectionReference : IEquatable<CollectionReference>
+    .ctor()
+    required Guid Id { get; init; }
+    Boolean Equals(CollectionReference? other)
+    Boolean Equals(Object? obj)
+    CollectionReference <Clone>$()
+    Int32 GetHashCode()
+    String ToString()
+
+// Kontent.Ai.Subscription.Models
 public sealed class DatacenterModel : IEquatable<DatacenterModel>
     .ctor()
     required String Id { get; init; }
@@ -104,4 +126,142 @@ public sealed class DatacenterModel : IEquatable<DatacenterModel>
     DatacenterModel <Clone>$()
     Int32 GetHashCode()
     String ToString()
+
+// Kontent.Ai.Subscription.Models
+public sealed class DatacenterReference : IEquatable<DatacenterReference>
+    .ctor()
+    required String Id { get; init; }
+    Boolean Equals(DatacenterReference? other)
+    Boolean Equals(Object? obj)
+    DatacenterReference <Clone>$()
+    Int32 GetHashCode()
+    String ToString()
+
+// Kontent.Ai.Subscription.Models
+public sealed class ListingPage`1<T> : IEquatable<ListingPage<T>>
+    .ctor()
+    String? ContinuationToken { get; init; }
+    required IReadOnlyList<T> Items { get; init; }
+    Boolean Equals(ListingPage<T>? other)
+    Boolean Equals(Object? obj)
+    Int32 GetHashCode()
+    ListingPage<T> <Clone>$()
+    String ToString()
+
+// Kontent.Ai.Subscription.Models
+public sealed class ProjectEnvironmentModel : IEquatable<ProjectEnvironmentModel>
+    .ctor()
+    required Boolean IsProduction { get; init; }
+    required Guid Id { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(ProjectEnvironmentModel? other)
+    Int32 GetHashCode()
+    ProjectEnvironmentModel <Clone>$()
+    String ToString()
+
+// Kontent.Ai.Subscription.Models
+public sealed class ProjectModel : IEquatable<ProjectModel>
+    .ctor()
+    required Boolean IsActive { get; init; }
+    required DatacenterReference Datacenter { get; init; }
+    required Guid Id { get; init; }
+    required IReadOnlyList<ProjectEnvironmentModel> Environments { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(ProjectModel? other)
+    Int32 GetHashCode()
+    ProjectModel <Clone>$()
+    String ToString()
+
+// Kontent.Ai.Subscription.Models
+public sealed class UserCollectionGroupModel : IEquatable<UserCollectionGroupModel>
+    .ctor()
+    required IReadOnlyList<CollectionReference> Collections { get; init; }
+    required IReadOnlyList<UserRoleModel> Roles { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(UserCollectionGroupModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    UserCollectionGroupModel <Clone>$()
+
+// Kontent.Ai.Subscription.Models
+public sealed class UserEnvironmentModel : IEquatable<UserEnvironmentModel>
+    .ctor()
+    DateTime? LastActivityAt { get; init; }
+    required Boolean IsUserActive { get; init; }
+    required Guid Id { get; init; }
+    required IReadOnlyList<UserCollectionGroupModel> CollectionGroups { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(UserEnvironmentModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    UserEnvironmentModel <Clone>$()
+
+// Kontent.Ai.Subscription.Models
+public sealed class UserIdentifier : IEquatable<UserIdentifier>
+    String? Email { get; }
+    String? Id { get; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(UserIdentifier? other)
+    Int32 GetHashCode()
+    String ToString()
+    UserIdentifier <Clone>$()
+    static UserIdentifier ByEmail(String email)
+    static UserIdentifier ById(String id)
+
+// Kontent.Ai.Subscription.Models
+public sealed class UserModel : IEquatable<UserModel>
+    .ctor()
+    String? FirstName { get; init; }
+    String? LastName { get; init; }
+    required Boolean HasPendingInvitation { get; init; }
+    required IReadOnlyList<UserProjectModel> Projects { get; init; }
+    required String Email { get; init; }
+    required String Id { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(UserModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    UserModel <Clone>$()
+
+// Kontent.Ai.Subscription.Models
+public sealed class UserProjectModel : IEquatable<UserProjectModel>
+    .ctor()
+    required Guid Id { get; init; }
+    required IReadOnlyList<UserEnvironmentModel> Environments { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(UserProjectModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    UserProjectModel <Clone>$()
+
+// Kontent.Ai.Subscription.Models
+public sealed class UserRoleLanguageModel : IEquatable<UserRoleLanguageModel>
+    .ctor()
+    String? ExternalId { get; init; }
+    required Boolean IsActive { get; init; }
+    required Guid Id { get; init; }
+    required String Codename { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(UserRoleLanguageModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    UserRoleLanguageModel <Clone>$()
+
+// Kontent.Ai.Subscription.Models
+public sealed class UserRoleModel : IEquatable<UserRoleModel>
+    .ctor()
+    String? Codename { get; init; }
+    required Guid Id { get; init; }
+    required IReadOnlyList<UserRoleLanguageModel> Languages { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(UserRoleModel? other)
+    Int32 GetHashCode()
+    String ToString()
+    UserRoleModel <Clone>$()
 

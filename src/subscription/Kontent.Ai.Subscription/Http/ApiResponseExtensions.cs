@@ -7,7 +7,13 @@ namespace Kontent.Ai.Subscription.Http;
 /// </summary>
 internal static class ApiResponseExtensions
 {
-    internal static async Task<SubscriptionResult<T>> ToResultAsync<T>(this Task<IApiResponse<T>> request)
+    internal static Task<SubscriptionResult<T>> ToResultAsync<T>(this Task<IApiResponse<T>> request)
+        where T : notnull
+        => request.ToResultAsync(static value => value);
+
+    internal static async Task<SubscriptionResult<T>> ToResultAsync<TResponse, T>(
+        this Task<IApiResponse<TResponse>> request,
+        Func<TResponse, T> selectValue)
         where T : notnull
     {
         using var response = await request.ConfigureAwait(false);
@@ -15,8 +21,8 @@ internal static class ApiResponseExtensions
 
         var requestUrl = RefitResponses.RequestUrl(response);
 
-        return response is { IsSuccessStatusCode: true, Content: { } value }
-            ? SubscriptionResult<T>.Success(value, response.StatusCode, requestUrl)
+        return response is { IsSuccessStatusCode: true, Content: { } content }
+            ? SubscriptionResult<T>.Success(selectValue(content), response.StatusCode, requestUrl)
             : SubscriptionResult<T>.Failure(await ReadErrorAsync(response).ConfigureAwait(false), response.StatusCode, requestUrl);
     }
 

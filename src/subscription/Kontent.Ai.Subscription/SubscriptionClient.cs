@@ -57,8 +57,42 @@ public sealed class SubscriptionClient : ISubscriptionClient, IDisposable, IAsyn
                 ownedResources: provider));
 
     /// <inheritdoc />
+    public Task<SubscriptionResult<IReadOnlyList<ProjectModel>>> ListProjectsAsync(CancellationToken cancellationToken = default)
+        => Listing.ReadAllAsync(ListProjectsPageAsync, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult<ListingPage<ProjectModel>>> ListProjectsPageAsync(string? continuationToken = null, CancellationToken cancellationToken = default)
+        => _api.ListProjectsAsync(Listing.NullIfEmpty(continuationToken), cancellationToken)
+            .ToResultAsync(static response => Listing.Page(response.Projects, response.Pagination));
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult<ProjectModel>> GetProjectAsync(Guid projectId, CancellationToken cancellationToken = default)
+        => _api.GetProjectAsync(projectId, cancellationToken).ToResultAsync();
+
+    /// <inheritdoc />
     public Task<SubscriptionResult<IReadOnlyList<DatacenterModel>>> ListDatacentersAsync(CancellationToken cancellationToken = default)
         => _api.ListDatacentersAsync(cancellationToken).ToResultAsync();
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult<IReadOnlyList<UserModel>>> ListUsersAsync(CancellationToken cancellationToken = default)
+        => Listing.ReadAllAsync(ListUsersPageAsync, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult<ListingPage<UserModel>>> ListUsersPageAsync(string? continuationToken = null, CancellationToken cancellationToken = default)
+        => _api.ListUsersAsync(Listing.NullIfEmpty(continuationToken), cancellationToken)
+            .ToResultAsync(static response => Listing.Page(response.Users, response.Pagination));
+
+    /// <inheritdoc />
+    public Task<SubscriptionResult<UserModel>> GetUserAsync(UserIdentifier user, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        var request = user.Id is { } id
+            ? _api.GetUserByIdAsync(id, cancellationToken)
+            : _api.GetUserByEmailAsync(user.Email!, cancellationToken);
+
+        return request.ToResultAsync();
+    }
 
     /// <inheritdoc />
     public void Dispose() => _ownedResources.Dispose();
