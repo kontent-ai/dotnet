@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Net;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.TaxonomyGroups;
@@ -14,7 +12,7 @@ internal sealed class TaxonomyQuery(
     QueryCache? cache,
     ILogger? logger = null) : ITaxonomyQuery, ICacheExpirationConfigurable
 {
-    private readonly QueryLoggingHelper _log = new(logger, "Taxonomy", codename);
+    private readonly QueryExecutor _executor = new("Taxonomy", codename, logger, cache);
     private bool _waitForLoadingNewContent;
     public TimeSpan? CacheExpiration { get; set; }
 
@@ -26,106 +24,20 @@ internal sealed class TaxonomyQuery(
 
     public async Task<IDeliveryResult<ITaxonomyGroup>> ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
-        bool? waitForLoadingNewContent = _waitForLoadingNewContent ? true : null;
+        var policy = new QueryPolicy(_waitForLoadingNewContent, CacheExpiration);
 
-        return !_waitForLoadingNewContent && cache?.GetCacheableOptions() is { } options
-            ? await ExecuteWithCacheAsync(
-                cache.Manager,
-                stopwatch,
-                options,
-                cancellationToken).ConfigureAwait(false)
-            : await ExecuteWithoutCacheAsync(stopwatch, waitForLoadingNewContent, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<IDeliveryResult<ITaxonomyGroup>> ExecuteWithCacheAsync(
-        IDeliveryCacheManager cacheManager,
-        Stopwatch? stopwatch,
-        DeliveryOptions options,
-        CancellationToken cancellationToken)
-    {
-        var cacheKey = CacheKeyBuilder.BuildTaxonomyKey(codename);
-
-        var outcome = await CachedQueryExecutor.ExecuteAsync<TaxonomyGroup, ITaxonomyGroup>(
-            (captureApiResult, ct) => cacheManager.GetOrSetAsync(
-                cacheKey,
-                async factoryToken =>
-                {
-                    var result = await FetchFromApiAsync(null, options, factoryToken).ConfigureAwait(false);
-                    captureApiResult(result);
-                    if (!result.IsSuccess)
-                    {
-                        CachedQueryExecutor.ThrowIfOriginUnavailable(result);
-                        return null;
-                    }
-
-                    return new CacheEntry<TaxonomyGroup>((TaxonomyGroup)result.Value, BuildDependencies(result.Value));
-                },
-                CacheExpiration,
-                ct),
+        return await _executor.ExecuteCachedAsync(
+            policy,
+            () => CacheKeyBuilder.BuildTaxonomyKey(codename),
+            async (options, token) =>
+            {
+                var response = await api.GetTaxonomyInternalAsync(codename, policy.WaitHeader, options, token).ConfigureAwait(false);
+                var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+                return result.WithDependencies(DependenciesOf);
+            },
             cancellationToken).ConfigureAwait(false);
-
-        var cached = outcome.Cached;
-
-        if (outcome.Source is not CachedQuerySource.Fetched)
-        {
-            _log.LogQueryCompleted(stopwatch, HttpStatusCode.OK, cacheHit: true);
-
-            return outcome.Source is CachedQuerySource.FailSafeHit
-                ? DeliveryResult.FailSafeHit<ITaxonomyGroup>(cached!.Value, cached.DependencyKeys)
-                : DeliveryResult.CacheHit<ITaxonomyGroup>(cached!.Value, cached.DependencyKeys);
-        }
-
-        var apiResult = QueryExecutionResultHelper.EnsureApiResult(outcome.ApiResult, "Taxonomy", codename);
-
-        if (!apiResult.IsSuccess)
-        {
-            _log.LogQueryFailed(apiResult.StatusCode, apiResult.Error?.Message);
-            _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-            return apiResult;
-        }
-
-        _log.LogQueryCompleted(stopwatch, apiResult.StatusCode, cacheHit: false, apiResult.HasStaleContent);
-        return WrapSuccess(
-            cached?.Value ?? apiResult.Value,
-            apiResult,
-            cached?.DependencyKeys ?? BuildDependencies(apiResult.Value));
     }
 
-    private async Task<IDeliveryResult<ITaxonomyGroup>> ExecuteWithoutCacheAsync(
-        Stopwatch? stopwatch,
-        bool? waitForLoadingNewContent,
-        CancellationToken cancellationToken)
-    {
-        var deliveryResult = await FetchFromApiAsync(waitForLoadingNewContent, null, cancellationToken).ConfigureAwait(false);
-        if (!deliveryResult.IsSuccess)
-            _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
-
-        _log.LogQueryCompleted(stopwatch, deliveryResult.StatusCode, cacheHit: false, deliveryResult.HasStaleContent);
-        return deliveryResult.IsSuccess
-            ? WrapSuccess(deliveryResult.Value, deliveryResult, BuildDependencies(deliveryResult.Value))
-            : deliveryResult;
-    }
-
-    private async Task<IDeliveryResult<ITaxonomyGroup>> FetchFromApiAsync(
-        bool? waitForLoadingNewContent,
-        DeliveryOptions? cachedOptions,
-        CancellationToken cancellationToken)
-    {
-        var response = await api.GetTaxonomyInternalAsync(codename, waitForLoadingNewContent, cachedOptions, cancellationToken).ConfigureAwait(false);
-        return await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
-    }
-
-    private static string[] BuildDependencies(ITaxonomyGroup taxonomyGroup)
-        => string.IsNullOrWhiteSpace(taxonomyGroup.System.Codename)
-            ? []
-            : [DeliveryCacheDependencies.ForTaxonomy(taxonomyGroup.System.Codename)];
-
-    private static IDeliveryResult<ITaxonomyGroup> WrapSuccess(
-        ITaxonomyGroup taxonomyGroup,
-        IDeliveryResult<ITaxonomyGroup> apiResult,
-        IReadOnlyList<string> dependencyKeys)
-        => DeliveryResult.SuccessFrom(taxonomyGroup, apiResult, dependencyKeys);
-
+    private static string[] DependenciesOf(TaxonomyGroup value)
+        => string.IsNullOrWhiteSpace(value.System.Codename) ? [] : [DeliveryCacheDependencies.ForTaxonomy(value.System.Codename)];
 }

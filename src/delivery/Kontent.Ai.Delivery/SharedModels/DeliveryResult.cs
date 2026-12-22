@@ -44,7 +44,7 @@ internal sealed class DeliveryResult<T> : IDeliveryResult<T>
     /// </summary>
     internal DeliveryResult(
         T value,
-        string requestUrl,
+        string? requestUrl,
         HttpStatusCode statusCode,
         bool hasStaleContent,
         HttpResponseHeaders? responseHeaders,
@@ -188,4 +188,19 @@ internal static class DeliveryResult
             source.ResponseHeaders,
             source.ResponseSource);
     }
+
+    /// <summary>
+    /// Projects the value of a successful result and carries everything else across, dependency keys included.
+    /// </summary>
+    public static IDeliveryResult<TOut> Map<TIn, TOut>(this IDeliveryResult<TIn> source, Func<TIn, TOut> select)
+        => source.IsSuccess ? With(source, select(source.Value), source.DependencyKeys) : FailureFrom<TOut, TIn>(source);
+
+    /// <summary>
+    /// Sets the dependency keys of a successful result.
+    /// </summary>
+    public static IDeliveryResult<T> WithDependencies<T>(this IDeliveryResult<T> source, Func<T, IReadOnlyList<string>> dependencies)
+        => source.IsSuccess ? With(source, source.Value, dependencies(source.Value)) : source;
+
+    private static DeliveryResult<TOut> With<TIn, TOut>(IDeliveryResult<TIn> source, TOut value, IReadOnlyList<string>? dependencyKeys)
+        => new(value, source.RequestUrl, source.StatusCode, source.HasStaleContent, source.ResponseHeaders, source.ResponseSource, dependencyKeys);
 }
