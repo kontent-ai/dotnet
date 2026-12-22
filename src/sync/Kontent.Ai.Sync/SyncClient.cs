@@ -63,8 +63,6 @@ public sealed class SyncClient : ISyncClient, IDisposable, IAsyncDisposable
         return CreateOwned(services => services.AddSyncClient(options, configure));
     }
 
-    // Built through the same factory the container uses, handed the provider as the resource it owns - so
-    // disposing this client tears down the provider and everything registered in it.
     private static SyncClient CreateOwned(Action<IServiceCollection> register)
         => OwnedClients.Create(
             register,

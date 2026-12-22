@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using System.Reflection;
 using System.Text;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Generated;
@@ -304,6 +303,7 @@ public sealed class DeliveryClientCreateTests : IDisposable
     {
         ExpectItems(ProductionItemsUrl);
         var typeProvider = new RecordingTypeProvider();
+        string? preset = null;
 
         await using var client = CreateClient(
             o =>
@@ -314,13 +314,17 @@ public sealed class DeliveryClientCreateTests : IDisposable
             d =>
             {
                 d.Services.AddSingleton<ITypeProvider>(typeProvider);
-                d.UseMemoryCache(opts => opts.DefaultExpiration = TimeSpan.FromMinutes(15));
+                d.UseMemoryCache((sp, opts) =>
+                {
+                    opts.DefaultExpiration = TimeSpan.FromMinutes(15);
+                    preset = sp.GetRequiredService<IOptionsMonitor<DeliveryOptions>>().Get("Default").DefaultRenditionPreset;
+                });
             });
 
         Assert.True((await client.GetItems().ExecuteAsync()).IsSuccess);
         Assert.Contains("article", typeProvider.Requested);
         Assert.Equal(CacheStorageMode.HydratedObject, client.CacheManager!.StorageMode);
-        Assert.Equal("mobile", OwnedServices(client).GetRequiredService<IOptionsMonitor<DeliveryOptions>>().Get("Default").DefaultRenditionPreset);
+        Assert.Equal("mobile", preset);
     }
 
     [Fact]
@@ -567,15 +571,6 @@ public sealed class DeliveryClientCreateTests : IDisposable
         }
 
         return false;
-    }
-
-    // Create hands the client its own container as the resource it owns, two fields away.
-    private static IServiceProvider OwnedServices(DeliveryClient client)
-    {
-        return Assert.IsAssignableFrom<IServiceProvider>(Field(Field(client, "_ownedResources"), "_resources"));
-
-        static object Field(object target, string name) =>
-            target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
     }
 
     private sealed class CapturedRequest
