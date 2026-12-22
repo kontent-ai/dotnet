@@ -190,10 +190,14 @@ internal static class DeliveryResult
     }
 
     /// <summary>
-    /// Projects the value of a successful result and carries everything else across, dependency keys included.
+    /// Projects the value of a successful result and carries everything else across. The source's dependency keys
+    /// are kept unless <paramref name="dependencyKeys"/> replaces them.
     /// </summary>
-    public static IDeliveryResult<TOut> Map<TIn, TOut>(this IDeliveryResult<TIn> source, Func<TIn, TOut> select)
-        => source.IsSuccess ? With(source, select(source.Value), source.DependencyKeys) : FailureFrom<TOut, TIn>(source);
+    public static IDeliveryResult<TOut> Map<TIn, TOut>(
+        this IDeliveryResult<TIn> source,
+        Func<TIn, TOut> select,
+        IReadOnlyList<string>? dependencyKeys = null)
+        => source.IsSuccess ? With(source, select(source.Value), dependencyKeys ?? source.DependencyKeys) : FailureFrom<TOut, TIn>(source);
 
     /// <summary>
     /// Sets the dependency keys of a successful result.

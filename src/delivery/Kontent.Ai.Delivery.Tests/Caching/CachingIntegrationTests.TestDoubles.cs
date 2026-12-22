@@ -12,6 +12,7 @@ public partial class CachingIntegrationTests
     private class TestCacheManager : IDeliveryCacheManager
     {
         public List<CachedItem> CachedItems { get; } = [];
+        public Action? BeforeFill { get; set; }
 
         public async Task<CacheResult<T>?> GetOrSetAsync<T>(
             string cacheKey,
@@ -24,6 +25,7 @@ public partial class CachingIntegrationTests
             if (existing?.Value is T cached)
                 return new CacheResult<T>(cached, existing.Dependencies);
 
+            BeforeFill?.Invoke();
             var entry = await factory(cancellationToken);
             if (entry is null)
                 return null;
@@ -35,7 +37,7 @@ public partial class CachingIntegrationTests
                 Value = entry.Value,
                 Dependencies = deps
             });
-            return new CacheResult<T>(entry.Value, deps);
+            return new CacheResult<T>(entry.Value, deps) { FromFactory = true };
         }
 
         public Task<bool> InvalidateAsync(string[] dependencyKeys, CancellationToken cancellationToken = default)

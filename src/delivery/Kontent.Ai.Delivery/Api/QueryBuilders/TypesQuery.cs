@@ -49,11 +49,11 @@ internal sealed class TypesQuery(
     }
 
     public Task<IDeliveryResult<IDeliveryTypeListingResponse>> ExecuteAsync(CancellationToken cancellationToken = default)
-        => ExecuteAsync(_params, _serializedFilters.Clone(), new QueryPolicy(_waitForLoadingNewContent, CacheExpiration), cancellationToken);
+        => ExecuteAsync(_params, _serializedFilters.ToArray(), new QueryPolicy(_waitForLoadingNewContent, CacheExpiration), cancellationToken);
 
     private async Task<IDeliveryResult<IDeliveryTypeListingResponse>> ExecuteAsync(
         ListTypesParams parameters,
-        SerializedFilterCollection filters,
+        IReadOnlyList<KeyValuePair<string, string>> filters,
         QueryPolicy policy,
         CancellationToken cancellationToken)
     {
@@ -76,11 +76,13 @@ internal sealed class TypesQuery(
             },
             cancellationToken).ConfigureAwait(false);
 
+        if (!result.IsSuccess || !result.Value.HasNextPage)
+            return result;
+
+        var nextSkip = OffsetPaginationHelper.GetNextSkip(result.Value.Pagination);
         return result.Map(page => page with
         {
-            NextPageFetcher = OffsetPaginationHelper.NextPage(
-                page.Pagination,
-                (skip, token) => ExecuteAsync(parameters with { Skip = skip }, filters, policy, token)),
+            NextPageFetcher = token => ExecuteAsync(parameters with { Skip = nextSkip }, filters, policy, token),
         });
     }
 }

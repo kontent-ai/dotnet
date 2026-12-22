@@ -1,3 +1,4 @@
+using System.Net;
 using Kontent.Ai.Common.Http;
 using Kontent.Ai.Delivery.Caching;
 using Microsoft.Extensions.Logging;
@@ -11,9 +12,9 @@ internal readonly record struct QueryPolicy(bool WaitForLoadingNewContent, TimeS
 }
 
 /// <summary>How a value is stored by a <see cref="CacheStorageMode.RawJson"/> manager.</summary>
-internal sealed record RawForm<TFetched, TValue>(
+internal sealed record RawCacheForm<TFetched, TValue>(
     Func<TFetched, CachedRawItemsPayload> Store,
-    Func<CachedRawItemsPayload, CancellationToken, Task<TValue>> Restore);
+    Func<CachedRawItemsPayload, CancellationToken, ValueTask<TValue>> Restore);
 
 /// <summary>Runs one query: logs it, and reads it through the cache when the query allows that.</summary>
 internal sealed class QueryExecutor(string queryType, string identifier, ILogger? logger, QueryCache? cache = null)
@@ -44,7 +45,7 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         where T : class
         => ExecuteAsync(
             token => CacheFor(policy) is { } options
-                ? ReadThroughAsync(cacheKey(), policy, ct => fetch(options, ct), Itself, Itself, static (value, _) => Task.FromResult(value), token)
+                ? ReadHydratedAsync(cacheKey(), policy, ct => fetch(options, ct), static value => value, token)
                 : fetch(null, token),
             cancellationToken);
 
@@ -54,7 +55,7 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         Func<CacheStorageMode, string> cacheKey,
         Func<DeliveryOptions?, CancellationToken, Task<IDeliveryResult<TFetched>>> fetch,
         Func<TFetched, TValue> select,
-        RawForm<TFetched, TValue> raw,
+        RawCacheForm<TFetched, TValue> raw,
         CancellationToken cancellationToken)
         where TFetched : class
         where TValue : class
@@ -65,16 +66,28 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
                     return (await fetch(null, token).ConfigureAwait(false)).Map(select);
 
                 var mode = cache!.Manager.StorageMode;
-                var read = mode is CacheStorageMode.RawJson
-                    ? ReadThroughAsync(cacheKey(mode), policy, ct => fetch(options, ct), raw.Store, select, raw.Restore, token)
-                    : ReadThroughAsync(cacheKey(mode), policy, ct => fetch(options, ct), select, select, static (value, _) => Task.FromResult(value), token);
-                return await read.ConfigureAwait(false);
+                var key = cacheKey(mode);
+                Task<IDeliveryResult<TFetched>> FetchAsync(CancellationToken ct) => fetch(options, ct);
+
+                return mode is CacheStorageMode.RawJson
+                    ? await ReadThroughAsync(key, policy, FetchAsync, raw.Store, select, raw.Restore, token).ConfigureAwait(false)
+                    : await ReadHydratedAsync(key, policy, FetchAsync, select, token).ConfigureAwait(false);
             },
             cancellationToken);
 
     private DeliveryOptions? CacheFor(QueryPolicy policy) => policy.WaitForLoadingNewContent ? null : cache?.GetCacheableOptions();
 
-    private static T Itself<T>(T value) => value;
+    // The stored value is the returned one, so a hit needs no conversion.
+    private Task<IDeliveryResult<TValue>> ReadHydratedAsync<TFetched, TValue>(
+        string cacheKey,
+        QueryPolicy policy,
+        Func<CancellationToken, Task<IDeliveryResult<TFetched>>> fetch,
+        Func<TFetched, TValue> select,
+        CancellationToken cancellationToken)
+        where TFetched : class
+        where TValue : class
+        => ReadThroughAsync(
+            cacheKey, policy, fetch, store: select, select, restore: static (value, _) => ValueTask.FromResult(value), cancellationToken);
 
     private async Task<IDeliveryResult<TValue>> ReadThroughAsync<TFetched, TStored, TValue>(
         string cacheKey,
@@ -82,7 +95,7 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         Func<CancellationToken, Task<IDeliveryResult<TFetched>>> fetch,
         Func<TFetched, TStored> store,
         Func<TFetched, TValue> select,
-        Func<TStored, CancellationToken, Task<TValue>> restore,
+        Func<TStored, CancellationToken, ValueTask<TValue>> restore,
         CancellationToken cancellationToken)
         where TFetched : class
         where TStored : class
@@ -94,22 +107,7 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         try
         {
             cached = await cache!.Manager.GetOrSetAsync(
-                cacheKey,
-                async token =>
-                {
-                    var result = fetched = await fetch(token).ConfigureAwait(false);
-                    if (result.IsSuccess)
-                        return new CacheEntry<TStored>(store(result.Value), result.DependencyKeys ?? []);
-
-                    // An outage is thrown, so a manager with fail-safe can serve a stale copy. Any other failure is
-                    // the origin's answer: nothing to cache, and no stale copy either, or an unpublished item would
-                    // be served for as long as fail-safe allows.
-                    return result.StatusCode == default || HttpRetryPredicates.IsRetryableStatusCode(result.StatusCode)
-                        ? throw new OriginUnavailableException(result)
-                        : null;
-                },
-                policy.CacheExpiration,
-                cancellationToken).ConfigureAwait(false);
+                cacheKey, FillAsync, policy.CacheExpiration, cancellationToken).ConfigureAwait(false);
         }
         catch (OriginUnavailableException unavailable)
         {
@@ -126,7 +124,31 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
                 : DeliveryResult.CacheHit(value, cached.DependencyKeys);
         }
 
-        var result = QueryExecutionResultHelper.EnsureApiResult(fetched, queryType, identifier).Map(select);
-        return cached is null ? result : result.WithDependencies(_ => cached.DependencyKeys);
+        return (fetched ?? MissingApiResult<TFetched>()).Map(select, cached?.DependencyKeys);
+
+        async Task<CacheEntry<TStored>?> FillAsync(CancellationToken token)
+        {
+            var result = await fetch(token).ConfigureAwait(false);
+            fetched = result;
+            if (result.IsSuccess)
+                return new CacheEntry<TStored>(store(result.Value), result.DependencyKeys ?? []);
+
+            // An outage is thrown, so a manager with fail-safe can serve a stale copy. Any other failure is the
+            // origin's answer: null drops the stale copy too, or an unpublished item would keep being served.
+            if (result.StatusCode == default || HttpRetryPredicates.IsRetryableStatusCode(result.StatusCode))
+                throw new OriginUnavailableException(result);
+
+            return null;
+        }
     }
+
+    // Status 0 is how the SDK reports a request that got no HTTP response; none was recorded here either.
+    private IDeliveryResult<T> MissingApiResult<T>() => DeliveryResult.Failure<T>(
+        string.Empty,
+        default(HttpStatusCode),
+        new Error
+        {
+            Message = $"No API response was recorded for '{queryType}' query '{identifier}' after a cache miss. " +
+                "A custom IDeliveryCacheManager must invoke the factory on a miss, and set FromFactory only on the value that call produced.",
+        });
 }
