@@ -263,9 +263,9 @@ dotnet_diagnostic.IDE0005.severity = warning
 # These packages are consumed from hosts that have one - WPF, WinForms, legacy ASP.NET - where an
 # await that resumes on the captured context deadlocks a caller blocking on the task. The rich-text
 # subsystem drifted away from the rest of the SDK once; this keeps it from happening again.
-[src/{delivery,management,sync}/**.cs]
+[src/{delivery,management,subscription,sync}/**.cs]
 dotnet_diagnostic.CA2007.severity = warning
 
 # Tests and benchmarks run without a synchronization context.
-[src/{delivery,management,sync}/*.{Tests,Benchmarks}/**.cs]
+[src/{delivery,management,subscription,sync}/*.{Tests,Benchmarks}/**.cs]
 dotnet_diagnostic.CA2007.severity = none

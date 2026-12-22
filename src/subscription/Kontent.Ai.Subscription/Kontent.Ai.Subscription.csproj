@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Company>Kontent s.r.o.</Company>
+    <Description>Official .NET SDK for the Kontent.ai Subscription API</Description>
+    <PackageTags>kontent-ai;subscription;users;projects;cms;api;sdk</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- HttpRetryDelay is deliberately not included: WriteResilience leaves Retry-After to the
+         built-in ShouldRetryAfterHeader. -->
+    <Compile Include="$(KontentCommonPath)Http\HttpRetryPredicates.cs" Link="Common\HttpRetryPredicates.cs" />
+    <Compile Include="$(KontentCommonPath)Http\WriteResilience.cs" Link="Common\WriteResilience.cs" />
+    <Compile Include="$(KontentCommonPath)Http\SdkTrackingHeaders.cs" Link="Common\SdkTrackingHeaders.cs" />
+    <Compile Include="$(KontentCommonPath)Http\RefitResponses.cs" Link="Common\RefitResponses.cs" />
+    <Compile Include="$(KontentCommonPath)Http\RefitErrorParsing.cs" Link="Common\RefitErrorParsing.cs" />
+    <Compile Include="$(KontentCommonPath)Http\HttpClientDefaults.cs" Link="Common\HttpClientDefaults.cs" />
+    <Compile Include="$(KontentCommonPath)Http\ResilienceHandlers.cs" Link="Common\ResilienceHandlers.cs" />
+    <Compile Include="$(KontentCommonPath)FatalExceptions.cs" Link="Common\FatalExceptions.cs" />
+    <Compile Include="$(KontentCommonPath)NamedClients.cs" Link="Common\NamedClients.cs" />
+    <Compile Include="$(KontentCommonPath)KeyedClients.cs" Link="Common\KeyedClients.cs" />
+    <Compile Include="$(KontentCommonPath)OptionsAccessor.cs" Link="Common\OptionsAccessor.cs" />
+    <Compile Include="$(KontentCommonPath)OptionsCopier.cs" Link="Common\OptionsCopier.cs" />
+    <Compile Include="$(KontentCommonPath)Clients\ClientBuilder.cs" Link="Common\Clients\ClientBuilder.cs" />
+    <Compile Include="$(KontentCommonPath)Clients\ClientRegistration.cs" Link="Common\Clients\ClientRegistration.cs" />
+    <Compile Include="$(KontentCommonPath)Clients\OwnedClients.cs" Link="Common\Clients\OwnedClients.cs" />
+    <Compile Include="$(KontentCommonPath)Clients\OwnedResources.cs" Link="Common\Clients\OwnedResources.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+    <PackageReference Include="Refit" />
+    <PackageReference Include="Refit.HttpClientFactory" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>Kontent.Ai.Subscription.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

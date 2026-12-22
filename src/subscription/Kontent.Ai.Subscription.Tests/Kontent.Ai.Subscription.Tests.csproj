@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- CS0419: the shared tests' doc comments name src/common types, which the referenced Management SDK carries
+         its own internal copies of. -->
+    <NoWarn>CS1591;CS0419</NoWarn>
+    <!-- SubscriptionResultTests reads Value and Error without `!` to prove the nullability annotations. That only
+         fails anything when nullable warnings are errors. -->
+    <WarningsAsErrors>nullable</WarningsAsErrors>
+    <!-- Set just under current coverage so it blocks regression rather than aspiring.
+         Measured 98.6% line on 2026-12-22, with the shared src/common sources compiled in. -->
+    <Threshold>95</Threshold>
+    <ThresholdType>line</ThresholdType>
+    <ThresholdStat>total</ThresholdStat>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(KontentTestingPath)PublicApiApproval.cs" Link="Testing\PublicApiApproval.cs" />
+    <Compile Include="$(KontentTestingPath)Http\HttpRetryPredicatesTests.cs" Link="Testing\Http\HttpRetryPredicatesTests.cs" />
+    <Compile Include="$(KontentTestingPath)Http\WriteResilienceTests.cs" Link="Testing\Http\WriteResilienceTests.cs" />
+    <Compile Include="$(KontentTestingPath)Http\SdkTrackingHeadersTests.cs" Link="Testing\Http\SdkTrackingHeadersTests.cs" />
+    <Compile Include="$(KontentTestingPath)Clients\ClientRegistrationTests.cs" Link="Testing\Clients\ClientRegistrationTests.cs" />
+    <Compile Include="$(KontentTestingPath)Clients\OwnedClientsTests.cs" Link="Testing\Clients\OwnedClientsTests.cs" />
+    <Compile Include="$(KontentTestingPath)Clients\OwnedResourcesTests.cs" Link="Testing\Clients\OwnedResourcesTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AwesomeAssertions" />
+    <!-- Registered next to this SDK to prove the two do not share anything. -->
+    <PackageReference Include="Kontent.Ai.Management" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="RichardSzalay.MockHttp" />
+    <PackageReference Include="Verify.Xunit" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.collector">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="coverlet.msbuild">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kontent.Ai.Subscription\Kontent.Ai.Subscription.csproj" />
+  </ItemGroup>
+
+</Project>

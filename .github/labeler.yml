@@ -20,6 +20,10 @@
   - changed-files:
       - any-glob-to-any-file: "src/model-generator/**"
 
+"product: subscription":
+  - changed-files:
+      - any-glob-to-any-file: "src/subscription/**"
+
 "product: sync":
   - changed-files:
       - any-glob-to-any-file: "src/sync/**"

@@ -1,0 +1,107 @@
+﻿// Kontent.Ai.Subscription
+public interface ISubscriptionClient
+    Task<SubscriptionResult<IReadOnlyList<DatacenterModel>>> ListDatacentersAsync(CancellationToken cancellationToken)
+
+// Kontent.Ai.Subscription
+public interface ISubscriptionClientBuilder
+    IHttpClientBuilder HttpClient { get; }
+    IServiceCollection Services { get; }
+    OptionsBuilder<SubscriptionOptions> Options { get; }
+    String Name { get; }
+    ISubscriptionClientBuilder ConfigureResilience(Action<ResiliencePipelineBuilder<HttpResponseMessage>> configure)
+    ISubscriptionClientBuilder TuneRetry(Action<HttpRetryStrategyOptions> configure)
+
+// Kontent.Ai.Subscription
+public interface ISubscriptionClientFactory
+    ISubscriptionClient Get()
+    ISubscriptionClient Get(String name)
+
+// Kontent.Ai.Subscription
+public static class ServiceCollectionExtensions
+    static IServiceCollection AddSubscriptionClient(IServiceCollection services, Action<ISubscriptionClientBuilder> configure)
+    static IServiceCollection AddSubscriptionClient(IServiceCollection services, String name, Action<ISubscriptionClientBuilder> configure)
+    static IServiceCollection AddSubscriptionClient(IServiceCollection services, SubscriptionOptions options, Action<ISubscriptionClientBuilder>? configure)
+
+// Kontent.Ai.Subscription
+public sealed class SubscriptionClient : IAsyncDisposable, IDisposable, ISubscriptionClient
+    Task<SubscriptionResult<IReadOnlyList<DatacenterModel>>> ListDatacentersAsync(CancellationToken cancellationToken)
+    ValueTask DisposeAsync()
+    Void Dispose()
+    static SubscriptionClient Create(Action<ISubscriptionClientBuilder> configure)
+    static SubscriptionClient Create(SubscriptionOptions options, Action<ISubscriptionClientBuilder>? configure)
+
+// Kontent.Ai.Subscription
+public sealed class SubscriptionError : IEquatable<SubscriptionError>
+    .ctor()
+    Exception? Exception { get; init; }
+    IReadOnlyList<ValidationError> ValidationErrors { get; init; }
+    Int32? ErrorCode { get; init; }
+    String? RequestId { get; init; }
+    required String Message { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(SubscriptionError? other)
+    Int32 GetHashCode()
+    String ToString()
+    SubscriptionError <Clone>$()
+
+// Kontent.Ai.Subscription
+public sealed class SubscriptionException : Exception
+    HttpStatusCode? StatusCode { get; }
+    String? RequestUrl { get; }
+    SubscriptionError Error { get; }
+
+// Kontent.Ai.Subscription
+public sealed class SubscriptionOptions : IValidatableObject
+    .ctor()
+    Boolean EnableResilience { get; set; }
+    String ApiKey { get; set; }
+    String Endpoint { get; set; }
+    String SubscriptionId { get; set; }
+    TimeSpan Timeout { get; set; }
+    IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+
+// Kontent.Ai.Subscription
+public sealed class SubscriptionResult
+    Boolean IsSuccess { get; }
+    HttpStatusCode? StatusCode { get; }
+    String? RequestUrl { get; }
+    SubscriptionError? Error { get; }
+    Void EnsureSuccess()
+    static SubscriptionResult Failure(SubscriptionError error, HttpStatusCode? statusCode, String? requestUrl)
+    static SubscriptionResult Success(HttpStatusCode? statusCode, String? requestUrl)
+
+// Kontent.Ai.Subscription
+public sealed class SubscriptionResult`1<T>
+    Boolean IsSuccess { get; }
+    HttpStatusCode? StatusCode { get; }
+    String? RequestUrl { get; }
+    SubscriptionError? Error { get; }
+    T Value { get; }
+    T EnsureSuccess()
+    static SubscriptionResult<T> Failure(SubscriptionError error, HttpStatusCode? statusCode, String? requestUrl)
+    static SubscriptionResult<T> Success(T value, HttpStatusCode? statusCode, String? requestUrl)
+
+// Kontent.Ai.Subscription
+public sealed class ValidationError : IEquatable<ValidationError>
+    .ctor()
+    Int32? Line { get; init; }
+    Int32? Position { get; init; }
+    String Message { get; init; }
+    String? Path { get; init; }
+    Boolean Equals(Object? obj)
+    Boolean Equals(ValidationError? other)
+    Int32 GetHashCode()
+    String ToString()
+    ValidationError <Clone>$()
+
+// Kontent.Ai.Subscription.Models
+public sealed class DatacenterModel : IEquatable<DatacenterModel>
+    .ctor()
+    required String Id { get; init; }
+    required String Name { get; init; }
+    Boolean Equals(DatacenterModel? other)
+    Boolean Equals(Object? obj)
+    DatacenterModel <Clone>$()
+    Int32 GetHashCode()
+    String ToString()
+

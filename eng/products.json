@@ -58,6 +58,17 @@
       "Kontent.Ai.ModelGenerator.Core"
     ]
   },
+  "subscription": {
+    "versionProperty": "SubscriptionVersion",
+    "dependsOn": [],
+    "changelog": "src/subscription/CHANGELOG.md",
+    "projects": [
+      "src/subscription/Kontent.Ai.Subscription/Kontent.Ai.Subscription.csproj"
+    ],
+    "expectedPackages": [
+      "Kontent.Ai.Subscription"
+    ]
+  },
   "sync": {
     "versionProperty": "SyncVersion",
     "dependsOn": [],

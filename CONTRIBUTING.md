@@ -4,7 +4,7 @@
 There are many different ways in which you can contribute. One of the easiest ways is simply to use our software and provide us with your feedback through the right channel. You can also help us improve the open-source projects by submitting pull requests with code and documentation changes.
 
 ## Where to get support
-Please note that **level of provided support is always determined by the LICENSE** of a given open-source project. Also, make sure you are on the **[latest release](https://github.com/kontent-ai/dotnet/releases)** of the product concerned — the five are versioned independently. Fixes land on the current major; an older major is patched only while a maintenance line is open for it. We don't want to make things complicated so we try to take the same approach in all our repositories. 
+Please note that **level of provided support is always determined by the LICENSE** of a given open-source project. Also, make sure you are on the **[latest release](https://github.com/kontent-ai/dotnet/releases)** of the product concerned: the six are versioned independently. Fixes land on the current major; an older major is patched only while a maintenance line is open for it. We don't want to make things complicated so we try to take the same approach in all our repositories. 
 
 ### I found a bug in a Kontent.ai open-source project
 <img align="right" width="100" height="100" src="https://i.imgur.com/TYIQdpv.png">
@@ -31,7 +31,7 @@ Everybody loves new features! You can submit a new [feature request](https://git
 
 ## Working in this repository
 
-This repository holds five independently versioned products. Each ships its own packages on
+This repository holds six independently versioned products. Each ships its own packages on
 its own schedule, so a product consumes its siblings the way an external consumer does —
 through `PackageReference`, at the version declared in
 [`Directory.Packages.props`](./Directory.Packages.props).
@@ -71,7 +71,7 @@ versions its published package declares as its minimum, so an unqualified `dotne
 is refused outright, because the generated `.nuspec` would take sibling versions from
 `eng/Versions.props` rather than from the declared floors.
 
-Source mode answers the other question — *do the five products at this commit work together?*
+Source mode answers the other question: *do the six products at this commit work together?*
 CI runs both legs and both block the merge, so you do not need to remember the flag to be
 safe. Reach for it when you change a public API another product consumes and want to see the
 effect before pushing.
@@ -118,7 +118,7 @@ changelogs.
 ## Submitting pull requests
 <img align="right" width="100" height="100" src="https://i.imgur.com/aSeiliy.png">
 
-Unless you're fixing a typo, it's usually a good idea to discuss the feature before you submit a pull request with code changes, so start by submitting a [GitHub issue](https://github.com/kontent-ai/dotnet/issues) and discussing whether it fits the vision of the product. Say which product it concerns — this repository holds five.
+Unless you're fixing a typo, it's usually a good idea to discuss the feature before you submit a pull request with code changes, so start by submitting a [GitHub issue](https://github.com/kontent-ai/dotnet/issues) and discussing whether it fits the vision of the product. Say which product it concerns: this repository holds six.
 You might also read these two blogs posts on contributing code: [Open Source Contribution Etiquette](http://tirania.org/blog/archive/2010/Dec-31.html) by Miguel de Icaza and [Don't "Push" Your Pull Requests](https://www.igvita.com/2011/12/19/dont-push-your-pull-requests/) by Ilya Grigorik. Note that all code submissions will be rigorously reviewed and tested by Kontent.ai maintainer teams, and only those that meet an high bar for both quality and design/roadmap appropriateness will be merged into the source.
 
 

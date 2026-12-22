@@ -1,0 +1,18 @@
+<Project>
+  <!-- Import the repo-wide settings first. Without this, MSBuild would stop here
+       when walking up from a project and the root file would never apply. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <!-- Declared in eng/Versions.props, which the root Directory.Build.props imports. The fallback applies
+         until Prepare release adds the property with the first version. -->
+    <Version>$(SubscriptionVersion)</Version>
+    <Version Condition="'$(SubscriptionVersion)' == ''">0.0.0-dev</Version>
+    <PackageProjectUrl>https://github.com/kontent-ai/dotnet/tree/main/src/subscription</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+</Project>
