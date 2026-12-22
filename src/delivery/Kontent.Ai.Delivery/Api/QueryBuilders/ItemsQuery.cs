@@ -107,14 +107,14 @@ internal sealed class ItemsQuery<TModel>(
 
         return await ExecuteAsync(
             _params,
-            _serializedFilters.Clone(),
+            _serializedFilters.ToArray(),
             new QueryPolicy(_waitForLoadingNewContent, CacheExpiration),
             cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<IDeliveryResult<IDeliveryItemListingResponse<TModel>>> ExecuteAsync(
         ListItemsParams parameters,
-        SerializedFilterCollection filters,
+        IReadOnlyList<KeyValuePair<string, string>> filters,
         QueryPolicy policy,
         CancellationToken cancellationToken)
     {
@@ -125,21 +125,23 @@ internal sealed class ItemsQuery<TModel>(
             static page => page,
             new(
                 CachedRawItemsPayload.FromListing,
-                (payload, token) => CachePayloadHelper.RehydrateListingAsync<TModel>(
-                    payload, contentDeserializer, contentItemMapper, IsDynamicModel, defaultRenditionPreset, customAssetDomain, logger, token)),
+                (payload, token) => new(CachePayloadHelper.RehydrateListingAsync<TModel>(
+                    payload, contentDeserializer, contentItemMapper, IsDynamicModel, defaultRenditionPreset, customAssetDomain, logger, token))),
             cancellationToken).ConfigureAwait(false);
 
+        if (!result.IsSuccess || !result.Value.HasNextPage)
+            return result;
+
+        var nextSkip = OffsetPaginationHelper.GetNextSkip(result.Value.Pagination);
         return result.Map(page => page with
         {
-            NextPageFetcher = OffsetPaginationHelper.NextPage(
-                page.Pagination,
-                (skip, token) => ExecuteAsync(parameters with { Skip = skip }, filters, policy, token)),
+            NextPageFetcher = token => ExecuteAsync(parameters with { Skip = nextSkip }, filters, policy, token),
         });
     }
 
     private async Task<IDeliveryResult<DeliveryItemListingResponse<TModel>>> FetchAsync(
         ListItemsParams parameters,
-        SerializedFilterCollection filters,
+        IReadOnlyList<KeyValuePair<string, string>> filters,
         QueryPolicy policy,
         DeliveryOptions? options,
         CancellationToken cancellationToken)

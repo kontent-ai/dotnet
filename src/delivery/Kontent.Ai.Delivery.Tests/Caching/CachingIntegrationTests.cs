@@ -22,6 +22,64 @@ public partial class CachingIntegrationTests
     private string BaseUrl => $"https://deliver.kontent.ai/{_guid}";
     private string PreviewBaseUrl => $"https://preview-deliver.kontent.ai/{_guid}";
 
+    [Theory]
+    [InlineData("item", "items/coffee_beverages_explained", "coffee_beverages_explained.json")]
+    [InlineData("items", "items", "articles.json")]
+    [InlineData("type", "types/article", null)]
+    [InlineData("types", "types", "types_accessory.json")]
+    [InlineData("taxonomies", "taxonomies", "taxonomies_multiple.json")]
+    public async Task CacheFill_BuilderChangedAfterTheLookup_StoresTheQueryThatProducedTheKey(string kind, string path, string? fixture)
+    {
+        var body = fixture is null
+            ? """{"system":{"id":"b2c14f2c-6467-460b-a70b-bca17972a33a","name":"Article","codename":"article","last_modified":"2024-01-01T00:00:00Z"},"elements":{}}"""
+            : await ReadFixtureAsync($"DeliveryClient/{fixture}");
+        var mock = new MockHttpMessageHandler();
+        var requests = new List<string>();
+        mock.When($"{BaseUrl}/{path}").Respond(request =>
+        {
+            requests.Add(request.RequestUri!.Query);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+        });
+        var cache = new TestCacheManager();
+        var services = new ServiceCollection();
+        AddNamedDeliveryClient(services, "test", new DeliveryOptions { EnvironmentId = _guid.ToString() }, mock, d => d.UseCacheManager(_ => cache));
+        using var provider = services.BuildServiceProvider();
+        var client = provider.GetRequiredKeyedService<IDeliveryClient>("test");
+
+        var (execute, change) = CreateQuery();
+        cache.BeforeFill = change;
+        var filled = await execute();
+        var (executeAgain, _) = CreateQuery();
+        var served = await executeAgain();
+
+        Assert.False(filled);
+        Assert.True(served);
+        Assert.DoesNotContain("late", Assert.Single(requests));
+
+        // Each query reports whether it was a cache hit, so the result types need no common shape.
+        (Func<Task<bool>> Execute, Action Change) CreateQuery()
+        {
+            switch (kind)
+            {
+                case "item":
+                    var item = client.GetItem<Article>("coffee_beverages_explained").WithElements("title");
+                    return (async () => (await item.ExecuteAsync()).IsCacheHit, () => item.WithElements("late"));
+                case "items":
+                    var items = client.GetItems<Article>().Limit(1);
+                    return (async () => (await items.ExecuteAsync()).IsCacheHit, () => items.Where(f => f.System("codename").IsEqualTo("late")));
+                case "type":
+                    var type = client.GetType("article").WithElements("title");
+                    return (async () => (await type.ExecuteAsync()).IsCacheHit, () => type.WithElements("late"));
+                case "types":
+                    var types = client.GetTypes().Limit(1);
+                    return (async () => (await types.ExecuteAsync()).IsCacheHit, () => types.WithElements("late"));
+                default:
+                    var taxonomies = client.GetTaxonomies().Limit(1);
+                    return (async () => (await taxonomies.ExecuteAsync()).IsCacheHit, () => taxonomies.Where(f => f.System("codename").IsEqualTo("late")));
+            }
+        }
+    }
+
     #region Memory Cache Integration Tests
 
     [Fact]

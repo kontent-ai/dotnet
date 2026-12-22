@@ -18,20 +18,6 @@ internal sealed class SerializedFilterCollection : ICollection<KeyValuePair<stri
 
     internal void Add(string key, string value) => _filters.Add(new KeyValuePair<string, string>(key, value));
 
-    internal void CopyFrom(SerializedFilterCollection other)
-    {
-        ArgumentNullException.ThrowIfNull(other);
-        _filters.AddRange(other._filters);
-    }
-
-    internal SerializedFilterCollection Clone()
-    {
-        var clone = new SerializedFilterCollection();
-        clone._filters.AddRange(_filters);
-        return clone;
-    }
-
-
     public void Clear() => _filters.Clear();
 
     public bool Contains(KeyValuePair<string, string> item) => _filters.Contains(item);

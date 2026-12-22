@@ -15,7 +15,7 @@ it is source rather than a package.
 ```text
 IDeliveryClient.GetItem<T>(codename)            DeliveryClient.cs
   -> ItemQuery<T>                               Api/QueryBuilders/ItemQuery.cs
-     -> cache lookup (if a manager is attached)  Api/QueryBuilders/Helpers/CachedItemsFetch.cs
+     -> cache lookup (if a manager is attached)  Api/QueryBuilders/Helpers/QueryExecutor.cs
         miss -> IDeliveryApi (Refit)             Api/IDeliveryApi.*.cs
                 -> handler chain                 Handlers/, src/common/Http/
                 -> converters keep the raw JSON  Serialization/Converters/
@@ -76,18 +76,25 @@ a transport one.
 ## Queries
 
 One class per endpoint under `Api/QueryBuilders/`. A query holds its parameters as an immutable
-params record (`Api/QueryParams/`) plus the ordered filter list, so `with` expressions and a snapshot
-for the next-page fetcher are cheap. `ExecuteAsync` decides between the cached and uncached path;
-nothing else in the query knows whether a cache is attached.
+params record (`Api/QueryParams/`) plus the ordered filter list, and captures both, with the
+wait and expiration settings, when `ExecuteAsync` starts. The cache key and the API request must come
+from that one capture: a cache manager may run the factory later, and a builder changed in between
+would store one query's response under another query's key.
 
-Six queries are cached: item, items, type, types, taxonomy, taxonomies. They share two helpers:
+`Helpers/QueryExecutor.cs` runs the query: it logs it and, for item, items, type, types, taxonomy and
+taxonomies, reads it through the cache. The builder supplies the key, the API call and the dependency
+keys.
 
-- `Helpers/CachedQueryExecutor.cs` runs the manager's `GetOrSetAsync`, translates a failed origin
-  into `OriginUnavailableException` so a fail-safe manager may serve a stale copy, and reports where
-  the value came from (`CachedQuerySource`).
-- `Helpers/CachedItemsFetch.cs` is the item and listing fetch: fetch, process, and either store the
-  hydrated value or a raw payload (`Caching/CachedRawItemsPayload.cs`) that is rehydrated on every
-  hit, depending on the manager's `StorageMode`.
+- The factory throws `OriginUnavailableException` for an outage, so a fail-safe manager may serve a
+  stale copy, and returns `null` for any other failure, which drops the stale copy too.
+- Where the value came from is read from the manager's `FromFactory` and `IsStale`, never from
+  whether the factory ran: an eager refresh runs it in the background of a cache hit.
+- Item queries store the hydrated value or a raw payload (`Caching/CachedRawItemsPayload.cs`),
+  depending on the manager's `StorageMode`. A raw payload is rehydrated on every hit; a miss returns
+  the value the factory already hydrated.
+
+A listing page with a successor carries a fetcher that runs the same captured request with a new
+`Skip`. It is attached after the cache lookup, so it is never stored.
 
 Languages, single elements and used-in never touch the cache. Feed enumeration
 (`EnumerateItemsQuery.cs`, `Abstractions/SharedModels/DeliveryEnumeration.cs`) is a walk over

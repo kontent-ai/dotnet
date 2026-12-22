@@ -4,13 +4,16 @@ using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.SharedModels;
+using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
+using Microsoft.Extensions.DependencyInjection;
+using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests.QueryBuilders;
 
 /// <summary>
 /// Pins how a cached query's result is classified: only what the manager says about the value counts.
 /// </summary>
-public class CachedQueryExecutorTests
+public class QueryExecutorTests
 {
     private static readonly IDeliveryResult<string> Fresh =
         DeliveryResult.Success("fresh", "url", HttpStatusCode.OK, false, null, ResponseSource.Origin, ["dep"]);
@@ -42,11 +45,47 @@ public class CachedQueryExecutorTests
     public async Task FactoryProducedTheValue_KeepsTheApiResultsMetadata()
     {
         var result = await RunAsync(Fresh, async factory =>
-            new CacheResult<string>((await factory())!.Value, ["dep"]) { FromFactory = true });
+            new CacheResult<string>((await factory())!.Value, ["canonical"]) { FromFactory = true });
 
         Assert.Equal(ResponseSource.Origin, result.ResponseSource);
         Assert.Equal("url", result.RequestUrl);
-        Assert.Equal(["dep"], result.DependencyKeys);
+        Assert.Equal(["canonical"], result.DependencyKeys);
+    }
+
+    [Fact]
+    public async Task AnotherCallRanTheFactory_ItsOutageIsThisCallsAnswer()
+    {
+        var error = new Error();
+        var failure = DeliveryResult.Failure<string>("url", HttpStatusCode.ServiceUnavailable, error);
+
+        var result = await RunAsync(Fresh, _ => throw new OriginUnavailableException(failure));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, result.StatusCode);
+        Assert.Same(error, result.Error);
+    }
+
+    [Fact]
+    public async Task ManagerSkippedTheFactory_FailsWithoutAnInventedStatus()
+    {
+        var env = Guid.NewGuid().ToString();
+        var mock = new MockHttpMessageHandler();
+        var request = mock.When($"https://deliver.kontent.ai/{env}/items/coffee").Respond("application/json", "{}");
+        var services = new ServiceCollection();
+        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, delivery =>
+        {
+            delivery.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
+            delivery.UseCacheManager(_ => new FakeManager(_ => Task.FromResult<CacheResult<string>?>(null)));
+        });
+        using var provider = services.BuildServiceProvider();
+
+        var result = await provider.GetRequiredService<IDeliveryClient>().GetItem<Article>("coffee").ExecuteAsync();
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(default, result.StatusCode);
+        Assert.Contains("IDeliveryCacheManager", result.Error?.Message, StringComparison.Ordinal);
+        Assert.Contains("'Item' query 'coffee'", result.Error?.Message, StringComparison.Ordinal);
+        Assert.Equal(0, mock.GetMatchCount(request));
     }
 
     [Theory]

@@ -10,9 +10,11 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Fixed
 
-- **A listing's next page repeats the request that was sent.**
+- **Cache fills and pagination preserve the original query settings.**
 
-  `GetItems`, `GetTypes`, `GetTaxonomies` and `GetLanguages` read the builder's settings for the next page when the response arrived, so changing the builder while the request was running changed what `FetchNextPageAsync` asked for. The settings are now captured when `ExecuteAsync` starts.
+  Cached queries built the cache key when `ExecuteAsync` started but read the builder again when the request was sent. A builder changed in between stored the changed query's response under the original query's key, and every caller of the original query was served that response until the entry expired or was invalidated. The next page of a listing had the same problem: it used the builder's settings from when the response arrived.
+
+  A query now uses the settings it had when `ExecuteAsync` started for the key, the request and every later page.
 
 ## 20.1.1 (2026-12-22)
 

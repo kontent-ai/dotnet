@@ -61,11 +61,13 @@ internal sealed class LanguagesQuery(
             },
             cancellationToken).ConfigureAwait(false);
 
+        if (!result.IsSuccess || !result.Value.HasNextPage)
+            return result;
+
+        var nextSkip = OffsetPaginationHelper.GetNextSkip(result.Value.Pagination);
         return result.Map(page => page with
         {
-            NextPageFetcher = OffsetPaginationHelper.NextPage(
-                page.Pagination,
-                (skip, token) => ExecuteAsync(parameters with { Skip = skip }, policy, token)),
+            NextPageFetcher = token => ExecuteAsync(parameters with { Skip = nextSkip }, policy, token),
         });
     }
 }
