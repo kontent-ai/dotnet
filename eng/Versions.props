@@ -6,7 +6,7 @@
   <PropertyGroup>
     <DeliveryVersion>20.1.1</DeliveryVersion>
     <SyncVersion>2.1.0</SyncVersion>
-    <ManagementVersion>9.2.0</ManagementVersion>
+    <ManagementVersion>9.2.1</ManagementVersion>
     <AspNetCoreVersion>1.1.0</AspNetCoreVersion>
     <ModelGeneratorVersion>11.0.3</ModelGeneratorVersion>
   </PropertyGroup>

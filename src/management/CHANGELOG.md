@@ -6,6 +6,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+## 9.2.1 (2026-12-22)
+
 ### Fixed
 
 - **Subscription users with a custom role can be read again.**
