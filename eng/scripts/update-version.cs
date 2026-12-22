@@ -38,23 +38,12 @@ var changelogPath = Path.Combine(repoRoot, entry.GetProperty("changelog").GetStr
 var versionsXml = File.ReadAllText(versionsPath);
 var propRegex = new Regex($@"(<{versionProperty}>)([^<]*)(</{versionProperty}>)");
 var match = propRegex.Match(versionsXml);
-if (!match.Success)
+// A product has no property until its first release.
+var current = match.Success ? NuGetVersion.Parse(match.Groups[2].Value) : null;
+var next = current is null ? FirstVersion(product, bump) : NextVersion(current, bump);
+if (next is null || (current is not null && !Advances(next, current)))
 {
-    // A product has no property until its first release, and nothing for a bump word to start from.
-    if (bump is "major" or "minor" or "patch" or "prerelease" or "release")
-    {
-        Console.Error.WriteLine($"{product} has no version yet. Give its first one explicitly, such as 1.0.0-beta.1.");
-        return 1;
-    }
-    versionsXml = versionsXml.Replace("</PropertyGroup>", $"  <{versionProperty}>0.0.0</{versionProperty}>\n  </PropertyGroup>");
-    match = propRegex.Match(versionsXml);
-}
-
-var current = NuGetVersion.Parse(match.Groups[2].Value);
-var next = NextVersion(current, bump);
-if (next is null || !Advances(next, current))
-{
-    Console.Error.WriteLine($"cannot apply '{bump}' to '{current}'");
+    Console.Error.WriteLine($"cannot apply '{bump}' to '{current?.ToString() ?? product}'");
     return 1;
 }
 
@@ -91,7 +80,9 @@ if (body.Length == 0)
 
 // --- rewrite eng/Versions.props ----------------------------------------------
 // Braces are required: a bare "$1" followed by a digit would be read as group $10.
-File.WriteAllText(versionsPath, propRegex.Replace(versionsXml, $"${{1}}{next}${{3}}", 1));
+File.WriteAllText(versionsPath, current is null
+    ? new Regex("</PropertyGroup>").Replace(versionsXml, $"  <{versionProperty}>{next}</{versionProperty}>\n  </PropertyGroup>", 1)
+    : propRegex.Replace(versionsXml, $"${{1}}{next}${{3}}", 1));
 
 // --- promote the changelog ----------------------------------------------------
 var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
@@ -101,12 +92,20 @@ var heading = $"## {next} ({today})" + (next.IsPrerelease ? "  _(prerelease)_" :
 changelog = changelog.Replace("## Unreleased", $"## Unreleased\n\n{heading}", StringComparison.Ordinal);
 File.WriteAllText(changelogPath, changelog);
 
-Console.WriteLine($"{product}: {current} -> {next}");
-Console.WriteLine($"  eng/Versions.props   {versionProperty} updated");
+Console.WriteLine(current is null ? $"{product}: {next}, its first version" : $"{product}: {current} -> {next}");
+Console.WriteLine($"  eng/Versions.props   {versionProperty} {(current is null ? "added" : "updated")}");
 Console.WriteLine($"  {entry.GetProperty("changelog").GetString()}  '## Unreleased' promoted to '{heading}'");
 Console.WriteLine();
 Console.WriteLine($"Review and commit. The Publish workflow tags {product}-v{next} when it ships.");
 return 0;
+
+static NuGetVersion? FirstVersion(string product, string bump)
+{
+    if (bump is not ("major" or "minor" or "patch" or "prerelease" or "release")) return ExplicitVersion(bump);
+
+    Console.Error.WriteLine($"{product} has no version yet. Give its first one explicitly, such as 1.0.0-beta.1.");
+    return null;
+}
 
 static NuGetVersion? NextVersion(NuGetVersion current, string bump)
 {
@@ -151,14 +150,20 @@ static NuGetVersion? NextVersion(NuGetVersion current, string bump)
             };
 
         default:
-            if (NuGetVersion.TryParseStrict(bump, out var requested) && !requested.HasMetadata)
-                return requested;
-            Console.Error.WriteLine($"'{bump}' is not a valid version. Expected major.minor.patch with an " +
-                                    "optional prerelease label - 9.0.0, 9.0.0-rc.1, 0.17.0-preview.2.");
-            if (bump.Contains('+'))
-                Console.Error.WriteLine("Build metadata (+...) is not part of a NuGet package identity - drop it.");
-            return null;
+            return ExplicitVersion(bump);
     }
+}
+
+static NuGetVersion? ExplicitVersion(string version)
+{
+    if (NuGetVersion.TryParseStrict(version, out var requested) && !requested.HasMetadata)
+        return requested;
+
+    Console.Error.WriteLine($"'{version}' is not a valid version. Expected major.minor.patch with an " +
+                            "optional prerelease label - 9.0.0, 9.0.0-rc.1, 0.17.0-preview.2.");
+    if (version.Contains('+'))
+        Console.Error.WriteLine("Build metadata (+...) is not part of a NuGet package identity - drop it.");
+    return null;
 }
 
 // A version below the current one still publishes, but nuget.org never offers it as the newest.

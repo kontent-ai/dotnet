@@ -89,18 +89,34 @@ public sealed class UpdateVersionTests
         Assert.Equal(changelog, repo.Changelog("beta"));
     }
 
-    [Fact]
-    public async Task FirstVersion_AddsThePropertyAndPromotesUnreleased()
+    [Theory]
+    [InlineData("1.0.0-beta.1")]
+    [InlineData("0.0.0-beta.1")]
+    [InlineData("1.0.0")]
+    public async Task FirstVersion_AddsThePropertyAndPromotesUnreleased(string version)
     {
         using var repo = new FixtureRepo(new FixtureProduct("alpha", "1.2.3"), new FixtureProduct("delta", null));
+
+        var result = await repo.RunAsync("update-version", "delta", version);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains($"delta: {version}, its first version", result.Output);
+        Assert.Equal(
+            $"<Project>\n  <PropertyGroup>\n    <alphaVersion>1.2.3</alphaVersion>\n    <deltaVersion>{version}</deltaVersion>\n  </PropertyGroup>\n</Project>\n",
+            repo.Read("eng/Versions.props"));
+        Assert.Matches($@"## Unreleased\n\n## {Regex.Escape(version)} \(", repo.Changelog("delta"));
+    }
+
+    [Fact]
+    public async Task FirstVersion_IsAddedOnce()
+    {
+        using var repo = new FixtureRepo(new FixtureProduct("delta", null));
+        repo.Write("eng/Versions.props", "<Project>\n  <PropertyGroup>\n  </PropertyGroup>\n  <PropertyGroup>\n  </PropertyGroup>\n</Project>\n");
 
         var result = await repo.RunAsync("update-version", "delta", "1.0.0-beta.1");
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Equal(
-            "<Project>\n  <PropertyGroup>\n    <alphaVersion>1.2.3</alphaVersion>\n    <deltaVersion>1.0.0-beta.1</deltaVersion>\n  </PropertyGroup>\n</Project>\n",
-            repo.Read("eng/Versions.props"));
-        Assert.Matches(@"## Unreleased\n\n## 1\.0\.0-beta\.1 \(", repo.Changelog("delta"));
+        Assert.Single(Regex.Matches(repo.Read("eng/Versions.props"), "<deltaVersion>"));
     }
 
     [Theory]
