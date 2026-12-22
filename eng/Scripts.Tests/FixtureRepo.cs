@@ -4,10 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace Scripts.Tests;
 
-// Packages default to the one package Fixture.<name>.
+// Packages default to the one package Fixture.<name>. A product without a version has never been released.
 internal sealed record FixtureProduct(
     string Name,
-    string Version,
+    string? Version,
     string Changelog = FixtureProduct.DefaultChangelog,
     bool IsTool = false,
     string[]? Packages = null,
@@ -55,7 +55,7 @@ internal sealed class FixtureRepo : IDisposable
             dependsOn = p.DependsOn ?? [],
         })));
 
-        var properties = string.Concat(products.Select(p => $"    <{p.Name}Version>{p.Version}</{p.Name}Version>\n"));
+        var properties = string.Concat(products.Where(p => p.Version is not null).Select(p => $"    <{p.Name}Version>{p.Version}</{p.Name}Version>\n"));
         Write("eng/Versions.props", $"<Project>\n  <PropertyGroup>\n{properties}  </PropertyGroup>\n</Project>\n");
 
         foreach (var product in products)

@@ -3,7 +3,9 @@
 //   dotnet run eng/scripts/release-status.cs [-- --order [--include-published]]
 //
 // Prepared-but-unpublished is a legitimate but invisible state, so the reporting modes exit 0
-// unless they cannot do the job. --order is the exception: it fails when a product has no version.
+// unless they cannot do the job. --order is the exception: it fails when a product that has shipped
+// has no version. One that never shipped has none until Prepare release gives it its first, and
+// --order leaves it out.
 //
 // --order emits the rows the Publish workflow works through, alphabetical, tab-separated:
 //   <product>\t<version>\t<tag>\t<release title>\t<NuGet status>\t<"prerelease"|"">
@@ -32,24 +34,24 @@ foreach (var product in products.RootElement.EnumerateObject())
 {
     var versionProperty = product.Value.GetProperty("versionProperty").GetString()!;
     var declared = Regex.Match(versionsXml, $@"<{versionProperty}>([^<]*)</{versionProperty}>").Groups[1].Value;
-    if (declared.Length == 0)
-    {
-        rows.Add(new Row(product.Name, "?", "NO VERSION PROPERTY", []));
-        continue;
-    }
-
     var packages = product.Value.GetProperty("expectedPackages")
         .EnumerateArray().Select(p => p.GetString()!).ToArray();
 
-    var unpublished = new List<string>();
-    foreach (var id in packages)
+    var shipped = new Dictionary<string, string[]>();
+    foreach (var id in packages) shipped[id] = await PublishedVersions(id);
+
+    if (declared.Length == 0)
     {
-        if (!await IsPublished(id, declared)) unpublished.Add(id);
+        var everShipped = shipped.Values.Any(versions => versions.Length > 0);
+        rows.Add(new Row(product.Name, "?", everShipped ? "NO VERSION PROPERTY" : "NOT YET RELEASED", []));
+        continue;
     }
+
+    var unpublished = packages.Where(id => !shipped[id].Contains(declared, StringComparer.OrdinalIgnoreCase)).ToArray();
 
     // Partial is worth calling out separately: it usually means a publish run died part-way,
     // which is a different problem from "prepared but never released".
-    var state = unpublished.Count switch
+    var state = unpublished.Length switch
     {
         0 => "published",
         var n when n == packages.Length => "PREPARED, NOT PUBLISHED",
@@ -67,7 +69,7 @@ if (asOrder)
     }
     // Alphabetical, so the same repository state always produces the same batch. Every product
     // builds against its siblings' published floors, so none has to ship before another.
-    var ordered = rows.Where(r => includePublished || r.Status != "published")
+    var ordered = rows.Where(r => r.Status != "NOT YET RELEASED" && (includePublished || r.Status != "published"))
         .OrderBy(r => r.Product, StringComparer.Ordinal);
 
     foreach (var r in ordered)
@@ -91,7 +93,7 @@ foreach (var r in rows)
         Console.WriteLine($"{new string(' ', wProduct + wVersion + 4)}missing: {id}");
 }
 
-var pending = rows.Where(r => r.Status != "published").ToArray();
+var pending = rows.Where(r => r.Status is not ("published" or "NOT YET RELEASED")).ToArray();
 if (pending.Length > 0)
 {
     Console.WriteLine();
@@ -103,17 +105,16 @@ if (pending.Length > 0)
 
 return 0;
 
-async Task<bool> IsPublished(string id, string version)
+async Task<string[]> PublishedVersions(string id)
 {
     var url = $"{feed}{id.ToLowerInvariant()}/index.json";
     using var response = await http.GetAsync(url);
-    // A package that has never shipped at all has no index; that counts as unpublished.
-    if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
+    // A package that has never shipped at all has no index.
+    if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return [];
     response.EnsureSuccessStatusCode();
 
     using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-    return doc.RootElement.GetProperty("versions").EnumerateArray()
-        .Any(v => string.Equals(v.GetString(), version, StringComparison.OrdinalIgnoreCase));
+    return [.. doc.RootElement.GetProperty("versions").EnumerateArray().Select(v => v.GetString()!)];
 }
 
 static string? FindRepoRoot()

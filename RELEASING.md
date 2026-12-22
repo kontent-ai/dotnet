@@ -8,6 +8,7 @@ builds and publishes the packages.
 Run the commands below from the repository root.
 
 - [Prepare a release](#prepare-a-release)
+- [Release a new product for the first time](#releasing-a-new-product)
 - [Write the overview for a new stable major](#releasing-a-new-stable-major)
 - [Publish](#publish)
 - [Recover a failed publish](#when-a-publish-run-fails)
@@ -43,6 +44,15 @@ dotnet run eng/scripts/update-version.cs -- delivery release
 ```
 
 Use the workflow for the release PR; feature PRs must not change `eng/Versions.props`.
+
+## Releasing a new product
+
+Add the product to [`eng/products.json`](./eng/products.json) and give it a field in the Prepare
+release workflow, but leave `eng/Versions.props` alone. Until its first release the product has no
+version: the status report shows `NOT YET RELEASED` and Publish skips it.
+
+For the first release, enter an explicit version in Prepare release, such as `1.0.0-beta.1`. The
+workflow adds the version property. Bump words work from the second release on.
 
 ## Releasing a new stable major
 
