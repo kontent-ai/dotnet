@@ -8,6 +8,13 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Fixed
 
+- **Subscription users with a custom role can be read again.**
+
+  `ListSubscriptionUsersAsync` and `GetSubscriptionUserAsync` returned a failure when any returned user had a
+  role other than Project manager. Only Project manager has a codename, the API leaves the property out for
+  other roles, and the model required it. `SubscriptionUserRoleModel.Codename` is now `string?` and null for
+  those roles, so code that reads it may get a new nullable warning. Broken since `9.0.0`.
+
 - **`AssetReference` docs no longer say asset elements accept `Codename`.**
 
   The Management API rejects a codename in an asset element value with `400`; it takes `Id` or `ExternalId`.
