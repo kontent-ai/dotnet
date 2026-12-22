@@ -5,6 +5,11 @@ namespace Kontent.Ai.Subscription;
 /// <summary>
 /// Configuration for <see cref="SubscriptionClient"/>.
 /// </summary>
+/// <remarks>
+/// Only <see cref="ApiKey"/> follows a configuration reload. The other options are read once, when the client is
+/// created, so switching to another subscription or endpoint takes a restart. Until then, a key that comes with such
+/// a switch is ignored too. Change both in one reload: a key that changes first still goes to the old address.
+/// </remarks>
 public sealed class SubscriptionOptions : IValidatableObject
 {
     /// <summary>
@@ -15,7 +20,7 @@ public sealed class SubscriptionOptions : IValidatableObject
 
     /// <summary>
     /// Gets or sets the Subscription API key, which is not the Management API key. It is read for every request, so a
-    /// changed key takes effect without rebuilding the client.
+    /// new key for the same subscription takes effect without a restart.
     /// </summary>
     [Required]
     public string ApiKey { get; set; } = "";
@@ -42,6 +47,8 @@ public sealed class SubscriptionOptions : IValidatableObject
     /// the call. <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> removes the limit.
     /// </remarks>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    internal Uri GetBaseAddress() => new($"{Endpoint.TrimEnd('/')}/v2/subscriptions/{SubscriptionId}");
 
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

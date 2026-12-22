@@ -93,7 +93,7 @@ public static class ServiceCollectionExtensions
     private static TransportRecipe<SubscriptionOptions> Transport(string name) => new(
         HttpClientName: $"Kontent.Ai.Subscription.HttpClient.{name}",
         ResilienceHandlerName: $"subscription_{name}",
-        BaseAddress: options => new Uri($"{options.Endpoint.TrimEnd('/')}/v2/subscriptions/{options.SubscriptionId}"),
+        BaseAddress: options => options.GetBaseAddress(),
         ResilienceEnabled: options => options.EnableResilience,
         Ceiling: (options, _, _) => options.Timeout,
         DefaultPipeline: (pipeline, tuneRetry) => WriteResilience.ConfigureWritePipeline(pipeline, EndpointIdempotency, tuneRetry),

@@ -112,8 +112,10 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         (await provider.GetRequiredService<ISubscriptionClient>().ListDatacentersAsync()).IsSuccess.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task ChangedKey_IsSentWithTheNextRequest()
+    [Theory]
+    [InlineData("Subscription:Endpoint", "https://example.test")]
+    [InlineData("Subscription:SubscriptionId", "7d1b2f0e-5a43-4c57-9d0e-3f1c8a6b2e94")]
+    public async Task Reload_TakesANewKey_UnlessItComesWithAnotherEndpointOrSubscription(string setting, string value)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -136,8 +138,42 @@ public sealed class ServiceCollectionExtensionsTests : IDisposable
         configuration["Subscription:ApiKey"] = "new-key";
         configuration.Reload();
         await client.ListDatacentersAsync();
+        configuration["Subscription:ApiKey"] = "key-for-elsewhere";
+        configuration[setting] = value;
+        configuration.Reload();
+        await client.ListDatacentersAsync();
 
-        keys.Should().Equal("old-key", "new-key");
+        keys.Should().Equal("old-key", "new-key", "new-key");
+    }
+
+    // IHttpClientFactory pools handlers, so the client can get one that was built before the reload.
+    [Fact]
+    public async Task Reload_BeforeTheClientIsCreated_AppliesTheNewKeyToTheNewEndpoint()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Subscription:SubscriptionId"] = TestClient.SubscriptionId,
+                ["Subscription:ApiKey"] = "old-key",
+                ["Subscription:Endpoint"] = "https://example.test",
+            })
+            .Build();
+        _services.AddSingleton<IConfiguration>(configuration);
+        _services.AddSubscriptionClient(subscription =>
+        {
+            subscription.Options.BindConfiguration("Subscription");
+            TestClient.UseHandler(subscription, _http);
+        });
+        var keys = RecordKeys(_http);
+        using var provider = _services.BuildServiceProvider();
+        using var pooled = provider.GetRequiredService<IHttpClientFactory>().CreateClient(DefaultHttpClient);
+
+        configuration["Subscription:ApiKey"] = "new-key";
+        configuration["Subscription:Endpoint"] = "https://manage.kontent.ai";
+        configuration.Reload();
+        await provider.GetRequiredService<ISubscriptionClient>().ListDatacentersAsync();
+
+        keys.Should().Equal("new-key");
     }
 
     [Fact]
