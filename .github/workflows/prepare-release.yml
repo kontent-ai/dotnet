@@ -190,7 +190,8 @@ jobs:
             --base "$GITHUB_REF_NAME" \
             --head "$BRANCH"
 
-          # A push or PR made with this workflow's token starts no other workflow, so CI is started
-          # explicitly. It reports the PR's required checks: build and test take the result of the
-          # commit underneath, and Release guardrails renders the release notes of every new version.
+          # The CI run GitHub creates for a PR made with this workflow's token waits for a maintainer's
+          # approval, so CI is started explicitly. It reports the PR's required checks: build and test
+          # take the result of the commit underneath, and Release guardrails renders the release notes
+          # of every new version.
           gh workflow run ci.yml --ref "$BRANCH"

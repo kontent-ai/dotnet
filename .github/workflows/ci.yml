@@ -5,16 +5,18 @@ on:
     branches: [ main, vnext, 'maintenance/**' ]
   pull_request:
     branches: [ main, vnext, 'maintenance/**' ]
-  # Prepare release dispatches this on its batch branch, because a PR opened by a workflow starts
-  # no workflow of its own.
+  # Prepare release dispatches this on its batch branch, because the run GitHub creates for a PR
+  # opened by a workflow waits for a maintainer's approval.
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A monorepo PR triggers everything, so supersede in-flight runs on the same ref.
+# A monorepo PR triggers everything, so a new push to one supersedes its in-flight run. Pushes to a
+# branch are grouped by commit and never cancel each other: a release batch merged on top of a
+# commit takes that commit's result, and Publish needs one for the commit it ships.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 env:
