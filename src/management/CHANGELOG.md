@@ -15,6 +15,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
   other roles, and the model required it. `SubscriptionUserRoleModel.Codename` is now `string?` and null for
   those roles, so code that reads it may get a new nullable warning. Broken since `9.0.0`.
 
+- **A JSON error body that is not the API's envelope keeps its details.**
+
+  A failed response whose body was JSON but not the API's error envelope, such as a proxy's, was reported as
+  `"Unknown error."`, dropping the status and the body. Its `Error.Message` now carries the HTTP status and the
+  response body, as a non-JSON error body's already did.
+
 - **`AssetReference` docs no longer say asset elements accept `Codename`.**
 
   The Management API rejects a codename in an asset element value with `400`; it takes `Id` or `ExternalId`.

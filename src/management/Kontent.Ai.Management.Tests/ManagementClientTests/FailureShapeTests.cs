@@ -30,6 +30,39 @@ public class FailureShapeTests
     }
 
     [Fact]
+    public async Task NonEnvelopeJsonError_IsReportedWithItsStatusAndBody()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        mock.When($"{MockClientFactory.BaseUrl}/items/codename/x")
+            .Respond(HttpStatusCode.BadGateway, "application/json", """{"error":"upstream unavailable"}""");
+
+        var result = await client.GetContentItemAsync(Reference.ByCodename("x"));
+
+        result.IsSuccess.Should().BeFalse();
+        result.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+        result.Error!.Message.Should().Contain("502").And.Contain("""{"error":"upstream unavailable"}""");
+        result.Error.RequestId.Should().BeNull();
+        result.Error.ErrorCode.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task RateLimitError_KeepsItsMessageDespiteTheCasing()
+    {
+        // The API's 429 body names the property "Message", unlike its other errors.
+        var (client, mock) = MockClientFactory.Create();
+        mock.When($"{MockClientFactory.BaseUrl}/items/codename/x")
+            .Respond(
+                HttpStatusCode.TooManyRequests,
+                "application/json",
+                """{"request_id":"r","error_code":10000,"Message":"API rate limit exceeded."}""");
+
+        var result = await client.GetContentItemAsync(Reference.ByCodename("x"));
+
+        result.Error!.Message.Should().Be("API rate limit exceeded.");
+        result.Error.ErrorCode.Should().Be(10000);
+    }
+
+    [Fact]
     public async Task TransportFailure_IsAFailedResultCarryingTheException()
     {
         var (client, mock) = MockClientFactory.Create();
