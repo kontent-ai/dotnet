@@ -8,6 +8,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+## 20.1.1 (2026-12-22)
+
 ### Security
 
 - **Configuration reloads keep preview and environment caches isolated.**
