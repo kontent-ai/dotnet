@@ -75,7 +75,7 @@ jobs:
 
           # An older branch declares every product at whatever version it had then, so "everything
           # unfinished" could pick up one that was never meant to ship from there.
-          if [ -z "$PRODUCTS" ] && [ "$GITHUB_REF_NAME" != "main" ] && [ "$GITHUB_REF_NAME" != "vnext" ]; then
+          if [[ -z "${PRODUCTS//[[:space:]]/}" ]] && [ "$GITHUB_REF_NAME" != "main" ] && [ "$GITHUB_REF_NAME" != "vnext" ]; then
             echo "::error::Name the products to publish when running from '$GITHUB_REF_NAME'."
             exit 1
           fi
