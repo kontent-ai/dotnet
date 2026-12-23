@@ -85,6 +85,10 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   When a JSON error response lacks a `message` property, `Error.Message` now includes the HTTP status and the raw response body instead of `"Unknown error"`.
 
+- **A success response that cannot be read is reported without its content.**
+
+  When a `2xx` body did not match the SDK's models, `Error.Message` was `"Unknown error"`. When the body was not valid JSON, the message held up to 500 characters of it, and `QueryFailed` logged them. The message now names the cause, such as the missing property, and never quotes the body. The whole body is still in `Content` of the `ApiException` in `Error.Exception`.
+
 - **Requests follow an endpoint or environment changed at run time.**
 
   A client created with a custom endpoint kept calling it after the options named another one. Replacing `ProductionEndpoint` with another custom endpoint or with the default one, or switching `UsePreviewApi` on with a custom endpoint for each mode, sent every later request to the old host without the API key or the environment ID. Requests now go to the endpoint the options name, with its key and environment ID.

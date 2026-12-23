@@ -64,6 +64,10 @@ internal static class RefitApiResponseExtensions
             var headers = apiResponse.Headers;
             var responseSource = ExtractResponseSource(apiResponse);
 
+            // Not an error envelope but content, which has no place in a message that is logged.
+            if (apiResponse is { IsSuccessStatusCode: true, Error: ApiException unreadable })
+                return DeliveryResult.Failure<T>(url, status, UnreadableBody(unreadable), headers, responseSource);
+
             var parsed = await RefitErrorParsing.ParseAsync<Error>(
                 apiResponse.Error,
                 logger is null
@@ -82,6 +86,13 @@ internal static class RefitApiResponseExtensions
             return DeliveryResult.Failure<T>(url, status, error, headers, responseSource);
         }
     }
+
+    private static Error UnreadableBody(ApiException exception) => new()
+    {
+        Message = "The Delivery API returned a success status but its response body could not be read: " +
+                  (exception.InnerException?.Message ?? exception.Message),
+        Exception = exception,
+    };
 
     /// <summary>
     /// Extracts the response source from the <c>X-Cache</c> header.
