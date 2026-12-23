@@ -1,9 +1,11 @@
 using Kontent.Ai.Common;
 using Kontent.Ai.Delivery.Abstractions;
+using Kontent.Ai.Delivery.Api;
 using Kontent.Ai.Delivery.Handlers;
 using Kontent.Ai.Delivery.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Refit;
 
 namespace Kontent.Ai.Delivery.Tests.Handlers;
 
@@ -24,7 +26,7 @@ public class DeliveryAuthenticationHandlerTests
         };
 
         var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         var response = await InvokeSendAsync(handler, request);
 
@@ -44,7 +46,7 @@ public class DeliveryAuthenticationHandlerTests
         };
 
         var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         var response = await InvokeSendAsync(handler, request);
 
@@ -64,7 +66,7 @@ public class DeliveryAuthenticationHandlerTests
         };
 
         var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         var response = await InvokeSendAsync(handler, request);
 
@@ -94,7 +96,7 @@ public class DeliveryAuthenticationHandlerTests
             InnerHandler = new TestHandler()
         };
 
-        var request1 = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request1 = CreateSdkRequest("https://deliver.kontent.ai/items");
         await InvokeSendAsync(handler, request1);
 
         Assert.NotNull(request1.Headers.Authorization);
@@ -102,7 +104,7 @@ public class DeliveryAuthenticationHandlerTests
 
         optionsMonitor.AddNamedOptions(TestClientName, optionsWithoutKey);
 
-        var request2 = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request2 = CreateSdkRequest("https://deliver.kontent.ai/items");
         // Pre-populate with old auth header to simulate request reuse or stale state
         request2.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "old-stale-key");
         await InvokeSendAsync(handler, request2);
@@ -119,7 +121,7 @@ public class DeliveryAuthenticationHandlerTests
         };
 
         var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         var response = await InvokeSendAsync(handler, request);
 
@@ -136,7 +138,7 @@ public class DeliveryAuthenticationHandlerTests
         };
 
         var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, $"https://deliver.kontent.ai/{TestEnvironmentId}/items");
+        var request = CreateSdkRequest($"https://deliver.kontent.ai/{TestEnvironmentId}/items");
 
         var response = await InvokeSendAsync(handler, request);
 
@@ -169,7 +171,7 @@ public class DeliveryAuthenticationHandlerTests
         {
             InnerHandler = new TestHandler()
         };
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         _ = await InvokeSendAsync(handler, request);
 
@@ -188,7 +190,7 @@ public class DeliveryAuthenticationHandlerTests
         };
 
         var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items?system.type=article&limit=5");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items?system.type=article&limit=5");
 
         var response = await InvokeSendAsync(handler, request);
 
@@ -205,10 +207,8 @@ public class DeliveryAuthenticationHandlerTests
         };
 
         var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai")
-        {
-            RequestUri = new Uri("https://deliver.kontent.ai/items", UriKind.Absolute)
-        };
+        var request = CreateSdkRequest("https://deliver.kontent.ai");
+        request.RequestUri = new Uri("https://deliver.kontent.ai/items", UriKind.Absolute);
 
         var response = await InvokeSendAsync(handler, request);
 
@@ -235,7 +235,7 @@ public class DeliveryAuthenticationHandlerTests
         var requestUrl = usePreviewApi
             ? "https://preview-deliver.kontent.ai/items"
             : "https://deliver.kontent.ai/items";
-        var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
+        var request = CreateSdkRequest(requestUrl);
 
         var response = await InvokeSendAsync(handler, request);
 
@@ -309,23 +309,6 @@ public class DeliveryAuthenticationHandlerTests
     }
 
     [Fact]
-    public async Task SendAsync_WithRelativeUri_InjectsEnvironmentId()
-    {
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = TestEnvironmentId
-        };
-
-        var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, new Uri("/items", UriKind.Relative));
-
-        var response = await InvokeSendAsync(handler, request);
-
-        Assert.NotNull(request.RequestUri);
-        Assert.Equal($"/{TestEnvironmentId}/items", request.RequestUri.AbsolutePath);
-    }
-
-    [Fact]
     public async Task SendAsync_WithManagementApiUrl_LeavesUntouched()
     {
         var options = new DeliveryOptions
@@ -342,23 +325,6 @@ public class DeliveryAuthenticationHandlerTests
         Assert.NotNull(request.RequestUri);
         Assert.Equal("manage.kontent.ai", request.RequestUri.Host);
         Assert.Equal($"/{TestEnvironmentId}/content-items", request.RequestUri.AbsolutePath);
-    }
-
-    [Fact]
-    public async Task SendAsync_WithNullRequestUri_SetsBaseUri()
-    {
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = TestEnvironmentId
-        };
-
-        var handler = CreateHandler(options);
-        var request = new HttpRequestMessage(HttpMethod.Get, (Uri?)null);
-
-        var response = await InvokeSendAsync(handler, request);
-
-        Assert.NotNull(request.RequestUri);
-        Assert.Contains("deliver.kontent.ai", request.RequestUri.Host);
     }
 
     [Fact]
@@ -384,8 +350,6 @@ public class DeliveryAuthenticationHandlerTests
     [Fact]
     public async Task SendAsync_WithLogger_EndpointRewrite_LogsRewrite()
     {
-        // Request targets deliver.kontent.ai but configured base is preview-deliver.kontent.ai
-        // This triggers ShouldRewriteUri=true AND host change logging
         var options = new DeliveryOptions
         {
             EnvironmentId = TestEnvironmentId,
@@ -395,7 +359,7 @@ public class DeliveryAuthenticationHandlerTests
 
         var logger = new TestLogger<DeliveryAuthenticationHandler>();
         var handler = CreateHandlerWithLogger(options, logger);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         await InvokeSendAsync(handler, request);
 
@@ -416,7 +380,7 @@ public class DeliveryAuthenticationHandlerTests
 
         var logger = new TestLogger<DeliveryAuthenticationHandler>();
         var handler = CreateHandlerWithLogger(options, logger);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://preview-deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://preview-deliver.kontent.ai/items");
 
         await InvokeSendAsync(handler, request);
 
@@ -435,7 +399,7 @@ public class DeliveryAuthenticationHandlerTests
 
         var logger = new TestLogger<DeliveryAuthenticationHandler>();
         var handler = CreateHandlerWithLogger(options, logger);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         await InvokeSendAsync(handler, request);
 
@@ -453,7 +417,7 @@ public class DeliveryAuthenticationHandlerTests
 
         var logger = new TestLogger<DeliveryAuthenticationHandler>();
         var handler = CreateHandlerWithLogger(options, logger);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/items");
+        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         await InvokeSendAsync(handler, request);
 
@@ -469,6 +433,13 @@ public class DeliveryAuthenticationHandlerTests
         var monitor = new TestOptionsMonitor<DeliveryOptions>(options);
         monitor.AddNamedOptions(TestClientName, options);
         return new MonitorBackedOptionsAccessor<DeliveryOptions>(monitor, TestClientName);
+    }
+
+    private static HttpRequestMessage CreateSdkRequest(string uri)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Options.Set(new HttpRequestOptionsKey<Type>(HttpRequestMessageOptions.InterfaceType), typeof(IDeliveryApi));
+        return request;
     }
 
     private static DeliveryAuthenticationHandler CreateHandlerWithLogger(

@@ -18,6 +18,14 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   A failed query logged `QueryFailed` and then `QueryCompleted` (event ID `1001`). It now logs only `QueryFailed`, and `QueryCompleted` means the query succeeded. The elapsed time that `QueryCompleted` reported for a failure is on `QueryFailed` as `ElapsedMs`, so the message text of that event changed. A log query that counts every request by `QueryCompleted` should count both events.
 
+- **The SDK's named `HttpClient` authenticates only the SDK's own requests.**
+
+  The authentication handler now recognizes the SDK's requests by a marker on the request instead of by host. A request your application sends itself through the SDK's named `HttpClient` no longer receives the API key and environment ID when it targets the Delivery API; requests to other hosts never did. Use `IDeliveryClient`, or an `HttpClient` of your own with its own `Authorization` header.
+
+  An `Authorization` header your application sets on such a request is removed. A handler that runs before the SDK's handlers and sends a copy of an SDK request without its `HttpRequestMessage.Options` sends it with no API key and no environment ID.
+
+  The handler also sends every SDK request to the endpoint the options name. A `BaseAddress` set through `delivery.HttpClient`, or a host rewritten by a handler that runs before the SDK's handlers, is ignored. A test suite that pointed the SDK at a mock server that way now reaches the live API with the configured key. Set `ProductionEndpoint` and `PreviewEndpoint`, or call `UseCustomEndpoint`, instead.
+
 ### Fixed
 
 - **Cache fills and pagination preserve the original query settings.**
@@ -39,6 +47,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 - **JSON errors from proxies retain their diagnostic details.**
 
   When a JSON error response lacks a `message` property, `Error.Message` now includes the HTTP status and the raw response body instead of `"Unknown error"`.
+
+- **Requests follow an endpoint or environment changed at run time.**
+
+  A client created with a custom endpoint kept calling it after the options named another one. Replacing `ProductionEndpoint` with another custom endpoint or with the default one, or switching `UsePreviewApi` on with a custom endpoint for each mode, sent every later request to the old host without the API key or the environment ID. Requests now go to the endpoint the options name, with its key and environment ID.
+
+  A retry of an uncached request reused the address of the attempt before it. If `EnvironmentId` was reloaded between two attempts, the retry went to `/{new}/{old}/items`; after a redirect it went to the redirect's path. Each attempt now builds its address from the current options alone. The retries of a cache fill keep the options the fill started with, as before.
 
 ## 20.1.1 (2026-12-22)
 
