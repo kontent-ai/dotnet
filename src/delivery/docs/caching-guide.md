@@ -174,7 +174,7 @@ services.AddDeliveryClient("production", delivery =>
 
 #### Advanced Memory Cache Configuration
 
-The SDK uses the application's `IMemoryCache`, so its options apply. Under a `SizeLimit` every entry the SDK writes counts as one unit, so the limit bounds the number of cached responses rather than their bytes:
+The SDK uses the application's `IMemoryCache`, so its options apply. Under a `SizeLimit` every cached response counts as one unit, so the limit bounds the number of responses rather than their bytes. It does not bound tag markers, the tag data kept in memory for each dependency key that was looked up or invalidated: they count as zero and stay until the tag duration ends, ten days by default.
 
 ```csharp
 services.AddMemoryCache(options =>
@@ -1317,7 +1317,7 @@ After changing `DefaultRenditionPreset` or `CustomAssetDomain`, purge the memory
 **Solutions**:
 
 1. **Use hybrid cache** instead of memory cache
-2. **Configure a size limit** - every entry the SDK writes counts as one unit, so this bounds the number of cached responses:
+2. **Configure a size limit** - every cached response counts as one unit, so this bounds the number of responses, but not the [tag markers](#advanced-memory-cache-configuration) kept for their dependency keys:
 ```csharp
 services.AddMemoryCache(options =>
 {
