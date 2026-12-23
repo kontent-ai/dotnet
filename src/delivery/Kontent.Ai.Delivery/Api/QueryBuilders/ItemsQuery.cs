@@ -122,11 +122,11 @@ internal sealed class ItemsQuery<TModel>(
             policy,
             mode => CacheKeyBuilder.BuildItemsKey(parameters, filters, mode is CacheStorageMode.RawJson ? null : typeof(TModel)),
             (options, token) => FetchAsync(parameters, filters, policy, options, token),
-            HydrateAsync,
+            Hydrate,
             new(
                 CachedRawItemsPayload.FromListing,
-                (payload, token) => new(CachePayloadHelper.RehydrateListingAsync<TModel>(
-                    payload, contentDeserializer, contentItemMapper, IsDynamicModel, defaultRenditionPreset, customAssetDomain, logger, token))),
+                (payload, token) => CachePayloadHelper.RehydrateListing<TModel>(
+                    payload, contentDeserializer, contentItemMapper, IsDynamicModel, defaultRenditionPreset, customAssetDomain, logger, token)),
             cancellationToken).ConfigureAwait(false);
 
         if (!result.IsSuccess || !result.Value.HasNextPage)
@@ -164,7 +164,7 @@ internal sealed class ItemsQuery<TModel>(
             async token =>
             {
                 var result = await FetchAsync(parameters, filters, policy, null, token).ConfigureAwait(false);
-                return await result.HydrateAsync((page, ct) => hydrate(page, NextPage(page), ct), token).ConfigureAwait(false);
+                return result.Hydrate((page, ct) => hydrate(page, NextPage(page), ct), token);
             },
             cancellationToken);
 
@@ -192,7 +192,7 @@ internal sealed class ItemsQuery<TModel>(
             [.. ResponseDependencyExtractor.Extract(page.Items, page.ModularContent), DeliveryCacheDependencies.ItemsListScope]);
     }
 
-    private async ValueTask<DeliveryItemListingResponse<TModel>> HydrateAsync(
+    private DeliveryItemListingResponse<TModel> Hydrate(
         DeliveryItemListingResponse<TModel> page,
         CancellationToken cancellationToken)
     {
@@ -200,8 +200,8 @@ internal sealed class ItemsQuery<TModel>(
         {
             foreach (var item in page.Items)
             {
-                await contentItemMapper.CompleteItemAsync(
-                    item, page.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken).ConfigureAwait(false);
+                contentItemMapper.CompleteItem(
+                    item, page.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
             }
         }
 

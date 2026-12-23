@@ -8,13 +8,13 @@ internal sealed class LinkedItemResolver(
     ContentDeserializer deserializer,
     ILogger<LinkedItemResolver>? logger = null)
 {
-    public async Task<object?> ResolveAsync(
+    public object? Resolve(
         string codename,
         MappingContext context,
-        Func<IContentItem, Type, MappingContext, Task> hydrateContentItemAsync)
+        Action<IContentItem, Type, MappingContext> hydrateContentItem)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(hydrateContentItemAsync);
+        ArgumentNullException.ThrowIfNull(hydrateContentItem);
         context.CancellationToken.ThrowIfCancellationRequested();
 
         if (context.ModularContent is null ||
@@ -52,7 +52,7 @@ internal sealed class LinkedItemResolver(
 
         try
         {
-            await hydrateContentItemAsync(contentItem, modelType, context).ConfigureAwait(false);
+            hydrateContentItem(contentItem, modelType, context);
             context.ResolvedItems[codename] = contentItem;
             return contentItem;
         }

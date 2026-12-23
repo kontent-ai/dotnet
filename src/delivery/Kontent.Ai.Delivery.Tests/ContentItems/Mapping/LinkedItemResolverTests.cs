@@ -8,7 +8,7 @@ namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 public sealed class LinkedItemResolverTests
 {
     [Fact]
-    public async Task LinkedItemResolver_CircularReference_ReturnsSameInstance()
+    public void LinkedItemResolver_CircularReference_ReturnsSameInstance()
     {
         var resolver = CreateResolver();
         var inProgressInstance = new object();
@@ -30,16 +30,16 @@ public sealed class LinkedItemResolverTests
         };
         context.ItemsBeingHydrated["on_roasts"] = inProgressInstance;
 
-        var result = await resolver.ResolveAsync(
+        var result = resolver.Resolve(
             "on_roasts",
             context,
-            static (_, _, _) => Task.CompletedTask);
+            static (_, _, _) => { });
 
         Assert.Same(inProgressInstance, result);
     }
 
     [Fact]
-    public async Task LinkedItemResolver_MissingModularContent_ReturnsNullWithoutThrow()
+    public void LinkedItemResolver_MissingModularContent_ReturnsNullWithoutThrow()
     {
         var resolver = CreateResolver();
         var context = new MappingContext
@@ -48,10 +48,10 @@ public sealed class LinkedItemResolverTests
             CancellationToken = CancellationToken.None
         };
 
-        var result = await resolver.ResolveAsync(
+        var result = resolver.Resolve(
             "missing_item",
             context,
-            static (_, _, _) => Task.CompletedTask);
+            static (_, _, _) => { });
 
         Assert.Null(result);
     }

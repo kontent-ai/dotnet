@@ -60,9 +60,9 @@ internal sealed class DynamicItemQuery(
     }
 
     public Task<IDeliveryResult<DeliveryItemResponse>> ExecuteAsync(CancellationToken cancellationToken = default) =>
-        _inner.ExecuteUncachedAsync(RuntimeTypeAsync, cancellationToken);
+        _inner.ExecuteUncachedAsync(RuntimeType, cancellationToken);
 
-    private async ValueTask<DeliveryItemResponse> RuntimeTypeAsync(
+    private DeliveryItemResponse RuntimeType(
         DeliveryItemResponse<IDynamicElements> response,
         CancellationToken cancellationToken)
     {
@@ -72,12 +72,12 @@ internal sealed class DynamicItemQuery(
 
         if (dynamicItem is IRawContentItem rawContentItem && rawContentItem.RawItemJson.HasValue)
         {
-            item = await contentItemMapper.TryRuntimeTypeItemAsync(
+            item = contentItemMapper.TryRuntimeTypeItem(
                 rawContentItem.RawItemJson.Value,
                 modularContent,
                 defaultRenditionPreset,
                 customAssetDomain,
-                cancellationToken).ConfigureAwait(false) ?? dynamicItem;
+                cancellationToken) ?? dynamicItem;
         }
 
         return new DeliveryItemResponse { Item = item, ModularContent = modularContent };

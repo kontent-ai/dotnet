@@ -78,7 +78,7 @@ internal static class CachePayloadHelper
     /// <summary>
     /// Rehydrates a single content item from a cached raw JSON payload.
     /// </summary>
-    internal static async Task<ContentItem<TModel>> RehydrateItemAsync<TModel>(
+    internal static ContentItem<TModel> RehydrateItem<TModel>(
         CachedRawItemsPayload payload,
         ContentDeserializer contentDeserializer,
         ContentItemMapper contentItemMapper,
@@ -100,13 +100,12 @@ internal static class CachePayloadHelper
         if (!isDynamicModel)
         {
             var modularContent = ParseModularContent(payload.ModularContentJson, logger);
-            await contentItemMapper.CompleteItemAsync(
+            contentItemMapper.CompleteItem(
                     item,
                     modularContent,
                     defaultRenditionPreset,
                     customAssetDomain,
-                    cancellationToken)
-                .ConfigureAwait(false);
+                    cancellationToken);
         }
 
         return item;
@@ -115,7 +114,7 @@ internal static class CachePayloadHelper
     /// <summary>
     /// Rehydrates a listing response from a cached raw JSON payload.
     /// </summary>
-    internal static async Task<DeliveryItemListingResponse<TModel>> RehydrateListingAsync<TModel>(
+    internal static DeliveryItemListingResponse<TModel> RehydrateListing<TModel>(
         CachedRawItemsPayload payload,
         ContentDeserializer contentDeserializer,
         ContentItemMapper contentItemMapper,
@@ -140,13 +139,12 @@ internal static class CachePayloadHelper
 
             if (!isDynamicModel)
             {
-                await contentItemMapper.CompleteItemAsync(
+                contentItemMapper.CompleteItem(
                         item,
                         modularContent,
                         defaultRenditionPreset,
                         customAssetDomain,
-                        cancellationToken)
-                    .ConfigureAwait(false);
+                        cancellationToken);
             }
 
             items.Add(item);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.ContentItems.RichText.Resolution;
 using Kontent.Ai.Delivery.Generated;
@@ -117,6 +118,37 @@ public class RichTextPipelineTests
         }
     }
 
+    [Theory]
+    [InlineData("intro", new[] { "intro" })]
+    [InlineData("body", new[] { "intro", "body" })]
+    public async Task GetItems_CancelledDuringHydration_StopsBeforeTheNextElementOrItem(string cancelAfter, string[] expected)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var hydration = new Hydration(cancelAfter, cancellation);
+        CancellingPage.Hydration.Value = hydration;
+        var client = CreateListingClient();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.GetItems<CancellingPage>().ExecuteAsync(cancellation.Token));
+
+        Assert.Equal(expected, hydration.Mapped);
+    }
+
+    [Theory]
+    [InlineData("intro", new[] { "intro" })]
+    [InlineData("body", new[] { "intro", "body" })]
+    public async Task GetItems_Dynamic_CancelledDuringHydration_StopsBeforeTheNextElementOrItem(string cancelAfter, string[] expected)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var hydration = new Hydration(cancelAfter, cancellation);
+        CancellingPage.Hydration.Value = hydration;
+        var client = CreateListingClient();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetItems().ExecuteAsync(cancellation.Token));
+
+        Assert.Equal(expected, hydration.Mapped);
+    }
+
     private static async Task<Dictionary<string, string>> RenderEachAloneAsync()
     {
         var client = await CreateClientAsync();
@@ -169,6 +201,52 @@ public class RichTextPipelineTests
             """;
     }
 
+    private static IDeliveryClient CreateListingClient()
+    {
+        var env = Guid.NewGuid().ToString();
+        var mock = new MockHttpMessageHandler();
+        mock.When($"https://deliver.kontent.ai/{env}/items").Respond("application/json", JsonSerializer.Serialize(new
+        {
+            items = new[] { Page("first"), Page("second") },
+            modular_content = new { },
+            pagination = new { skip = 0, limit = 0, count = 2, next_page = "" },
+        }));
+
+        var services = new ServiceCollection();
+        services.AddSingleton<ITypeProvider, CancellingPageProvider>();
+        services.AddDeliveryClient(
+            new DeliveryOptions { EnvironmentId = env },
+            d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock));
+        return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
+
+        static object Page(string codename) => new
+        {
+            system = new
+            {
+                id = Guid.NewGuid(),
+                name = codename,
+                codename,
+                language = "default",
+                type = "page",
+                collection = "default",
+                last_modified = "2024-01-01T00:00:00Z",
+                workflow = "default",
+                workflow_step = "published",
+            },
+            elements = new { intro = RichText("Intro"), body = RichText("Body") },
+        };
+
+        static object RichText(string name) => new
+        {
+            type = "rich_text",
+            name,
+            images = new { },
+            links = new { },
+            modular_content = Array.Empty<string>(),
+            value = "<p>Text</p>",
+        };
+    }
+
     private static async Task<IDeliveryClient> CreateClientAsync() =>
         CreateClient(await Task.WhenAll(Articles.Select(async article => (
             article.Codename,
@@ -187,5 +265,51 @@ public class RichTextPipelineTests
             new DeliveryOptions { EnvironmentId = env },
             d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock));
         return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
+    }
+
+    private sealed class Hydration(string cancelAfter, CancellationTokenSource cancellation)
+    {
+        public List<string> Mapped { get; } = [];
+
+        public void OnMapped(string element)
+        {
+            Mapped.Add(element);
+            if (element == cancelAfter)
+                cancellation.Cancel();
+        }
+    }
+
+    private sealed class CancellingPage
+    {
+        public static readonly AsyncLocal<Hydration?> Hydration = new();
+
+        [JsonPropertyName("intro")]
+        public IRichTextContent? Intro
+        {
+            get;
+            set
+            {
+                field = value;
+                Hydration.Value?.OnMapped("intro");
+            }
+        }
+
+        [JsonPropertyName("body")]
+        public IRichTextContent? Body
+        {
+            get;
+            set
+            {
+                field = value;
+                Hydration.Value?.OnMapped("body");
+            }
+        }
+    }
+
+    private sealed class CancellingPageProvider : ITypeProvider
+    {
+        public Type? GetType(string contentType) => contentType == "page" ? typeof(CancellingPage) : null;
+
+        public string? GetCodename(Type contentType) => contentType == typeof(CancellingPage) ? "page" : null;
     }
 }

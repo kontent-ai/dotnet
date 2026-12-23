@@ -6,7 +6,7 @@ namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 
 /// <summary>
 /// Concrete implementation of <see cref="IDynamicItemsQuery"/> using the modernized Result pattern.
-/// Supports runtime type resolution via <see cref="ContentItemMapper.TryRuntimeTypeItemAsync"/>.
+/// Supports runtime type resolution via <see cref="ContentItemMapper.TryRuntimeTypeItem"/>.
 /// </summary>
 /// <remarks>
 /// Cache support is intentionally omitted as the runtime-typed result type varies per item.
@@ -104,19 +104,19 @@ internal sealed class DynamicItemsQuery(
     }
 
     public Task<IDeliveryResult<IDeliveryItemListingResponse>> ExecuteAsync(CancellationToken cancellationToken = default) =>
-        _inner.ExecuteUncachedAsync<IDeliveryItemListingResponse>(ConvertPageAsync, cancellationToken);
+        _inner.ExecuteUncachedAsync<IDeliveryItemListingResponse>(ConvertPage, cancellationToken);
 
-    private async ValueTask<IDeliveryItemListingResponse> ConvertPageAsync(
+    private IDeliveryItemListingResponse ConvertPage(
         DeliveryItemListingResponse<IDynamicElements> page,
         Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemListingResponse>>>? nextPage,
         CancellationToken cancellationToken)
     {
-        var runtimeTypedItems = await contentItemMapper.RuntimeTypeItemsAsync(
+        var runtimeTypedItems = contentItemMapper.RuntimeTypeItems(
             page.Items,
             page.ModularContent,
             defaultRenditionPreset,
             customAssetDomain,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
 
         return new DynamicDeliveryItemListingResponse
         {

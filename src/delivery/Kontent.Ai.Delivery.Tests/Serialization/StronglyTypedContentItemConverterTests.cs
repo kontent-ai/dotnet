@@ -11,7 +11,7 @@ namespace Kontent.Ai.Delivery.Tests.Serialization;
 ///
 /// Note: The converter creates an empty model instance with system attributes
 /// and RawItemJson preserved. All property values (simple and complex) are
-/// populated later by ContentItemMapper.CompleteItemAsync().
+/// populated later by ContentItemMapper.CompleteItem().
 /// </summary>
 public class StronglyTypedContentItemConverterTests
 {
@@ -133,7 +133,7 @@ public class StronglyTypedContentItemConverterTests
         var result = JsonSerializer.Deserialize<ContentItem<Article>>(SimpleArticleJson, options);
 
         // Assert - Elements instance is created but properties are null
-        // (ContentItemMapper will populate them during CompleteItemAsync)
+        // (ContentItemMapper will populate them during CompleteItem)
         Assert.NotNull(result);
         Assert.NotNull(result.Elements);
         Assert.Null(result.Elements.Title);

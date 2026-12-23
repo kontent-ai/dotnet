@@ -204,9 +204,9 @@ internal static class DeliveryResult
     /// <see cref="Map"/> for hydration, which runs the application's models. What it throws becomes a failed result that
     /// keeps the status and headers of the response, as for a body that cannot be deserialized. Cancellation is still thrown.
     /// </summary>
-    public static async Task<IDeliveryResult<TOut>> HydrateAsync<TIn, TOut>(
+    public static IDeliveryResult<TOut> Hydrate<TIn, TOut>(
         this IDeliveryResult<TIn> source,
-        Func<TIn, CancellationToken, ValueTask<TOut>> hydrate,
+        Func<TIn, CancellationToken, TOut> hydrate,
         CancellationToken cancellationToken,
         IReadOnlyList<string>? dependencyKeys = null)
     {
@@ -215,7 +215,7 @@ internal static class DeliveryResult
 
         try
         {
-            var value = await hydrate(source.Value, cancellationToken).ConfigureAwait(false);
+            var value = hydrate(source.Value, cancellationToken);
             return With(source, value, dependencyKeys ?? source.DependencyKeys);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !FatalExceptions.IsFatal(ex))

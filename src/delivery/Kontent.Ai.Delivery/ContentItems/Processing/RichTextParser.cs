@@ -20,12 +20,14 @@ internal sealed class RichTextParser(
     /// <summary>
     /// Converts a rich text element to structured content.
     /// </summary>
-    internal async Task<IRichTextContent> ConvertAsync(
+    internal IRichTextContent Convert(
         IRichTextElementValue element,
-        Func<string, Task<object?>> getLinkedItem,
+        Func<string, object?> getLinkedItem,
         CancellationToken cancellationToken = default)
     {
-        using var document = await parser.ParseDocumentAsync(element.Value, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        using var document = parser.ParseDocument(element.Value);
 
         if (document.Body is null)
         {
@@ -40,7 +42,7 @@ internal sealed class RichTextParser(
         foreach (var childNode in document.Body.ChildNodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var block = await ParseNodeAsync(childNode, element, getLinkedItem, currentDepth: 0, cancellationToken).ConfigureAwait(false);
+            var block = ParseNode(childNode, element, getLinkedItem, currentDepth: 0, cancellationToken);
             if (block is not null)
                 blocks.Add(block);
         }
@@ -48,10 +50,10 @@ internal sealed class RichTextParser(
         return new RichTextContent(blocks);
     }
 
-    private async Task<IRichTextBlock?> ParseNodeAsync(
+    private IRichTextBlock? ParseNode(
         INode node,
         IRichTextElementValue element,
-        Func<string, Task<object?>> getLinkedItem,
+        Func<string, object?> getLinkedItem,
         int currentDepth,
         CancellationToken cancellationToken)
     {
@@ -69,17 +71,17 @@ internal sealed class RichTextParser(
         {
             // Parse special Kontent.ai elements
             IElement { TagName: "OBJECT" } el
-                => await ParseEmbeddedContentAsync(el, getLinkedItem).ConfigureAwait(false),
+                => ParseEmbeddedContent(el, getLinkedItem),
 
             IElement { TagName: "FIGURE" } el when TryGetInlineImage(el, element, out var image)
                 => image,
 
             IElement { TagName: "A" } el when TryGetItemId(el, out var itemId)
-                => await ParseContentItemLinkAsync(el, itemId, element, getLinkedItem, currentDepth, cancellationToken).ConfigureAwait(false),
+                => ParseContentItemLink(el, itemId, element, getLinkedItem, currentDepth, cancellationToken),
 
             // Parse all HTML elements into structured tree
             IElement el
-                => await ParseHtmlElementAsync(el, element, getLinkedItem, currentDepth, cancellationToken).ConfigureAwait(false),
+                => ParseHtmlElement(el, element, getLinkedItem, currentDepth, cancellationToken),
 
             // Text nodes become TextNode leaf blocks.
             IText text when !string.IsNullOrEmpty(text.TextContent)
@@ -90,7 +92,7 @@ internal sealed class RichTextParser(
     }
 
 
-    private async Task<IRichTextBlock?> ParseEmbeddedContentAsync(IElement element, Func<string, Task<object?>> getLinkedItem)
+    private IRichTextBlock? ParseEmbeddedContent(IElement element, Func<string, object?> getLinkedItem)
     {
         var codename = element.GetAttribute("data-codename");
         if (string.IsNullOrEmpty(codename))
@@ -104,7 +106,7 @@ internal sealed class RichTextParser(
                 $"Element HTML: {element.OuterHtml}");
         }
 
-        var contentItem = await getLinkedItem(codename).ConfigureAwait(false);
+        var contentItem = getLinkedItem(codename);
 
         // ContentItem<T> implements IEmbeddedContent<T>, so we can cast directly
         // If content item couldn't be resolved (depth limit, etc.), return null
@@ -121,11 +123,11 @@ internal sealed class RichTextParser(
         return embeddedContent;
     }
 
-    private async Task<IRichTextBlock> ParseContentItemLinkAsync(
+    private ContentItemLink ParseContentItemLink(
         IElement anchorElement,
         Guid itemId,
         IRichTextElementValue elementValue,
-        Func<string, Task<object?>> getLinkedItem,
+        Func<string, object?> getLinkedItem,
         int currentDepth,
         CancellationToken cancellationToken)
     {
@@ -135,7 +137,7 @@ internal sealed class RichTextParser(
         foreach (var childNode in anchorElement.ChildNodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var childBlock = await ParseNodeAsync(childNode, elementValue, getLinkedItem, currentDepth + 1, cancellationToken).ConfigureAwait(false);
+            var childBlock = ParseNode(childNode, elementValue, getLinkedItem, currentDepth + 1, cancellationToken);
             if (childBlock is not null)
                 children.Add(childBlock);
         }
@@ -148,10 +150,10 @@ internal sealed class RichTextParser(
         return new ContentItemLink(itemId, metadata, children, attributes);
     }
 
-    private async Task<IRichTextBlock> ParseHtmlElementAsync(
+    private HtmlNode ParseHtmlElement(
         IElement element,
         IRichTextElementValue elementValue,
-        Func<string, Task<object?>> getLinkedItem,
+        Func<string, object?> getLinkedItem,
         int currentDepth,
         CancellationToken cancellationToken)
     {
@@ -159,7 +161,7 @@ internal sealed class RichTextParser(
         foreach (var childNode in element.ChildNodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var childBlock = await ParseNodeAsync(childNode, elementValue, getLinkedItem, currentDepth + 1, cancellationToken).ConfigureAwait(false);
+            var childBlock = ParseNode(childNode, elementValue, getLinkedItem, currentDepth + 1, cancellationToken);
             if (childBlock is not null)
                 children.Add(childBlock);
         }

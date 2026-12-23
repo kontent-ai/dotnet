@@ -70,26 +70,26 @@ internal sealed class DynamicEnumerateItemsQuery(
     }
 
     public Task<IDeliveryResult<IDeliveryItemsFeedResponse>> ExecuteAsync(CancellationToken cancellationToken = default) =>
-        _inner.ExecuteAsync<IDeliveryItemsFeedResponse>(continuationToken: null, ConvertPageAsync, cancellationToken);
+        _inner.ExecuteAsync<IDeliveryItemsFeedResponse>(continuationToken: null, ConvertPage, cancellationToken);
 
     public Task<IDeliveryResult<IDeliveryItemsFeedResponse>> ExecuteAsync(string continuationToken, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(continuationToken);
 
-        return _inner.ExecuteAsync<IDeliveryItemsFeedResponse>(continuationToken, ConvertPageAsync, cancellationToken);
+        return _inner.ExecuteAsync<IDeliveryItemsFeedResponse>(continuationToken, ConvertPage, cancellationToken);
     }
 
-    private async ValueTask<IDeliveryItemsFeedResponse> ConvertPageAsync(
+    private IDeliveryItemsFeedResponse ConvertPage(
         DeliveryItemsFeedResponse<IDynamicElements> page,
         Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse>>>? nextPage,
         CancellationToken cancellationToken)
     {
-        var runtimeTypedItems = await contentItemMapper.RuntimeTypeItemsAsync(
+        var runtimeTypedItems = contentItemMapper.RuntimeTypeItems(
             page.Items,
             page.ModularContent,
             defaultRenditionPreset,
             customAssetDomain,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
 
         return new DynamicDeliveryItemsFeedResponse
         {
@@ -104,7 +104,7 @@ internal sealed class DynamicEnumerateItemsQuery(
         LoggedDeliveryEnumeration.Create<IContentItem, IDeliveryItemsFeedResponse>(
             "ItemsFeed",
             logger,
-            () => _inner.StartWalk<IDeliveryItemsFeedResponse>(ConvertPageAsync),
+            () => _inner.StartWalk<IDeliveryItemsFeedResponse>(ConvertPage),
             static response => new DeliveryPage<IContentItem>
             {
                 Items = response.Items,
