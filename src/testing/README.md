@@ -36,8 +36,9 @@ differs per product is not a guard rail.
 
 `Http/` holds one test file per `src/common/Http` file: `HttpRetryPredicatesTests`,
 `HttpRetryDelayTests`, `SdkTrackingHeadersTests`, `DefaultResilienceTests`, `WriteResilienceTests`,
-`HttpClientTimeoutsTests`. Each product's test project includes the files for the source files its
-product compiles - Management takes the predicates, tracking headers and write pipeline, because it
+`HttpClientTimeoutsTests`, `ResponseBufferingHandlerTests`. Each product's test project includes the
+files for the source files its product compiles - Management takes the predicates, tracking headers,
+response buffering and write pipeline, because it
 compiles neither the read-side delay and pipeline nor the timeout rule - so the same assertions run against each
 assembly's own copy, and a change to shared code cannot pass one product's suite while breaking
 another's.

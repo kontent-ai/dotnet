@@ -129,7 +129,7 @@ Names are compared ordinally. A client needing different credentials — a subsc
 | `ApiKey` | Yes | — | A Management API key for environment-scoped endpoints, or a **Subscription API key** for subscription-scoped ones. They are different keys — see [subscription-scoped operations](administration.md#subscription-scoped-operations). |
 | `SubscriptionId` | For subscription endpoints | — | The subscription GUID. Required only for subscription-scoped endpoints such as user management. |
 | `EnableResilience` | No | `true` | Toggles the built-in retry/backoff pipeline without uninstalling it. |
-| `Timeout` | No | `30 minutes` | Ceiling on one HTTP request up to its response headers, covering every retry attempt and the waits between them. |
+| `Timeout` | No | `30 minutes` | Ceiling on one HTTP request, covering every retry attempt, the waits between them and the response body. |
 | `Endpoint` | No | `https://manage.kontent.ai` | The Management API base address. Override only when targeting a non-production endpoint. |
 
 Options are validated on use. A missing `ApiKey`, a malformed identifier, or neither `EnvironmentId` nor
@@ -200,9 +200,8 @@ Two clocks bound a request:
   retry it re-uploads the same bytes. `ConfigureResilience` can add one, but it replaces the whole
   pipeline, so a pipeline with only a timeout has no retries.
 - **Per request** — `ManagementOptions.Timeout`, covering every attempt of one HTTP request and the
-  waits between them, up to the response headers; reading the response body is bounded only by your
-  `CancellationToken`. A listing that walks several pages gets it once per page. Defaults to
-  **30 minutes**, sized against the 2 GB asset limit.
+  waits between them, response body included. A listing that walks several pages gets it once per page.
+  Defaults to **30 minutes**, sized against the 2 GB asset limit.
 
 Prefer `Timeout` for changing the budget; replacing the pipeline is not the way to set one. Use
 `Timeout.InfiniteTimeSpan` to be bounded only by your `CancellationToken`. `Timeout` outranks
