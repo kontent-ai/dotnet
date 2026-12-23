@@ -1,0 +1,369 @@
+{
+  "items": [
+    {
+      "system": {
+        "id": "fbb46a9c-e5e4-5578-9c2b-9c1006c93578",
+        "name": "Brewing at home",
+        "codename": "brewing_at_home",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Brewing at home"
+        },
+        "summary": {
+          "type": "text",
+          "name": "Summary",
+          "value": "What you need for a good cup."
+        },
+        "post_date": {
+          "type": "date_time",
+          "name": "Post date",
+          "value": "2026-08-01T08:30:00Z",
+          "display_timezone": "Europe/Prague"
+        },
+        "personas": {
+          "type": "taxonomy",
+          "name": "Personas",
+          "taxonomy_group": "personas",
+          "value": [
+            {
+              "name": "Coffee lover",
+              "codename": "coffee_lover"
+            },
+            {
+              "name": "Barista",
+              "codename": "barista"
+            }
+          ]
+        },
+        "teaser_image": {
+          "type": "asset",
+          "name": "Teaser image",
+          "value": [
+            {
+              "name": "brewing.jpg",
+              "description": "A pour-over in progress",
+              "type": "image/jpeg",
+              "size": 121946,
+              "url": "https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/15074dc6-dedc-5696-8499-e397ad04a47b/brewing.jpg",
+              "width": 1200,
+              "height": 800,
+              "renditions": {
+                "default": {
+                  "rendition_id": "cf53fe3f-a5e3-54b9-9f62-d0a0a538e06e",
+                  "preset_id": "910a5986-3727-5fe4-8715-c4935d389da2",
+                  "width": 600,
+                  "height": 300,
+                  "query": "w=600&h=300&fit=clip&rect=0,0,1200,600"
+                }
+              }
+            }
+          ]
+        },
+        "body_copy": {
+          "type": "rich_text",
+          "name": "Body Copy",
+          "images": {
+            "cd907917-02d3-53e5-b306-7dcdb9393ca3": {
+              "image_id": "cd907917-02d3-53e5-b306-7dcdb9393ca3",
+              "description": "A gooseneck kettle",
+              "url": "https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/34559ac5-86da-54df-882f-34d9dc443d62/kettle.jpg",
+              "width": 1200,
+              "height": 800
+            }
+          },
+          "links": {
+            "1035685e-57dc-54d7-be67-91a83f19747a": {
+              "codename": "cold_brew_at_home",
+              "type": "article",
+              "url_slug": "cold-brew-at-home"
+            }
+          },
+          "modular_content": [
+            "nd9b7149b_da3e_0181_9d9e_102e14a9305d"
+          ],
+          "value": "<p>Heat the water, or make a <a data-item-id=\"1035685e-57dc-54d7-be67-91a83f19747a\" href=\"\">cold brew</a>.</p>\n<figure data-asset-id=\"cd907917-02d3-53e5-b306-7dcdb9393ca3\" data-image-id=\"cd907917-02d3-53e5-b306-7dcdb9393ca3\"><img src=\"https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/34559ac5-86da-54df-882f-34d9dc443d62/kettle.jpg\" data-asset-id=\"cd907917-02d3-53e5-b306-7dcdb9393ca3\" data-image-id=\"cd907917-02d3-53e5-b306-7dcdb9393ca3\" alt=\"A gooseneck kettle\"></figure>\n<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"component\" data-codename=\"nd9b7149b_da3e_0181_9d9e_102e14a9305d\"></object>"
+        },
+        "related_articles": {
+          "type": "modular_content",
+          "name": "Related articles",
+          "value": [
+            "water_quality"
+          ]
+        },
+        "url_pattern": {
+          "type": "url_slug",
+          "name": "URL pattern",
+          "value": "brewing-at-home"
+        }
+      }
+    },
+    {
+      "system": {
+        "id": "1035685e-57dc-54d7-be67-91a83f19747a",
+        "name": "Cold brew at home",
+        "codename": "cold_brew_at_home",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Cold brew at home"
+        },
+        "personas": {
+          "type": "taxonomy",
+          "name": "Personas",
+          "taxonomy_group": "personas",
+          "value": []
+        },
+        "body_copy": {
+          "type": "rich_text",
+          "name": "Body Copy",
+          "images": {},
+          "links": {},
+          "modular_content": [
+            "water_quality"
+          ],
+          "value": "<p>Coarse grind, cold water, twelve hours.</p>\n<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"link\" data-codename=\"water_quality\"></object>"
+        },
+        "related_articles": {
+          "type": "modular_content",
+          "name": "Related articles",
+          "value": [
+            "water_quality"
+          ]
+        },
+        "url_pattern": {
+          "type": "url_slug",
+          "name": "URL pattern",
+          "value": "cold-brew-at-home"
+        }
+      }
+    }
+  ],
+  "modular_content": {
+    "nd9b7149b_da3e_0181_9d9e_102e14a9305d": {
+      "system": {
+        "id": "d9b7149b-da3e-0181-9d9e-102e14a9305d",
+        "name": "d9b7149b-da3e-0181-9d9e-102e14a9305d",
+        "codename": "nd9b7149b_da3e_0181_9d9e_102e14a9305d",
+        "language": "en-US",
+        "type": "hosted_video",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "video_id": {
+          "type": "text",
+          "name": "Video ID",
+          "value": "2Ao5b6uqI40"
+        },
+        "video_host": {
+          "type": "multiple_choice",
+          "name": "Video host",
+          "value": [
+            {
+              "name": "YouTube",
+              "codename": "youtube"
+            }
+          ]
+        }
+      }
+    },
+    "water_quality": {
+      "system": {
+        "id": "537e0342-12e8-563a-89f2-ad5b9b875943",
+        "name": "Water quality",
+        "codename": "water_quality",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Water quality"
+        },
+        "personas": {
+          "type": "taxonomy",
+          "name": "Personas",
+          "taxonomy_group": "personas",
+          "value": [
+            {
+              "name": "Barista",
+              "codename": "barista"
+            }
+          ]
+        },
+        "teaser_image": {
+          "type": "asset",
+          "name": "Teaser image",
+          "value": [
+            {
+              "name": "water.jpg",
+              "description": null,
+              "type": "image/jpeg",
+              "size": 121946,
+              "url": "https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/c4b4011f-1e4b-576d-929d-6b3cf74ccb41/water.jpg",
+              "width": 1200,
+              "height": 800,
+              "renditions": {}
+            }
+          ]
+        },
+        "body_copy": {
+          "type": "rich_text",
+          "name": "Body Copy",
+          "images": {},
+          "links": {},
+          "modular_content": [],
+          "value": "<p>Soft water, <strong>no chlorine</strong>.</p>"
+        },
+        "related_articles": {
+          "type": "modular_content",
+          "name": "Related articles",
+          "value": [
+            "brewing_at_home"
+          ]
+        }
+      }
+    },
+    "brewing_at_home": {
+      "system": {
+        "id": "fbb46a9c-e5e4-5578-9c2b-9c1006c93578",
+        "name": "Brewing at home",
+        "codename": "brewing_at_home",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Brewing at home"
+        },
+        "summary": {
+          "type": "text",
+          "name": "Summary",
+          "value": "What you need for a good cup."
+        },
+        "post_date": {
+          "type": "date_time",
+          "name": "Post date",
+          "value": "2026-08-01T08:30:00Z",
+          "display_timezone": "Europe/Prague"
+        },
+        "personas": {
+          "type": "taxonomy",
+          "name": "Personas",
+          "taxonomy_group": "personas",
+          "value": [
+            {
+              "name": "Coffee lover",
+              "codename": "coffee_lover"
+            },
+            {
+              "name": "Barista",
+              "codename": "barista"
+            }
+          ]
+        },
+        "teaser_image": {
+          "type": "asset",
+          "name": "Teaser image",
+          "value": [
+            {
+              "name": "brewing.jpg",
+              "description": "A pour-over in progress",
+              "type": "image/jpeg",
+              "size": 121946,
+              "url": "https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/15074dc6-dedc-5696-8499-e397ad04a47b/brewing.jpg",
+              "width": 1200,
+              "height": 800,
+              "renditions": {
+                "default": {
+                  "rendition_id": "cf53fe3f-a5e3-54b9-9f62-d0a0a538e06e",
+                  "preset_id": "910a5986-3727-5fe4-8715-c4935d389da2",
+                  "width": 600,
+                  "height": 300,
+                  "query": "w=600&h=300&fit=clip&rect=0,0,1200,600"
+                }
+              }
+            }
+          ]
+        },
+        "body_copy": {
+          "type": "rich_text",
+          "name": "Body Copy",
+          "images": {
+            "cd907917-02d3-53e5-b306-7dcdb9393ca3": {
+              "image_id": "cd907917-02d3-53e5-b306-7dcdb9393ca3",
+              "description": "A gooseneck kettle",
+              "url": "https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/34559ac5-86da-54df-882f-34d9dc443d62/kettle.jpg",
+              "width": 1200,
+              "height": 800
+            }
+          },
+          "links": {
+            "1035685e-57dc-54d7-be67-91a83f19747a": {
+              "codename": "cold_brew_at_home",
+              "type": "article",
+              "url_slug": "cold-brew-at-home"
+            }
+          },
+          "modular_content": [
+            "nd9b7149b_da3e_0181_9d9e_102e14a9305d"
+          ],
+          "value": "<p>Heat the water, or make a <a data-item-id=\"1035685e-57dc-54d7-be67-91a83f19747a\" href=\"\">cold brew</a>.</p>\n<figure data-asset-id=\"cd907917-02d3-53e5-b306-7dcdb9393ca3\" data-image-id=\"cd907917-02d3-53e5-b306-7dcdb9393ca3\"><img src=\"https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/34559ac5-86da-54df-882f-34d9dc443d62/kettle.jpg\" data-asset-id=\"cd907917-02d3-53e5-b306-7dcdb9393ca3\" data-image-id=\"cd907917-02d3-53e5-b306-7dcdb9393ca3\" alt=\"A gooseneck kettle\"></figure>\n<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"component\" data-codename=\"nd9b7149b_da3e_0181_9d9e_102e14a9305d\"></object>"
+        },
+        "related_articles": {
+          "type": "modular_content",
+          "name": "Related articles",
+          "value": [
+            "water_quality"
+          ]
+        },
+        "url_pattern": {
+          "type": "url_slug",
+          "name": "URL pattern",
+          "value": "brewing-at-home"
+        }
+      }
+    }
+  },
+  "pagination": {
+    "skip": 0,
+    "limit": 0,
+    "count": 2,
+    "next_page": ""
+  }
+}

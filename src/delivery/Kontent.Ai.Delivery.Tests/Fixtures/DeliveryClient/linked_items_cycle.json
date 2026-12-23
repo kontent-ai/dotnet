@@ -1,0 +1,117 @@
+{
+  "item": {
+    "system": {
+      "id": "c8bc2471-ed05-5580-8221-18e6766ce140",
+      "name": "Brewing basics",
+      "codename": "brewing_basics",
+      "language": "en-US",
+      "type": "article",
+      "collection": "default",
+      "sitemap_locations": [],
+      "last_modified": "2026-09-01T10:00:00Z",
+      "workflow": "default",
+      "workflow_step": "published"
+    },
+    "elements": {
+      "title": {
+        "type": "text",
+        "name": "Title",
+        "value": "Brewing basics"
+      },
+      "related_articles": {
+        "type": "modular_content",
+        "name": "Related articles",
+        "value": [
+          "grind_size"
+        ]
+      }
+    }
+  },
+  "modular_content": {
+    "grind_size": {
+      "system": {
+        "id": "67eeb07a-00d0-5362-8f17-e7a61dad60bb",
+        "name": "Grind size",
+        "codename": "grind_size",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Grind size"
+        },
+        "related_articles": {
+          "type": "modular_content",
+          "name": "Related articles",
+          "value": [
+            "brewing_basics",
+            "water_temperature"
+          ]
+        }
+      }
+    },
+    "brewing_basics": {
+      "system": {
+        "id": "c8bc2471-ed05-5580-8221-18e6766ce140",
+        "name": "Brewing basics",
+        "codename": "brewing_basics",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Brewing basics"
+        },
+        "related_articles": {
+          "type": "modular_content",
+          "name": "Related articles",
+          "value": [
+            "grind_size"
+          ]
+        }
+      }
+    },
+    "water_temperature": {
+      "system": {
+        "id": "af52b39b-7792-5831-af6c-5098a0ba9c07",
+        "name": "Water temperature",
+        "codename": "water_temperature",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Water temperature"
+        },
+        "related_articles": {
+          "type": "modular_content",
+          "name": "Related articles",
+          "value": [
+            "grind_size"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -820,6 +820,47 @@ public class ParseRichTextAsyncTests
         Assert.Empty(embedded); // Can't resolve without modular content
     }
 
+    [Theory]
+    [InlineData(100, 100, "leaf")]
+    [InlineData(101, 101, null)]
+    public async Task ParseRichTextAsync_TextNestedInElements_IsKeptUpToTheDepthLimit(int levels, int expectedElements, string? expectedText)
+    {
+        var html = string.Concat(Enumerable.Repeat("<div>", levels)) + "leaf" + string.Concat(Enumerable.Repeat("</div>", levels));
+
+        var result = await RichTextElement(html).ParseRichTextAsync();
+
+        Assert.NotNull(result);
+        Assert.Equal(expectedElements, result.GetBlocks<IHtmlNode>().Count());
+        Assert.Equal(expectedText, result.GetBlocks<ITextNode>().SingleOrDefault()?.Text);
+    }
+
+    // The method shares one static parser between all callers in the process.
+    [Fact]
+    public async Task ParseRichTextAsync_InParallel_ParsesEachValueAsItDoesAlone()
+    {
+        var elements = Enumerable.Range(1, 32)
+            .Select(i => RichTextElement(string.Concat(Enumerable.Repeat($"<ul><li>Item {i} <strong>of <em>many</em></strong></li></ul><p>Text {i}<br></p>", i))))
+            .ToArray();
+        var alone = new List<string>();
+        foreach (var element in elements)
+            alone.Add(await RenderAsync(element));
+
+        await Parallel.ForAsync(0, 4000, new ParallelOptions { MaxDegreeOfParallelism = 32 }, async (i, _) =>
+            Assert.Equal(alone[i % elements.Length], await RenderAsync(elements[i % elements.Length])));
+
+        static async Task<string> RenderAsync(JsonElement element) => await (await element.ParseRichTextAsync())!.ToHtmlAsync();
+    }
+
+    private static JsonElement RichTextElement(string html) => JsonSerializer.SerializeToElement(new
+    {
+        type = "rich_text",
+        name = "Body",
+        value = html,
+        images = new { },
+        links = new { },
+        modular_content = Array.Empty<string>(),
+    });
+
     #endregion
 
     #region ToHtmlAsync Integration Tests

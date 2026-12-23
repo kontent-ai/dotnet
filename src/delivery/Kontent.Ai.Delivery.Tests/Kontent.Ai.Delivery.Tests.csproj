@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <NoWarn>CS1591</NoWarn>
+    <!-- The entry point is ModelsApplication: TypeProviderDiscoveryTests runs this assembly as an application. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
     <!-- Set just under current coverage so it blocks regression rather than aspiring.
          Measured 86.37% line on 2026-08-03; the previous 70 sat 16 points below actual. -->
     <!-- Kontent.Ai.Urls is exercised by its own test project (100%); this one never touches
