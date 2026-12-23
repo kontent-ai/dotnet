@@ -1207,16 +1207,20 @@ This returns the cached value immediately while refreshing in the background —
 
 ### 7. Prevent Cache Stampede (Request Coalescing)
 
-In high-traffic scenarios, a popular cache key can expire (or be invalidated) and cause many concurrent requests to miss the cache at the same time. If every request then calls the Delivery API, you get a spike of redundant calls (the "thundering herd" problem).
+By default, when several requests miss the same key on one cache instance, the first fetches the
+content, including any retries. The others wait and reuse the cached result. Each node does this independently.
 
-Cached query execution goes through FusionCache's `GetOrSetAsync`, which **coalesces concurrent cache
-misses**:
-- The first request performs the API call and populates the cache
-- Concurrent requests for the same cache key wait for it to finish, then read the cached result
+A 404 or an outage leaves nothing to share. Waiting callers then try again one at a time, so waits
+grow under load. Enable [fail-safe](#fail-safe) to ride out an outage: the first failed attempt on an
+expired entry serves its stale copy to the waiting callers too, for `FailSafeThrottleDuration`. It needs
+a retained copy and does not cover a confirmed 404, and after an invalidation each caller still asks
+the API in turn before it is served the stale copy.
 
-Coalescing is scoped to the `IDeliveryCacheManager`'s underlying cache instance, so different named
-clients do not block each other. It is per-node: on a multi-instance deployment each node makes at most
-one call per key.
+If callers waiting in turn is a problem, set `DefaultEntryOptions.LockTimeout` through
+[`ConfigureFusionCache`](#reaching-into-fusioncache) to limit how long a caller waits for the fill in
+progress. It has two costs. A caller that stops waiting starts its own request, so a fill slower than
+the timeout is no longer shared between concurrent callers. With fail-safe on, a caller that stops
+waiting is served the stale copy when one is kept, even of content that was just unpublished.
 
 ## Monitoring and Diagnostics
 
