@@ -25,7 +25,7 @@ public sealed class ValueTypeModelTests
     }
 
     [Fact]
-    public async Task GetItem_WithAStructModel_ThrowsInsteadOfReturningAnEmptyModel()
+    public async Task GetItem_WithAStructModel_FailsInsteadOfReturningAnEmptyModel()
     {
         var mock = new MockHttpMessageHandler();
         mock.When($"https://deliver.kontent.ai/{EnvironmentId}/items/coffee_beverages_explained")
@@ -36,6 +36,10 @@ public sealed class ValueTypeModelTests
             d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock));
         var client = services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => client.GetItem<ValueModel>("coffee_beverages_explained").ExecuteAsync());
+        var result = await client.GetItem<ValueModel>("coffee_beverages_explained").ExecuteAsync();
+
+        Assert.False(result.IsSuccess);
+        Assert.IsType<NotSupportedException>(result.Error!.Exception);
+        Assert.Contains(nameof(ValueModel), result.Error.Message, StringComparison.Ordinal);
     }
 }

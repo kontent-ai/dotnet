@@ -214,7 +214,7 @@ guide](https://github.com/kontent-ai/dotnet/blob/main/src/delivery/docs/models.m
 covers what the generator produces and the diagnostics it reports.
 
 > [!NOTE]
-> A model must be a class or a record class. The SDK hydrates elements on the instance it deserialized, so a struct would be copied and its values lost — the generator reports `KDSG003`, and the client throws `NotSupportedException` if a struct reaches it another way.
+> A model must be a class or a record class. The SDK hydrates elements on the instance it deserialized, so a struct would be copied and its values lost. The generator reports `KDSG003`, and a query whose model is a struct returns a failed result with a `NotSupportedException` in `Error.Exception`.
 
 ### Registering a Custom Type Provider
 

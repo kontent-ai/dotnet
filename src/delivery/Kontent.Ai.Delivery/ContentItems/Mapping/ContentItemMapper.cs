@@ -34,15 +34,7 @@ internal sealed class ContentItemMapper(
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (item is not ContentItem<TModel> concrete ||
-            !concrete.RawItemJson.HasValue)
-        {
-            return Task.CompletedTask;
-        }
-
-        // Extract elements from the full item JSON.
-        if (!concrete.RawItemJson.Value.TryGetProperty("elements", out var rawElements) ||
-            rawElements.ValueKind != JsonValueKind.Object)
+        if (!TryGetRawElements(item, out var rawElements))
         {
             return Task.CompletedTask;
         }
@@ -59,7 +51,7 @@ internal sealed class ContentItemMapper(
         // (e.g., A -> B -> A should return the same A instance).
         context.ItemsBeingHydrated[item.System.Codename] = item;
 
-        return MapElementsAsync(concrete.Elements!, rawElements, context);
+        return MapElementsAsync(item.Elements!, rawElements, context);
     }
 
     /// <summary>
@@ -213,18 +205,17 @@ internal sealed class ContentItemMapper(
             return;
         }
 
-        // Extract elements from the full item JSON.
-        if (contentItem is IRawContentItem rawContentItem &&
-            rawContentItem.RawItemJson.HasValue &&
-            rawContentItem.Elements is not null &&
-            rawContentItem.RawItemJson.Value.TryGetProperty("elements", out var rawElements) &&
-            rawElements.ValueKind == JsonValueKind.Object)
+        if (TryGetRawElements(contentItem, out var rawElements))
         {
-            await MapElementsAsync(
-                rawContentItem.Elements,
-                rawElements,
-                context).ConfigureAwait(false);
+            await MapElementsAsync(contentItem.Elements!, rawElements, context).ConfigureAwait(false);
         }
     }
 
+    // Without the raw JSON there is nothing to map, and the model would be returned empty as if the item were.
+    private static bool TryGetRawElements(IContentItem item, out JsonElement rawElements) =>
+        item is IRawContentItem { RawItemJson: { } raw }
+            ? raw.TryGetProperty("elements", out rawElements) && rawElements.ValueKind == JsonValueKind.Object
+            : throw new InvalidOperationException(
+                $"Content item '{item.System.Codename}' carries no raw JSON to map its model from. " +
+                "It was not deserialized by the SDK's content item converter.");
 }

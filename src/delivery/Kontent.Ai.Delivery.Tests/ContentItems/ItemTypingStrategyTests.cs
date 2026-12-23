@@ -36,7 +36,7 @@ public class ItemTypingStrategyTests
     public void UnmappedType_WithoutATypeProvider_LogsAtDebug()
     {
         var logger = new CollectingLogger();
-        var sut = new ItemTypingStrategy(new TypeProvider(generatedProvider: null), logger);
+        var sut = new ItemTypingStrategy(new TypeProvider([]), logger);
 
         sut.ResolveModelType("tweet");
         sut.ResolveModelType(string.Empty);

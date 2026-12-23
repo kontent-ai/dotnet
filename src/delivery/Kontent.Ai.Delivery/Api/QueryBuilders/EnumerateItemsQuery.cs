@@ -84,13 +84,13 @@ internal sealed class EnumerateItemsQuery<TModel>(
     }
 
     public Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>> ExecuteAsync(CancellationToken cancellationToken = default) =>
-        ExecuteLoggedAsync(continuationToken: null, cancellationToken);
+        ExecuteAsync<IDeliveryItemsFeedResponse<TModel>>(continuationToken: null, PreparePageAsync, cancellationToken);
 
     public Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>> ExecuteAsync(string continuationToken, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(continuationToken);
 
-        return ExecuteLoggedAsync(continuationToken, cancellationToken);
+        return ExecuteAsync<IDeliveryItemsFeedResponse<TModel>>(continuationToken, PreparePageAsync, cancellationToken);
     }
 
     // Everything a feed request sends except the continuation token. A page's next-page fetcher replays the request
@@ -98,27 +98,32 @@ internal sealed class EnumerateItemsQuery<TModel>(
     // pair an old token with a different query.
     private sealed record FeedRequest(EnumItemsParams Parameters, IReadOnlyList<KeyValuePair<string, string>> Filters, bool? WaitForLoadingNewContent);
 
-    // Throws for an unmapped model. That faults the task ExecuteLoggedAsync returns, and a walk's first MoveNextAsync.
+    // Throws for an unmapped model. That faults the task ExecuteAsync returns, and a walk's first MoveNextAsync.
     private FeedRequest CaptureRequest()
     {
         ApplyGenericTypeFilter();
         return new(_params, _serializedFilters.ToArray(), _waitForLoadingNewContent ? true : null);
     }
 
-    private async Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>> ExecuteLoggedAsync(string? continuationToken, CancellationToken cancellationToken) =>
-        await ExecuteLoggedAsync(CaptureRequest(), continuationToken, cancellationToken).ConfigureAwait(false);
+    // Internal, not private: the dynamic wrapper passes its own conversion, so that it runs inside this query's bracket.
+    internal async Task<IDeliveryResult<TPage>> ExecuteAsync<TPage>(
+        string? continuationToken,
+        PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate,
+        CancellationToken cancellationToken) =>
+        await ExecuteLoggedAsync(CaptureRequest(), continuationToken, hydrate, cancellationToken).ConfigureAwait(false);
 
     // Wraps one request in the same starting/completed bracket every other query builder emits. A walk goes straight
     // to ExecutePageAsync instead: it has its own Pagination bracket, and per-page timings would drown it.
-    private async Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>> ExecuteLoggedAsync(
+    private async Task<IDeliveryResult<TPage>> ExecuteLoggedAsync<TPage>(
         FeedRequest request,
         string? continuationToken,
+        PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate,
         CancellationToken cancellationToken)
     {
         _log.LogQueryStarting();
         var started = Stopwatch.GetTimestamp();
 
-        var result = await ExecutePageAsync(request, continuationToken, cancellationToken).ConfigureAwait(false);
+        var result = await ExecutePageAsync(request, continuationToken, hydrate, cancellationToken).ConfigureAwait(false);
 
         // ExecutePageAsync has already logged a failure.
         if (result.IsSuccess)
@@ -128,45 +133,47 @@ internal sealed class EnumerateItemsQuery<TModel>(
     }
 
     // Internal, not private: the dynamic wrapper's walk needs this unlogged path too.
-    internal Func<string?, CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>>> StartWalk()
+    internal Func<string?, CancellationToken, Task<IDeliveryResult<TPage>>> StartWalk<TPage>(
+        PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate)
     {
         var request = CaptureRequest();
-        return (continuationToken, cancellationToken) => ExecutePageAsync(request, continuationToken, cancellationToken);
+        return (continuationToken, cancellationToken) => ExecutePageAsync(request, continuationToken, hydrate, cancellationToken);
     }
 
-    private async Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>> ExecutePageAsync(
+    private async Task<IDeliveryResult<TPage>> ExecutePageAsync<TPage>(
         FeedRequest request,
         string? continuationToken,
+        PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate,
         CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        var (deliveryResult, nextContinuationToken) = await FetchFeedPageAsync(
+        var (fetched, nextContinuationToken) = await FetchFeedPageAsync(
             request,
             continuationToken,
             cancellationToken).ConfigureAwait(false);
 
-        if (!deliveryResult.IsSuccess)
-        {
-            _log.LogQueryFailed(started, deliveryResult.StatusCode, deliveryResult.Error);
-            return CreateFailureResult(deliveryResult);
-        }
+        // The logged path for the next page: FetchNextPageAsync is one caller-issued request, exactly like
+        // ExecuteAsync(token), and gets the same bracket. Only the walk skips it, because it brackets itself once
+        // with Pagination*.
+        Func<CancellationToken, Task<IDeliveryResult<TPage>>>? nextPage = string.IsNullOrEmpty(nextContinuationToken)
+            ? null
+            : token => ExecuteLoggedAsync(request, nextContinuationToken, hydrate, token);
 
-        var response = await PreparePageAsync(request, deliveryResult.Value, nextContinuationToken, cancellationToken).ConfigureAwait(false);
-        return WrapSuccess(response, deliveryResult);
+        var result = await fetched.HydrateAsync(
+            (page, token) => hydrate(page with { ContinuationToken = nextContinuationToken }, nextPage, token),
+            cancellationToken).ConfigureAwait(false);
+
+        if (!result.IsSuccess)
+            _log.LogQueryFailed(started, result.StatusCode, result.Error);
+
+        return result;
     }
-
-    // The logged path: FetchNextPageAsync is one caller-issued request, exactly like ExecuteAsync(token), and gets
-    // the same bracket. Only the walk skips it, because it brackets itself once with Pagination*.
-    private Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>>>? CreateNextPageFetcher(
-        FeedRequest request,
-        string? continuationToken) =>
-        string.IsNullOrEmpty(continuationToken) ? null : (ct => ExecuteLoggedAsync(request, continuationToken, ct));
 
     public DeliveryEnumeration<IContentItem<TModel>> EnumerateAsync(CancellationToken cancellationToken = default) =>
         LoggedDeliveryEnumeration.Create<IContentItem<TModel>, IDeliveryItemsFeedResponse<TModel>>(
             "ItemsFeed",
             logger,
-            StartWalk,
+            () => StartWalk<IDeliveryItemsFeedResponse<TModel>>(PreparePageAsync),
             static response => new DeliveryPage<IContentItem<TModel>>
             {
                 Items = response.Items,
@@ -192,10 +199,9 @@ internal sealed class EnumerateItemsQuery<TModel>(
         return (deliveryResult, resp.Continuation());
     }
 
-    private async Task<DeliveryItemsFeedResponse<TModel>> PreparePageAsync(
-        FeedRequest request,
+    private async ValueTask<IDeliveryItemsFeedResponse<TModel>> PreparePageAsync(
         DeliveryItemsFeedResponse<TModel> content,
-        string? continuationToken,
+        Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>>>? nextPage,
         CancellationToken cancellationToken)
     {
         if (!IsDynamicModel)
@@ -212,19 +218,6 @@ internal sealed class EnumerateItemsQuery<TModel>(
             }
         }
 
-        return content with
-        {
-            ContinuationToken = continuationToken,
-            NextPageFetcher = CreateNextPageFetcher(request, continuationToken)
-        };
+        return content with { NextPageFetcher = nextPage };
     }
-
-    private static IDeliveryResult<IDeliveryItemsFeedResponse<TModel>> WrapSuccess(
-        DeliveryItemsFeedResponse<TModel> response,
-        IDeliveryResult<DeliveryItemsFeedResponse<TModel>> apiResult) =>
-        DeliveryResult.SuccessFrom<IDeliveryItemsFeedResponse<TModel>, DeliveryItemsFeedResponse<TModel>>(response, apiResult);
-
-    private static IDeliveryResult<IDeliveryItemsFeedResponse<TModel>> CreateFailureResult(
-        IDeliveryResult<DeliveryItemsFeedResponse<TModel>> deliveryResult) =>
-        DeliveryResult.FailureFrom<IDeliveryItemsFeedResponse<TModel>, DeliveryItemsFeedResponse<TModel>>(deliveryResult);
 }

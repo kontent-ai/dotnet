@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Kontent.Ai.Common;
 
 namespace Kontent.Ai.Delivery.SharedModels;
 
@@ -198,6 +199,35 @@ internal static class DeliveryResult
         Func<TIn, TOut> select,
         IReadOnlyList<string>? dependencyKeys = null)
         => source.IsSuccess ? With(source, select(source.Value), dependencyKeys ?? source.DependencyKeys) : FailureFrom<TOut, TIn>(source);
+
+    /// <summary>
+    /// <see cref="Map"/> for hydration, which runs the application's models. What it throws becomes a failed result that
+    /// keeps the status and headers of the response, as for a body that cannot be deserialized. Cancellation is still thrown.
+    /// </summary>
+    public static async Task<IDeliveryResult<TOut>> HydrateAsync<TIn, TOut>(
+        this IDeliveryResult<TIn> source,
+        Func<TIn, CancellationToken, ValueTask<TOut>> hydrate,
+        CancellationToken cancellationToken,
+        IReadOnlyList<string>? dependencyKeys = null)
+    {
+        if (!source.IsSuccess)
+            return FailureFrom<TOut, TIn>(source);
+
+        try
+        {
+            var value = await hydrate(source.Value, cancellationToken).ConfigureAwait(false);
+            return With(source, value, dependencyKeys ?? source.DependencyKeys);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !FatalExceptions.IsFatal(ex))
+        {
+            return Failure<TOut>(
+                source.RequestUrl ?? string.Empty,
+                source.StatusCode,
+                new Error { Message = $"The content could not be mapped to its model. {ex.Message}", Exception = ex },
+                source.ResponseHeaders,
+                source.ResponseSource);
+        }
+    }
 
     /// <summary>
     /// Sets the dependency keys of a successful result.

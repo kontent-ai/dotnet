@@ -63,7 +63,7 @@ internal sealed class ItemQuery<TModel>(
             policy,
             mode => CacheKeyBuilder.BuildItemKey(codename, parameters, mode is CacheStorageMode.RawJson ? null : typeof(TModel)),
             (options, token) => FetchAsync(parameters, policy, options, token),
-            static response => response.Item,
+            HydrateAsync,
             new(
                 static response => CachedRawItemsPayload.FromItem(response.Item, response.ModularContent),
                 async (payload, token) => await CachePayloadHelper.RehydrateItemAsync<TModel>(
@@ -75,8 +75,16 @@ internal sealed class ItemQuery<TModel>(
     /// <summary>
     /// Uncached, with the modular content the typed result does not carry. For the dynamic query, which has no cache.
     /// </summary>
-    internal Task<IDeliveryResult<DeliveryItemResponse<TModel>>> ExecuteUncachedAsync(CancellationToken cancellationToken)
-        => _executor.ExecuteAsync(token => FetchAsync(_params, new QueryPolicy(_waitForLoadingNewContent), null, token), cancellationToken);
+    internal Task<IDeliveryResult<TOut>> ExecuteUncachedAsync<TOut>(
+        Func<DeliveryItemResponse<TModel>, CancellationToken, ValueTask<TOut>> hydrate,
+        CancellationToken cancellationToken)
+        => _executor.ExecuteAsync(
+            async token =>
+            {
+                var result = await FetchAsync(_params, new QueryPolicy(_waitForLoadingNewContent), null, token).ConfigureAwait(false);
+                return await result.HydrateAsync(hydrate, token).ConfigureAwait(false);
+            },
+            cancellationToken);
 
     private async Task<IDeliveryResult<DeliveryItemResponse<TModel>>> FetchAsync(
         SingleItemParams parameters,
@@ -87,13 +95,17 @@ internal sealed class ItemQuery<TModel>(
         var response = await api.GetItemInternalAsync<TModel>(
             codename, parameters, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
         var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+        return result.WithDependencies(static r => ResponseDependencyExtractor.Extract([r.Item], r.ModularContent));
+    }
 
-        if (result.IsSuccess && !IsDynamicModel)
+    private async ValueTask<IContentItem<TModel>> HydrateAsync(DeliveryItemResponse<TModel> response, CancellationToken cancellationToken)
+    {
+        if (!IsDynamicModel)
         {
             await contentItemMapper.CompleteItemAsync(
-                result.Value.Item, result.Value.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken).ConfigureAwait(false);
+                response.Item, response.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken).ConfigureAwait(false);
         }
 
-        return result.WithDependencies(static r => ResponseDependencyExtractor.Extract([r.Item], r.ModularContent));
+        return response.Item;
     }
 }

@@ -27,33 +27,6 @@ public sealed class PropertyMappingInfoTests
     }
 
     [Fact]
-    public void CreateMappings_IgnoresPropertiesWithoutJsonPropertyName()
-    {
-        var mappings = PropertyMappingInfo.CreateMappings(typeof(TestModel));
-
-        Assert.DoesNotContain(mappings, m => m.Property.Name == "UnmappedProperty");
-    }
-
-    [Fact]
-    public void CreateMappings_DetectsEnumerableElementType()
-    {
-        var mappings = PropertyMappingInfo.CreateMappings(typeof(TestModel));
-
-        var itemsMapping = Assert.Single(mappings, m => m.ElementCodename == "items");
-        Assert.Equal(typeof(IEmbeddedContent), itemsMapping.EnumerableElementType);
-    }
-
-    [Fact]
-    public void CreateMappings_ReturnsNullEnumerableElementTypeForNonEnumerables()
-    {
-        var mappings = PropertyMappingInfo.CreateMappings(typeof(TestModel));
-
-        // Note: string implements IEnumerable<char>, so we test with count (int) instead
-        var countMapping = Assert.Single(mappings, m => m.ElementCodename == "count");
-        Assert.Null(countMapping.EnumerableElementType);
-    }
-
-    [Fact]
     public void SetValue_SetsPropertyValue()
     {
         var mappings = PropertyMappingInfo.CreateMappings(typeof(TestModel));

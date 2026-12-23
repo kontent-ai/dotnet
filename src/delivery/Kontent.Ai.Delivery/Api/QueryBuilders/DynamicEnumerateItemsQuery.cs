@@ -69,48 +69,24 @@ internal sealed class DynamicEnumerateItemsQuery(
         return this;
     }
 
-    public async Task<IDeliveryResult<IDeliveryItemsFeedResponse>> ExecuteAsync(CancellationToken cancellationToken = default) =>
-        await ConvertResultAsync(await _inner.ExecuteAsync(cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+    public Task<IDeliveryResult<IDeliveryItemsFeedResponse>> ExecuteAsync(CancellationToken cancellationToken = default) =>
+        _inner.ExecuteAsync<IDeliveryItemsFeedResponse>(continuationToken: null, ConvertPageAsync, cancellationToken);
 
-    public async Task<IDeliveryResult<IDeliveryItemsFeedResponse>> ExecuteAsync(string continuationToken, CancellationToken cancellationToken = default)
+    public Task<IDeliveryResult<IDeliveryItemsFeedResponse>> ExecuteAsync(string continuationToken, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(continuationToken);
 
-        return await ConvertResultAsync(await _inner.ExecuteAsync(continuationToken, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        return _inner.ExecuteAsync<IDeliveryItemsFeedResponse>(continuationToken, ConvertPageAsync, cancellationToken);
     }
 
-    // The walk's page fetcher. Goes to the inner query's unlogged path: a walk is bracketed once by Pagination*,
-    // not once per page by the query-starting/completed pair the public overloads above emit.
-    private Func<string?, CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse>>> StartWalk()
-    {
-        var fetchPage = _inner.StartWalk();
-        return async (continuationToken, cancellationToken) =>
-            await ConvertResultAsync(await fetchPage(continuationToken, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<IDeliveryResult<IDeliveryItemsFeedResponse>> ConvertResultAsync(
-        IDeliveryResult<IDeliveryItemsFeedResponse<IDynamicElements>> deliveryResult,
-        CancellationToken cancellationToken)
-    {
-        if (!deliveryResult.IsSuccess)
-        {
-            return DeliveryResult.FailureFrom<IDeliveryItemsFeedResponse, IDeliveryItemsFeedResponse<IDynamicElements>>(deliveryResult);
-        }
-
-        var nextContinuationToken = deliveryResult.Value.ContinuationToken;
-        var response = await ConvertResponseAsync(deliveryResult.Value, nextContinuationToken, cancellationToken).ConfigureAwait(false);
-
-        return DeliveryResult.SuccessFrom<IDeliveryItemsFeedResponse, IDeliveryItemsFeedResponse<IDynamicElements>>(response, deliveryResult);
-    }
-
-    private async Task<DynamicDeliveryItemsFeedResponse> ConvertResponseAsync(
-        IDeliveryItemsFeedResponse<IDynamicElements> response,
-        string? continuationToken,
+    private async ValueTask<IDeliveryItemsFeedResponse> ConvertPageAsync(
+        DeliveryItemsFeedResponse<IDynamicElements> page,
+        Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse>>>? nextPage,
         CancellationToken cancellationToken)
     {
         var runtimeTypedItems = await contentItemMapper.RuntimeTypeItemsAsync(
-            response.Items,
-            response.ModularContent,
+            page.Items,
+            page.ModularContent,
             defaultRenditionPreset,
             customAssetDomain,
             cancellationToken).ConfigureAwait(false);
@@ -118,29 +94,17 @@ internal sealed class DynamicEnumerateItemsQuery(
         return new DynamicDeliveryItemsFeedResponse
         {
             Items = runtimeTypedItems,
-            ModularContent = response.ModularContent,
-            ContinuationToken = continuationToken,
-            NextPageFetcher = CreateNextPageFetcher(response)
+            ModularContent = page.ModularContent,
+            ContinuationToken = page.ContinuationToken,
+            NextPageFetcher = nextPage
         };
-    }
-
-    private Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse>>>? CreateNextPageFetcher(
-        IDeliveryItemsFeedResponse<IDynamicElements> page) => !page.HasNextPage ? null : (ct => FetchNextPageAndConvertAsync(page, ct));
-
-    private async Task<IDeliveryResult<IDeliveryItemsFeedResponse>> FetchNextPageAndConvertAsync(
-        IDeliveryItemsFeedResponse<IDynamicElements> currentPage,
-        CancellationToken cancellationToken)
-    {
-        var nextPageResult = await currentPage.FetchNextPageAsync(cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("The current feed page indicated a next page, but fetching it returned null.");
-
-        return await ConvertResultAsync(nextPageResult, cancellationToken).ConfigureAwait(false);
     }
 
     public DeliveryEnumeration<IContentItem> EnumerateAsync(CancellationToken cancellationToken = default) =>
         LoggedDeliveryEnumeration.Create<IContentItem, IDeliveryItemsFeedResponse>(
             "ItemsFeed",
             logger,
-            StartWalk,
+            () => _inner.StartWalk<IDeliveryItemsFeedResponse>(ConvertPageAsync),
             static response => new DeliveryPage<IContentItem>
             {
                 Items = response.Items,

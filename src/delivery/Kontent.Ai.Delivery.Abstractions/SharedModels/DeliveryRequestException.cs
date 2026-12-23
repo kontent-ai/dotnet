@@ -11,7 +11,8 @@ namespace Kontent.Ai.Delivery.Abstractions;
 /// no single result to return, so it throws instead — the failure detail the result would have carried is exposed here.
 /// <para>
 /// Cancellation is not reported this way: a cancelled walk throws <see cref="OperationCanceledException"/> as usual.
-/// Deserialization and mapping faults propagate as themselves rather than being relabelled as request failures.
+/// A page whose content cannot be deserialized or mapped to its model is reported this way too, with the cause in
+/// <see cref="Exception.InnerException"/>.
 /// </para>
 /// </remarks>
 public sealed class DeliveryRequestException : Exception

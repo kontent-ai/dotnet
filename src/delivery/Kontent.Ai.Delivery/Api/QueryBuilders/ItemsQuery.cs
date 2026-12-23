@@ -122,7 +122,7 @@ internal sealed class ItemsQuery<TModel>(
             policy,
             mode => CacheKeyBuilder.BuildItemsKey(parameters, filters, mode is CacheStorageMode.RawJson ? null : typeof(TModel)),
             (options, token) => FetchAsync(parameters, filters, policy, options, token),
-            static page => page,
+            HydrateAsync,
             new(
                 CachedRawItemsPayload.FromListing,
                 (payload, token) => new(CachePayloadHelper.RehydrateListingAsync<TModel>(
@@ -139,6 +139,45 @@ internal sealed class ItemsQuery<TModel>(
         });
     }
 
+    /// <summary>
+    /// Uncached, with each page converted inside the executor so that a failed conversion is the query's outcome.
+    /// For the dynamic query, which has no cache.
+    /// </summary>
+    internal Task<IDeliveryResult<TPage>> ExecuteUncachedAsync<TPage>(
+        PageHydrator<DeliveryItemListingResponse<TModel>, TPage> hydrate,
+        CancellationToken cancellationToken)
+    {
+        ApplyGenericTypeFilter();
+
+        return ExecuteUncachedAsync(
+            _params, _serializedFilters.ToArray(), new QueryPolicy(_waitForLoadingNewContent), hydrate, cancellationToken);
+    }
+
+    private Task<IDeliveryResult<TPage>> ExecuteUncachedAsync<TPage>(
+        ListItemsParams parameters,
+        IReadOnlyList<KeyValuePair<string, string>> filters,
+        QueryPolicy policy,
+        PageHydrator<DeliveryItemListingResponse<TModel>, TPage> hydrate,
+        CancellationToken cancellationToken)
+    {
+        return _executor.ExecuteAsync(
+            async token =>
+            {
+                var result = await FetchAsync(parameters, filters, policy, null, token).ConfigureAwait(false);
+                return await result.HydrateAsync((page, ct) => hydrate(page, NextPage(page), ct), token).ConfigureAwait(false);
+            },
+            cancellationToken);
+
+        Func<CancellationToken, Task<IDeliveryResult<TPage>>>? NextPage(DeliveryItemListingResponse<TModel> page)
+        {
+            if (!page.HasNextPage)
+                return null;
+
+            var nextSkip = OffsetPaginationHelper.GetNextSkip(page.Pagination);
+            return token => ExecuteUncachedAsync(parameters with { Skip = nextSkip }, filters, policy, hydrate, token);
+        }
+    }
+
     private async Task<IDeliveryResult<DeliveryItemListingResponse<TModel>>> FetchAsync(
         ListItemsParams parameters,
         IReadOnlyList<KeyValuePair<string, string>> filters,
@@ -149,18 +188,24 @@ internal sealed class ItemsQuery<TModel>(
         var response = await api.GetItemsInternalAsync<TModel>(
             parameters, filters, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
         var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+        return result.WithDependencies(static page =>
+            [.. ResponseDependencyExtractor.Extract(page.Items, page.ModularContent), DeliveryCacheDependencies.ItemsListScope]);
+    }
 
-        if (result.IsSuccess && !IsDynamicModel)
+    private async ValueTask<DeliveryItemListingResponse<TModel>> HydrateAsync(
+        DeliveryItemListingResponse<TModel> page,
+        CancellationToken cancellationToken)
+    {
+        if (!IsDynamicModel)
         {
-            foreach (var item in result.Value.Items)
+            foreach (var item in page.Items)
             {
                 await contentItemMapper.CompleteItemAsync(
-                    item, result.Value.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken).ConfigureAwait(false);
+                    item, page.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        return result.WithDependencies(static page =>
-            [.. ResponseDependencyExtractor.Extract(page.Items, page.ModularContent), DeliveryCacheDependencies.ItemsListScope]);
+        return page;
     }
 
     private void ApplyGenericTypeFilter()

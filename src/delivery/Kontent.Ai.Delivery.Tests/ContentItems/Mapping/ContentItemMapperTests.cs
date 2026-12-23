@@ -225,6 +225,18 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
+    public async Task CompleteItemAsync_ItemFromAnotherConverter_FailsInsteadOfReturningAnEmptyModel()
+    {
+        var json = await LoadFixtureAsync("coffee_beverages_explained.json");
+        var item = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!.Item;
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _mapper.CompleteItemAsync(item with { RawItemJson = null }, modularContent: null));
+
+        Assert.Contains("coffee_beverages_explained", exception.Message);
+    }
+
+    [Fact]
     public async Task TryRuntimeTypeItemAsync_CircularReference_ReturnsSameRootInstance()
     {
         // Same fixture and cycle as above, through the runtime-typed path: the root is deserialized from
