@@ -54,7 +54,17 @@ Rich text elements in Kontent.ai can contain:
 - **Inline images**: Images inserted within the text
 - **Standard HTML**: Headings, paragraphs, lists, etc.
 
-The SDK provides the `HtmlResolverBuilder` to customize how each of these elements is rendered.
+The SDK provides the `HtmlResolverBuilder` to customize how each of these elements is rendered. It lives in
+`Kontent.Ai.Delivery.ContentItems.RichText.Resolution`. A sample that shows no `using` directives assumes
+these and the .NET implicit ones:
+
+```csharp
+using System.Text.Encodings.Web;
+using Kontent.Ai.Delivery;
+using Kontent.Ai.Delivery.Abstractions;
+using Kontent.Ai.Delivery.ContentItems.RichText.Resolution;
+using Microsoft.Extensions.DependencyInjection;
+```
 
 ## Basic Rich Text Resolution
 
@@ -93,7 +103,7 @@ comments into exceptions.
 > - **`resolveChildren(...)` output is already-rendered HTML** — do *not* encode it, or the children come out double-escaped.
 >
 > The SDK encodes what it renders itself (text nodes, default image URLs). Anything your resolver builds
-> is yours to encode. `HtmlEncoder` is in `System.Text.Encodings.Web`; the examples below take it as read.
+> is yours to encode.
 
 ### Custom Resolution
 
@@ -164,12 +174,11 @@ var resolver = new HtmlResolverBuilder()
 **Link Properties:**
 
 ```csharp
-public interface IContentItemLink : IBlockWithChildren, IRichTextBlock
+public interface IContentItemLink : IBlockWithChildren      // Children: the link text and any inline children
 {
-    Guid ItemId { get; }                              // Referenced item's ID
-    IContentLink Metadata { get; }                    // Link metadata (see below)
+    Guid ItemId { get; }                                    // Referenced item's ID
+    IContentLink? Metadata { get; }                         // null when the element's links do not list the item
     IReadOnlyDictionary<string, string> Attributes { get; } // Anchor-tag attributes from rich text
-    IReadOnlyList<IRichTextBlock> Children { get; }   // Inherited - the link text and any inline children
 }
 
 public interface IContentLink
@@ -291,6 +300,12 @@ var resolver = new HtmlResolverBuilder()
 
 Embedded content (formerly inline content items) are components displayed within rich text.
 
+An embedded item that the response does not carry is left out of the block tree: no resolver runs, no
+diagnostic comment is rendered, and `ThrowOnMissingResolver()` does not throw. The API returns one level of
+linked items by default, so an item embedded two levels down needs [`Depth(2)`](queries.md#depth). The items
+feed returns components only, never the linked items embedded in rich text. The SDK logs each omission at Debug
+(event 1401); `ParseRichTextAsync` logs nothing.
+
 ### Type-Safe Content Resolvers (Recommended)
 
 The SDK supports strongly-typed embedded content resolvers that provide compile-time type safety and IntelliSense:
@@ -334,10 +349,7 @@ var resolver = new HtmlResolverBuilder()
 **Strongly-Typed Embedded Content Interface:**
 
 ```csharp
-public interface IEmbeddedContent<out TModel> : IEmbeddedContent
-{
-    TModel Elements { get; }  // Strongly-typed elements
-}
+public interface IEmbeddedContent<out TModel> : IEmbeddedContent, IContentItem<TModel>;  // Elements is a TModel
 ```
 
 ### Pattern Matching with Embedded Content
@@ -504,7 +516,7 @@ Chain one `WithContentResolver<T>` per model type. Each names its type once and 
 ```csharp
 var resolver = new HtmlResolverBuilder()
     .WithContentResolver<Tweet>(tweet =>
-        $"<div class=\"twitter-embed\"><a href=\"{HtmlEncoder.Default.Encode(tweet.Elements.Url ?? "")}\">View Tweet</a></div>")
+        $"<div class=\"twitter-embed\"><a href=\"{HtmlEncoder.Default.Encode(tweet.Elements.TweetUrl ?? "")}\">View Tweet</a></div>")
     .WithContentResolver<Quote>(quote =>
         quote.Elements.Attribution != null
             ? $"<blockquote><p>{HtmlEncoder.Default.Encode(quote.Elements.QuoteText ?? "")}</p><cite>{HtmlEncoder.Default.Encode(quote.Elements.Attribution ?? "")}</cite></blockquote>"
@@ -537,7 +549,7 @@ var resolver = builder.Build();
 var resolver = new HtmlResolverBuilder()
     .WithContentResolvers(
         ("tweet", content => content is IContentItem<IDynamicElements> t
-            ? $"<div class=\"twitter-embed\"><a href=\"{HtmlEncoder.Default.Encode(Value(t, "url") ?? "")}\">View Tweet</a></div>"
+            ? $"<div class=\"twitter-embed\"><a href=\"{HtmlEncoder.Default.Encode(Value(t, "tweet_url") ?? "")}\">View Tweet</a></div>"
             : string.Empty),
         ("quote", content =>
         {
@@ -595,17 +607,17 @@ var resolver = new HtmlResolverBuilder()
 A fully dynamic item gives you elements as raw `JsonElement`, so a rich text element is not parsed for
 you. `ParseRichTextAsync` does it, and its second parameter is what resolves embedded content — pass the
 response's `ModularContent` or the blocks come back with the text but none of the components. Listing,
-feed and single-item responses all carry it.
+feed and single-item responses all carry it. Ask for `IDynamicElements` explicitly: a query without a type
+argument returns your model for every content type that has one registered.
 
 ```csharp
-using System.Text.Json;
 using Kontent.Ai.Delivery;
 using Kontent.Ai.Delivery.Abstractions;
 
-var result = await client.GetItems().ExecuteAsync(cancellationToken);
+var result = await client.GetItems<IDynamicElements>().ExecuteAsync(cancellationToken);
 if (!result.IsSuccess) return;
 
-foreach (var item in result.Value.Items.Cast<IContentItem<IDynamicElements>>())
+foreach (var item in result.Value.Items)
 {
     if (!item.Elements.TryGetValue("body_copy", out var bodyCopy)) continue;
 
@@ -614,17 +626,20 @@ foreach (var item in result.Value.Items.Cast<IContentItem<IDynamicElements>>())
 }
 ```
 
-Embedded items in a dynamic response are `IEmbeddedContent<IDynamicElements>`, so register resolvers by
-**codename** — `WithContentResolver<T>` never matches — and read values as shown in
-[Codename-Based Content Resolvers](#codename-based-content-resolvers). `System` metadata is available on
-every embedded item whatever its type:
+Embedded items parsed this way are `IEmbeddedContent<IDynamicElements>`, so register resolvers by
+**codename** and read values as shown in
+[Codename-Based Content Resolvers](#codename-based-content-resolvers). `WithContentResolver<T>` never matches
+for a content model, and `WithContentResolver<IDynamicElements>` matches every embedded item, ahead of the
+codename resolvers. `System` metadata is available on every embedded item whatever its type:
 
 ```csharp
-.WithContentResolver("any_type", content => $"""
-    <div data-id="{content.System.Id}" data-type="{HtmlEncoder.Default.Encode(content.System.Type)}">
-        {HtmlEncoder.Default.Encode(content.System.Name)}
-    </div>
-    """)
+var resolver = new HtmlResolverBuilder()
+    .WithContentResolver("any_type", content => $"""
+        <div data-id="{content.System.Id}" data-type="{HtmlEncoder.Default.Encode(content.System.Type)}">
+            {HtmlEncoder.Default.Encode(content.System.Name)}
+        </div>
+        """)
+    .Build();
 ```
 
 ### Fallback Content Resolver
@@ -789,10 +804,10 @@ var wordCount = textNodes
 
 Console.WriteLine($"Word count: {wordCount}");
 
-// Get all HTML nodes with a specific tag
+// Get all HTML nodes with a specific tag. TagName is lower-case.
 var headings = article.BodyCopy
     .GetBlocks<IHtmlNode>()
-    .Where(n => n.TagName is "H1" or "H2" or "H3")
+    .Where(n => n.TagName is "h1" or "h2" or "h3")
     .ToList();
 
 Console.WriteLine("Headings in article:");
@@ -810,7 +825,7 @@ foreach (var heading in headings)
 // Extract headings to build a table of contents
 var tocEntries = article.BodyCopy
     .GetBlocks<IHtmlNode>()
-    .Where(n => n.TagName.StartsWith("H", StringComparison.OrdinalIgnoreCase))
+    .Where(n => n.TagName is "h1" or "h2" or "h3" or "h4" or "h5" or "h6")
     .Select(h => new
     {
         Level = int.Parse(h.TagName[1..]),
@@ -867,6 +882,7 @@ carries a rendition or transformation:
 
 ```csharp
 using System.Text.Encodings.Web;
+using Kontent.Ai.Delivery.ContentItems.RichText.Resolution;
 using Kontent.Ai.Urls.ImageTransformation;
 
 var resolver = new HtmlResolverBuilder()
@@ -966,7 +982,7 @@ var resolver = new HtmlResolverBuilder()
 
 ## Resolution Context
 
-`resolveChildren` is a `Func<IReadOnlyList<IRichTextBlock>, ValueTask<string>>`. Pass the block's `Children` collection (or any subset of blocks you want to render) to obtain the rendered HTML for them. Resolvers should be `async` whenever they call `resolveChildren`:
+`resolveChildren` is a `Func<IEnumerable<IRichTextBlock>, ValueTask<string>>`. Pass the block's `Children` collection (or any subset of blocks you want to render) to obtain the rendered HTML for them. Resolvers should be `async` whenever they call `resolveChildren`:
 
 ```csharp
 var resolver = new HtmlResolverBuilder()
@@ -1009,6 +1025,9 @@ var resolver = new HtmlResolverBuilder()
     .Build();
 ```
 
+If a resolver is registered and nothing renders, the response may
+[not carry the item](#embedded-content-resolvers).
+
 ### Links Not Working
 
 **Problem**: Content item links render as plain text.
@@ -1034,15 +1053,15 @@ var resolver = new HtmlResolverBuilder()
 
 - Simplify the authored HTML structure (e.g., reduce deeply nested lists/tables)
 - Prefer resolving/rendering strategies that avoid creating extremely deep node trees
-- Enable Debug logging for `Kontent.Ai.Delivery` to see diagnostic messages when the max depth is exceeded
+- Look for the warning with event id 1411 under `Kontent.Ai.Delivery`: content nested inside more than 100 elements is dropped from the block tree. `ParseRichTextAsync` drops it too, without logging
 
 ### Blocking on Resolution
 
 **Problem**: `.Result` or `.GetAwaiter().GetResult()` on `ToHtmlAsync` or `ParseRichTextAsync`.
 
 ```csharp
-var html = article.Elements.BodyCopy.ToHtmlAsync(resolver).Result;   // ❌
-var html = await article.Elements.BodyCopy.ToHtmlAsync(resolver);    // ✅
+var blocked = article.Elements.BodyCopy.ToHtmlAsync(resolver).Result;   // ❌
+var awaited = await article.Elements.BodyCopy.ToHtmlAsync(resolver);    // ✅
 ```
 
 Both return `ValueTask<T>`, and a `ValueTask` may be consumed once. Reading `.Result` before it has

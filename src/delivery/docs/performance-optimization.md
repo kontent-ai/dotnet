@@ -224,11 +224,12 @@ conclusion from a duration.
 
 **Solutions**:
 
-1. **Bound the cache.** `AddMemoryCache(o => o.SizeLimit = …)` does *not* size the SDK's cache — the
-   built-ins are FusionCache-backed, so their memory tier is configured through
-   [`ConfigureFusionCache`](caching-guide.md#reaching-into-fusioncache). Shorten
-   `DefaultExpiration` first; it is the blunter and more reliable lever.
-2. **Switch to `UseHybridCache`**, which keeps the bulk in the distributed tier.
+1. **Shorten `DefaultExpiration`.** It applies to `UseMemoryCache` and to the memory tier of `UseHybridCache`.
+   With `IsFailSafeEnabled`, that frees no memory: an expired entry stays for `FailSafeMaxDuration`, one day
+   by default, so shorten that.
+2. **Bound the cache.** Under `UseMemoryCache`, `AddMemoryCache(o => o.SizeLimit = …)`
+   [limits the number of cached responses](caching-guide.md#advanced-memory-cache-configuration). The memory
+   tier of `UseHybridCache` holds the same responses and has no size limit.
 3. **Project and lower depth** — a cached response is as large as the payload that produced it.
 
 ### Rate Limit Errors

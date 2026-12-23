@@ -9,11 +9,12 @@ internal static class FilterPath
     /// Normalizes a caller-supplied codename or system property into a filter key.
     /// </summary>
     /// <remarks>
-    /// Lower-cased deliberately. The Delivery API is case-insensitive here — <c>System.Codename[EQ]</c>
-    /// and <c>system.codename[eq]</c> return the same items — but the SDK is not: cache keys hash the
-    /// filter key verbatim, so two spellings of one query would occupy two cache entries, double the
-    /// origin calls, and invalidate independently. Kontent.ai codenames are lower-case by construction,
-    /// so this can only ever alter input that was already wrong.
+    /// Lower-cased deliberately. The Delivery API ignores the case of the key when the filter has a value,
+    /// so <c>System.Codename[EQ]</c> and <c>system.codename[eq]</c> return the same items, but it takes the
+    /// key of <c>[empty]</c> and <c>[nempty]</c> as sent, and those two filters need the lower-case name.
+    /// Cache keys hash the filter key verbatim, so two spellings of one query would also occupy two cache
+    /// entries, double the origin calls, and invalidate independently. Kontent.ai codenames are lower-case
+    /// by construction, so this can only ever alter input that was already wrong.
     ///
     /// This is a READ-side normalization and must not be copied to the Management SDK, where a
     /// user-supplied value in a write payload has to reach the API exactly as given.

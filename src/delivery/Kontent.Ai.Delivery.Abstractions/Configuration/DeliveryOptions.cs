@@ -9,8 +9,10 @@ namespace Kontent.Ai.Delivery.Abstractions;
 public sealed class DeliveryOptions : IValidatableObject
 {
     /// <summary>
-    /// The configuration section name <c>AddDeliveryClient</c> binds by default. Design-time tools that
-    /// resolve the SDK's configuration from the same sources should probe this section.
+    /// The conventional configuration section for these options, as in
+    /// <c>delivery.Options.BindConfiguration(DeliveryOptions.DefaultConfigurationSectionName)</c>. Nothing
+    /// binds it automatically. Design-time tools that resolve the SDK's configuration from the same sources
+    /// should probe this section.
     /// </summary>
     public const string DefaultConfigurationSectionName = "DeliveryOptions";
 
