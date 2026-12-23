@@ -1,8 +1,11 @@
+using System.Text;
 using System.Text.Json;
 using AwesomeAssertions;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Caching;
+using Kontent.Ai.Delivery.Configuration;
 using Microsoft.Extensions.Caching.Distributed;
+using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 namespace Kontent.Ai.Delivery.Tests.Caching;
 
@@ -23,6 +26,8 @@ public class CachePayloadFormatTests
             Pagination = null
         };
 
+        payload.KeepRestored(new RestoreKey(typeof(object), null!, null, null), "restored");
+
         var json = JsonSerializer.Serialize(payload);
 
         // Changing this string changes what every custom RawJson manager has already written to its
@@ -30,6 +35,18 @@ public class CachePayloadFormatTests
         // stops reading old entries, and say so in the changelog.
         json.Should().Be(
             """{"ItemsJson":["{\u0022system\u0022:{\u0022codename\u0022:\u0022hero\u0022}}"],"ModularContentJson":{"linked":"{\u0022system\u0022:{}}"},"Pagination":null}""");
+    }
+
+    [Fact]
+    public void RawJsonPayload_KeepsItsRestoredValueOutOfTheDistributedStore()
+    {
+        var payload = new CachedRawItemsPayload { ItemsJson = ["{}"], ModularContentJson = new Dictionary<string, string>() };
+        payload.KeepRestored(new RestoreKey(typeof(object), null!, null, null), "restored");
+        var serializer = new FusionCacheSystemTextJsonSerializer(RefitSettingsProvider.CreateDefaultJsonSerializerOptions());
+
+        var stored = Encoding.UTF8.GetString(serializer.Serialize(payload));
+
+        stored.Should().Be("""{"itemsJson":["{}"],"modularContentJson":{},"pagination":null}""");
     }
 
     [Fact]

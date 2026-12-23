@@ -76,7 +76,7 @@ internal static class CachePayloadHelper
     }
 
     /// <summary>
-    /// Rehydrates a single content item from a cached raw JSON payload.
+    /// Rehydrates a single content item from a cached raw JSON payload, or returns the instance an earlier hit restored.
     /// </summary>
     internal static ContentItem<TModel> RehydrateItem<TModel>(
         CachedRawItemsPayload payload,
@@ -88,6 +88,10 @@ internal static class CachePayloadHelper
         ILogger? logger,
         CancellationToken cancellationToken)
     {
+        var key = new RestoreKey(typeof(TModel), contentItemMapper, defaultRenditionPreset, customAssetDomain);
+        if (payload.TryGetRestored<ContentItem<TModel>>(key, out var restored))
+            return restored;
+
         if (payload.ItemsJson.Count != 1)
         {
             throw new InvalidOperationException(
@@ -103,11 +107,11 @@ internal static class CachePayloadHelper
             contentItemMapper.CompleteItems([item], modularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
         }
 
-        return item;
+        return payload.KeepRestored(key, item);
     }
 
     /// <summary>
-    /// Rehydrates a listing response from a cached raw JSON payload.
+    /// Rehydrates a listing response from a cached raw JSON payload, or returns the instance an earlier hit restored.
     /// </summary>
     internal static DeliveryItemListingResponse<TModel> RehydrateListing<TModel>(
         CachedRawItemsPayload payload,
@@ -119,6 +123,10 @@ internal static class CachePayloadHelper
         ILogger? logger,
         CancellationToken cancellationToken)
     {
+        var key = new RestoreKey(typeof(TModel), contentItemMapper, defaultRenditionPreset, customAssetDomain);
+        if (payload.TryGetRestored<DeliveryItemListingResponse<TModel>>(key, out var restored))
+            return restored;
+
         if (payload.Pagination is null)
         {
             throw new InvalidOperationException("Cached listing payload is missing pagination.");
@@ -136,11 +144,11 @@ internal static class CachePayloadHelper
         if (!isDynamicModel)
             contentItemMapper.CompleteItems(items, modularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
 
-        return new DeliveryItemListingResponse<TModel>
+        return payload.KeepRestored(key, new DeliveryItemListingResponse<TModel>
         {
             Items = items,
             Pagination = payload.Pagination,
             ModularContent = modularContent
-        };
+        });
     }
 }

@@ -93,8 +93,11 @@ keys.
 - Where the value came from is read from the manager's `FromFactory` and `IsStale`, never from
   whether the factory ran: an eager refresh runs it in the background of a cache hit.
 - Item queries store the hydrated value or a raw payload (`Caching/CachedRawItemsPayload.cs`),
-  depending on the manager's `StorageMode`. A raw payload is stored before hydration and rehydrated on
-  every hit, so a model that cannot be filled does not cost other models the entry.
+  depending on the manager's `StorageMode`. A raw payload is stored before hydration, so a model that
+  cannot be filled does not cost other models the entry. The first hit rehydrates it, and the payload
+  instance keeps that value for later hits, never serialized, under a `RestoreKey`: the model type and
+  everything of the client that shapes the value. Anything new that shapes it belongs in that key. A miss
+  returns the value the factory already hydrated.
 - Hydration runs through `DeliveryResult.Hydrate`, which turns what it throws into a failed result
   with the response's status, the same as for a body that cannot be deserialized. That status is not an
   outage, so no stale copy is served for it. Cancellation still throws.

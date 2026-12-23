@@ -88,7 +88,7 @@ Kontent.ai enforces rate limits on API requests:
 - Scalable to large datasets
 - Can be managed independently
 
-**Note:** The SDK stores raw JSON payloads in hybrid caches and rehydrates on read. This avoids circular reference serialization issues and keeps payloads portable across instances.
+**Note:** The SDK stores raw JSON payloads in hybrid caches and rehydrates them on the first hit. This avoids circular reference serialization issues and keeps payloads portable across instances.
 
 Built-in hybrid cache invalidation uses dependency tags through [FusionCache](https://github.com/ZiggyCreatures/FusionCache). Register a FusionCache backplane and the SDK picks it up from the container, propagating invalidations to the other nodes:
 
@@ -105,7 +105,9 @@ services.AddDeliveryClient(delivery =>
 Without one, part of the invalidation state stays local to each instance, so whether a node observes another's `InvalidateAsync` depends on the order the two read and invalidated in — a node can go on serving content that was already evicted, until the entry expires by itself. A single-instance application needs no backplane.
 
 > [!NOTE]
-> **Every hybrid hit rehydrates.** The SDK stores the raw payload in both tiers, so that a value can move between them unchanged; a hit therefore parses the JSON and maps the elements again, rich text HTML parse included. That is measurable on a hot path serving large rich-text items, and it is also what makes every hit a fresh instance. If maximum read throughput matters more than sharing the cache across instances, use `UseMemoryCache`.
+> **The first hybrid hit rehydrates, later ones share its result.** The SDK stores the raw payload in both tiers, so that a value can move between them unchanged. The first hit on each node parses the JSON and maps the elements, rich text HTML parse included, and the in-memory entry keeps the model for later hits. Once hit, an entry holds both the raw JSON and the model in memory. Treat cached models as read-only, as with the memory cache: a mutation is visible to every later caller. A changed `DefaultRenditionPreset` or `CustomAssetDomain` applies from the next hit, without a purge.
+>
+> An entry keeps one model. Clients that share a cache manager but differ in those options or come from different service providers, and queries that read the same entry as different model types, each get their own correct result, but when they take turns every change of turn rehydrates.
 
 Two costs worth knowing about the distributed tier. Every dependency key is a tag, and FusionCache verifies an entry's tags on each read against tag data it keeps in memory - a node that has never seen a tag reads it from the distributed cache once, so the first hit on a fresh node costs one round trip per tag (a listing of a hundred items with their types, assets and taxonomies carries several hundred). Invalidations last as long as the tag data.
 
