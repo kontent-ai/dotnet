@@ -193,6 +193,10 @@ services.AddDeliveryClient("production", delivery =>
 });
 ```
 
+None of this applies to `UseHybridCache`. Its memory tier is a cache of its own, which `AddMemoryCache` does not configure and which cannot be given a size limit: a response stays in it until it expires or is invalidated.
+
+With [fail-safe](#fail-safe) on, an expired response stays in memory for `FailSafeMaxDuration`, one day by default, under either cache.
+
 ### Hybrid Cache Setup
 
 #### Redis Cache
@@ -1316,16 +1320,15 @@ After changing `DefaultRenditionPreset` or `CustomAssetDomain`, purge the memory
 
 **Solutions**:
 
-1. **Use hybrid cache** instead of memory cache
-2. **Configure a size limit** - every cached response counts as one unit, so this bounds the number of responses, but not the [tag markers](#advanced-memory-cache-configuration) kept for their dependency keys:
+1. **Reduce expiration times** - this also applies to the memory tier of a hybrid cache, which has no size limit. With fail-safe on, a shorter expiration frees no memory, because an entry stays for `FailSafeMaxDuration`: reduce that
+2. **Configure a size limit** for `UseMemoryCache` - every cached response counts as one unit, so this bounds the number of responses, but not the [tag markers](#advanced-memory-cache-configuration) kept for their dependency keys:
 ```csharp
 services.AddMemoryCache(options =>
 {
     options.SizeLimit = 1024;
 });
 ```
-3. **Reduce expiration times**
-4. **Be selective** about what you cache
+3. **Be selective** about what you cache
 
 ### Redis Connection Failures
 

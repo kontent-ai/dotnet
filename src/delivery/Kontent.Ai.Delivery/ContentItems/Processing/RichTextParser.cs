@@ -13,7 +13,7 @@ internal sealed class RichTextParser(
 {
     /// <summary>
     /// Maximum depth for recursive rich text parsing to prevent stack overflow on deeply nested content.
-    /// Intentionally conservative (100) compared to API max (124) to provide stack safety margin.
+    /// The value is the SDK's own choice: the Delivery API has no documented limit on HTML nesting.
     /// </summary>
     private const int MaxParsingDepth = 100;
 

@@ -60,13 +60,13 @@ around it, outermost first:
    total timeout from `DeliveryOptions.Timeout` (`HttpClientTimeouts.cs`). Retry options are tuned by
    `TuneRetry` before assembly; the pipeline is replaced wholesale by
    `ConfigureResilience` on the builder.
-2. **Tracking** - `Handlers/TrackingHandler.cs`: `X-KC-SDKID`, and `X-KC-SOURCE` from the calling
-   assembly's `DeliverySourceTrackingHeader` attribute.
-3. **Authentication and endpoint** - `Handlers/DeliveryAuthenticationHandler.cs`: the API key for the
-   preview or secure endpoint, the environment id in the path.
-4. **Filters** - `Handlers/FilterQueryHandler.cs`: appends the query string rendered from the ordered
+2. **Filters** - `Handlers/FilterQueryHandler.cs`: appends the query string rendered from the ordered
    filter list (`Api/Filtering/FilterQueryString.cs`). Filters are kept in order and rendered by a
    handler rather than passed to Refit as a dictionary, because the same key can appear more than once.
+3. **Tracking** - `Handlers/TrackingHandler.cs`: `X-KC-SDKID`, and `X-KC-SOURCE` from the calling
+   assembly's `DeliverySourceTrackingHeader` attribute.
+4. **Authentication and endpoint** - `Handlers/DeliveryAuthenticationHandler.cs`: the API key for the
+   preview or secure endpoint, the environment id in the path.
 
 An `IApiResponse<T>` becomes an `IDeliveryResult<T>` in `Extensions/RefitApiResponseExtensions.cs`:
 status, headers, `X-Stale-Content`, and an `IError` parsed from the body by
@@ -116,7 +116,8 @@ caching. Languages, element definitions and used-in results do not provide depen
 ## Deserialization and hydration
 
 The converters (`Serialization/Converters/`) do two things at once: build the `ContentItem<T>` shell
-with `System` and a deserialized `Elements`, and keep the item's raw JSON on it (`IRawContentItem`).
+with `System` and its `Elements` (an empty model, or raw JSON per element in dynamic mode), and keep the
+item's raw JSON on it (`IRawContentItem`).
 Everything after deserialization reads that JSON rather than the model:
 
 - **Dependency keys** are read from the raw item, every `modular_content` entry and the elements of
@@ -124,8 +125,8 @@ Everything after deserialization reads that JSON rather than the model:
   discriminator. No model is consulted, so two models reading the same item carry the same keys and a
   raw-JSON cache entry can be shared between them. Asset elements yield no key; the caching guide's
   "Asset events" section says why and what to do instead.
-- **Hydration** (`ContentItems/Mapping/ContentItemMapper.cs`) fills the complex elements - rich text,
-  assets, taxonomy, linked items, date-time - onto the already-deserialized model, through compiled
+- **Hydration** (`ContentItems/Mapping/ContentItemMapper.cs`) fills every mapped property of
+  the empty model - simple values, rich text, assets, taxonomy, linked items, date-time - through compiled
   setters cached per model type (`PropertyMappingInfo.cs`). A value-type model is refused there, since
   a setter on a boxed copy would lose everything.
 - **Linked items** (`LinkedItemResolver.cs`) are deserialized from `modular_content` on demand, to the
@@ -174,8 +175,8 @@ includes the environment ID to isolate environments sharing one Redis instance.
 ## Logging
 
 `Logging/LoggerMessages.cs` holds every message as a source-generated `LoggerMessage`, with ids in
-`LogEventIds.cs` grouped by area. Failures the SDK works around rather than surfaces - a cache entry
-that would not deserialize, an error body it could not parse - are logged at Debug under
+`LogEventIds.cs` grouped by area. Some failures the SDK works around rather than surfaces - an embedded
+item the response does not carry, an error body it could not parse - are logged at Debug under
 `Kontent.Ai.Delivery`, so a production investigation can turn them on without a code change.
 FusionCache's own diagnostics go under its category when the application's logger factory is
 registered.

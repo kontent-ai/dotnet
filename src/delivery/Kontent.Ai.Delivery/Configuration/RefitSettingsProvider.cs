@@ -33,7 +33,8 @@ internal static class RefitSettingsProvider
         {
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = true,
-            // MaxDepth matches the Kontent.ai API nesting limits (aligned with GraphQL API)
+            // Above the serializer's default of 64. The number is the GraphQL API's query depth limit;
+            // the Delivery API has no documented limit on JSON nesting.
             MaxDepth = 124
         };
 
