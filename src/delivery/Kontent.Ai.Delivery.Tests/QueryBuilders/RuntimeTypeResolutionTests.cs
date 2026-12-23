@@ -664,7 +664,40 @@ public class RuntimeTypeResolutionTests
             () => client.GetItems().ExecuteAsync(cts.Token));
     }
 
+    [Fact]
+    public async Task GetItems_CancelledWhileTheFirstItemIsTyped_TypesNoFurtherItem()
+    {
+        var mockHttp = new MockHttpMessageHandler();
+        mockHttp.When($"{BaseUrl}/items")
+            .Respond("application/json", await LoadFixtureAsync("items.json"));
+        using var cts = new CancellationTokenSource();
+        var typeProvider = new CancellingTypeProvider(cts);
+        var services = new ServiceCollection();
+        services.AddSingleton<ITypeProvider>(typeProvider);
+        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = _guid.ToString() }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
+        var client = services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => client.GetItems().ExecuteAsync(cts.Token));
+
+        Assert.Single(typeProvider.RequestedTypes);
+    }
+
     #endregion
+
+    private sealed class CancellingTypeProvider(CancellationTokenSource cancellation) : ITypeProvider
+    {
+        public List<string> RequestedTypes { get; } = [];
+
+        public Type? GetType(string contentType)
+        {
+            RequestedTypes.Add(contentType);
+            cancellation.Cancel();
+            return null;
+        }
+
+        public string? GetCodename(Type contentType) => null;
+    }
 
     private static async Task<string> LoadFixtureAsync(string filename)
     {

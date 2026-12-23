@@ -8,10 +8,10 @@ namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 public sealed class LinkedItemResolverTests
 {
     [Fact]
-    public void LinkedItemResolver_CircularReference_ReturnsSameInstance()
+    public void LinkedItemResolver_RegisteredItem_ReturnsThatInstance()
     {
         var resolver = CreateResolver();
-        var inProgressInstance = new object();
+        var registered = new ContentItem<DynamicElements> { System = null!, Elements = null! };
 
         var context = new MappingContext
         {
@@ -28,14 +28,11 @@ public sealed class LinkedItemResolverTests
             },
             CancellationToken = CancellationToken.None
         };
-        context.ItemsBeingHydrated["on_roasts"] = inProgressInstance;
+        context.Items["on_roasts"] = registered;
 
-        var result = resolver.Resolve(
-            "on_roasts",
-            context,
-            static (_, _, _) => { });
+        var result = resolver.Resolve("on_roasts", context);
 
-        Assert.Same(inProgressInstance, result);
+        Assert.Same(registered, result);
     }
 
     [Fact]
@@ -48,10 +45,7 @@ public sealed class LinkedItemResolverTests
             CancellationToken = CancellationToken.None
         };
 
-        var result = resolver.Resolve(
-            "missing_item",
-            context,
-            static (_, _, _) => { });
+        var result = resolver.Resolve("missing_item", context);
 
         Assert.Null(result);
     }

@@ -206,15 +206,8 @@ internal sealed class EnumerateItemsQuery<TModel>(
     {
         if (!IsDynamicModel)
         {
-            foreach (var item in content.Items)
-            {
-                contentItemMapper.CompleteItem(
-                        item,
-                        content.ModularContent,
-                        defaultRenditionPreset,
-                        customAssetDomain,
-                        cancellationToken);
-            }
+            contentItemMapper.CompleteItems(
+                content.Items, content.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
         }
 
         return content with { NextPageFetcher = nextPage };

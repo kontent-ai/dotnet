@@ -101,8 +101,8 @@ internal sealed class ItemQuery<TModel>(
     {
         if (!IsDynamicModel)
         {
-            contentItemMapper.CompleteItem(
-                response.Item, response.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
+            contentItemMapper.CompleteItems(
+                [response.Item], response.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
         }
 
         return response.Item;

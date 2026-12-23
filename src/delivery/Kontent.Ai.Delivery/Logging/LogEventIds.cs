@@ -83,9 +83,6 @@ internal static class LogEventIds
     /// <summary>Embedded content item not found in modular_content (possibly due to depth limit).</summary>
     public const int EmbeddedContentNotFound = 1401;
 
-    /// <summary>Circular reference detected during linked item resolution.</summary>
-    public const int CircularReferenceDetected = 1402;
-
     /// <summary>Rich text HTML parsing failed.</summary>
     public const int RichTextParsingFailed = 1403;
 

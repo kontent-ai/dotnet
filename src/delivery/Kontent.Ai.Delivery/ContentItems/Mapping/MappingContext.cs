@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace Kontent.Ai.Delivery.ContentItems.Mapping;
 
 /// <summary>
-/// State container for content item mapping operations.
-/// Holds the modular content for linked item resolution and the cycle detection / memoization state.
+/// State of mapping the items of one response: the modular content links are resolved from, the instance each
+/// codename has, and the items whose elements are still to be mapped.
 /// </summary>
 internal sealed class MappingContext
 {
@@ -24,17 +24,14 @@ internal sealed class MappingContext
     public Uri? CustomAssetDomain { get; init; }
 
     /// <summary>
-    /// Items currently being hydrated: codename -> instance.
-    /// Enables returning the same instance during circular reference detection,
-    /// creating proper C# circular references in the object graph.
+    /// The one instance per codename. An item is added before its elements are mapped, so links and cycles share it.
     /// </summary>
-    public Dictionary<string, object> ItemsBeingHydrated { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, IContentItem> Items { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Memoization: fully hydrated linked items.
-    /// Avoids re-mapping the same linked item multiple times within a request.
+    /// Items whose elements are still to be mapped. A queue, not recursion: a chain of links must not grow the stack.
     /// </summary>
-    public Dictionary<string, object> ResolvedItems { get; } = new(StringComparer.Ordinal);
+    public Queue<IContentItem> Pending { get; } = new();
 
     /// <summary>
     /// Cancellation token, checked between items, elements and rich text blocks.

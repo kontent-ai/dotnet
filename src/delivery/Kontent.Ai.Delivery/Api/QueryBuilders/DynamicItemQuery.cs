@@ -66,20 +66,9 @@ internal sealed class DynamicItemQuery(
         DeliveryItemResponse<IDynamicElements> response,
         CancellationToken cancellationToken)
     {
-        var modularContent = response.ModularContent;
-        var dynamicItem = response.Item;
-        IContentItem item = dynamicItem;
+        var item = contentItemMapper.RuntimeTypeItems(
+            [response.Item], response.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken)[0];
 
-        if (dynamicItem is IRawContentItem rawContentItem && rawContentItem.RawItemJson.HasValue)
-        {
-            item = contentItemMapper.TryRuntimeTypeItem(
-                rawContentItem.RawItemJson.Value,
-                modularContent,
-                defaultRenditionPreset,
-                customAssetDomain,
-                cancellationToken) ?? dynamicItem;
-        }
-
-        return new DeliveryItemResponse { Item = item, ModularContent = modularContent };
+        return new DeliveryItemResponse { Item = item, ModularContent = response.ModularContent };
     }
 }
