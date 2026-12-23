@@ -11,7 +11,7 @@ public class SystemFilterHelpersTests
     [Fact]
     public void ReplaceSystemLanguageFilter_FallbackDisabled_AddsSystemLanguageEq()
     {
-        var filters = new SerializedFilterCollection();
+        var filters = new List<KeyValuePair<string, string>>();
 
         var added = SystemFilterHelpers.ReplaceSystemLanguageFilter(filters, previous: null, "es-ES", LanguageFallbackMode.Disabled);
 
@@ -23,7 +23,7 @@ public class SystemFilterHelpersTests
     public void ReplaceSystemLanguageFilter_FallbackEnabled_RemovesThePreviousFilterOnly()
     {
         var userFilter = new KeyValuePair<string, string>("system.language[eq]", "en-US");
-        var filters = new SerializedFilterCollection { userFilter };
+        var filters = new List<KeyValuePair<string, string>> { userFilter };
         var previous = SystemFilterHelpers.ReplaceSystemLanguageFilter(filters, previous: null, "de-DE", LanguageFallbackMode.Disabled);
 
         var added = SystemFilterHelpers.ReplaceSystemLanguageFilter(filters, previous, "es-ES", LanguageFallbackMode.Enabled);
@@ -35,7 +35,7 @@ public class SystemFilterHelpersTests
     [Fact]
     public void AddGenericTypeFilter_DynamicModels_DoNotRequireFilters()
     {
-        var filters = new SerializedFilterCollection();
+        var filters = new List<KeyValuePair<string, string>>();
         var resolvedCodenameProvider = new StubTypeProvider(codename: "article");
 
         SystemFilterHelpers.AddGenericTypeFilter<IDynamicElements>(filters, resolvedCodenameProvider, logger: null);
@@ -49,7 +49,7 @@ public class SystemFilterHelpersTests
     [InlineData(" \t")]
     public void AddGenericTypeFilter_UnresolvedModel_ThrowsWithoutLogging(string? codename)
     {
-        var filters = new SerializedFilterCollection();
+        var filters = new List<KeyValuePair<string, string>>();
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
             SystemFilterHelpers.AddGenericTypeFilter<TestModel>(filters, new StubTypeProvider(codename), logger: null));
@@ -72,7 +72,7 @@ public class SystemFilterHelpersTests
     [Fact]
     public void AddGenericTypeFilter_UnresolvedModel_LogsWarningAndIgnoresExplicitTypeFilter()
     {
-        var filters = new SerializedFilterCollection { new("system.type[eq]", "article") };
+        var filters = new List<KeyValuePair<string, string>> { new("system.type[eq]", "article") };
         var logger = new CollectingLogger();
 
         Assert.Throws<InvalidOperationException>(() =>
@@ -84,7 +84,7 @@ public class SystemFilterHelpersTests
     [Fact]
     public void AddGenericTypeFilter_KnownModel_PreservesAutomaticFilterAndConflictWarning()
     {
-        var filters = new SerializedFilterCollection { new("system.type[in]", "article,product") };
+        var filters = new List<KeyValuePair<string, string>> { new("system.type[in]", "article,product") };
         var logger = new CollectingLogger();
 
         SystemFilterHelpers.AddGenericTypeFilter<TestModel>(filters, new StubTypeProvider("article"), logger);
@@ -96,7 +96,7 @@ public class SystemFilterHelpersTests
     [Fact]
     public void SystemFilterHelpers_AddGenericTypeFilter_DoesNotDuplicateExistingAutoFilter()
     {
-        var filters = new SerializedFilterCollection
+        var filters = new List<KeyValuePair<string, string>>
         {
             new KeyValuePair<string, string>("system.type[eq]", "article")
         };

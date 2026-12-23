@@ -20,7 +20,7 @@ internal sealed class ItemsQuery<TModel>(
     ILogger? logger = null) : IItemsQuery<TModel>, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Items", "list", logger, cache);
-    private readonly SerializedFilterCollection _serializedFilters = [];
+    private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private ListItemsParams _params = new();
     private bool _waitForLoadingNewContent;
     private bool _typeFilterApplied;
@@ -147,7 +147,7 @@ internal sealed class ItemsQuery<TModel>(
         CancellationToken cancellationToken)
     {
         var response = await api.GetItemsInternalAsync<TModel>(
-            parameters, FilterQueryString.Render(filters), policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
+            parameters, filters, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
         var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
 
         if (result.IsSuccess && !IsDynamicModel)

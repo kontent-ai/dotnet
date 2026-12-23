@@ -12,7 +12,7 @@ internal sealed class TypesQuery(
     ILogger? logger = null) : ITypesQuery, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Types", "list", logger, cache);
-    private readonly SerializedFilterCollection _serializedFilters = [];
+    private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private ListTypesParams _params = new();
     private bool _waitForLoadingNewContent;
     public TimeSpan? CacheExpiration { get; set; }
@@ -63,7 +63,7 @@ internal sealed class TypesQuery(
             async (options, token) =>
             {
                 var response = await api.GetTypesInternalAsync(
-                    parameters, FilterQueryString.Render(filters), policy.WaitHeader, options, token).ConfigureAwait(false);
+                    parameters, filters, policy.WaitHeader, options, token).ConfigureAwait(false);
                 var fetched = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
                 return fetched.WithDependencies(static page =>
                 [

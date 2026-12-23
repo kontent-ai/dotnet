@@ -1,3 +1,4 @@
+using Kontent.Ai.Delivery.Api.Filtering;
 using Kontent.Ai.Delivery.Handlers;
 using Kontent.Ai.Delivery.ContentTypes;
 using Kontent.Ai.Delivery.ContentTypes.Element;
@@ -28,7 +29,7 @@ internal partial interface IDeliveryApi
     /// Gets multiple content types with optional filtering.
     /// </summary>
     /// <param name="queryParameters">Query parameters as a dictionary.</param>
-    /// <param name="filters">Filters as a dictionary.</param>
+    /// <param name="filters">Filters in the order they are sent.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
     /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
@@ -36,7 +37,7 @@ internal partial interface IDeliveryApi
     [Get("/types")]
     internal Task<IApiResponse<DeliveryTypeListingResponse>> GetTypesInternalAsync(
         [Query] ListTypesParams? queryParameters = null,
-        [Property(FilterQueryHandler.FiltersOptionName)] string? filters = null,
+        [QueryConverter(typeof(FilterQueryConverter))] IReadOnlyList<KeyValuePair<string, string>>? filters = null,
         [Header(HttpRequestHeadersExtensions.WaitForLoadingNewContentHeaderName)] bool? waitForLoadingNewContent = null,
         [Property(DeliveryAuthenticationHandler.CachedOptionsName)] DeliveryOptions? cachedOptions = null,
         CancellationToken cancellationToken = default);

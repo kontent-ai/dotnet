@@ -60,13 +60,14 @@ around it, outermost first:
    total timeout from `DeliveryOptions.Timeout` (`HttpClientTimeouts.cs`). Retry options are tuned by
    `TuneRetry` before assembly; the pipeline is replaced wholesale by
    `ConfigureResilience` on the builder.
-2. **Filters** - `Handlers/FilterQueryHandler.cs`: appends the query string rendered from the ordered
-   filter list (`Api/Filtering/FilterQueryString.cs`). Filters are kept in order and rendered by a
-   handler rather than passed to Refit as a dictionary, because the same key can appear more than once.
-3. **Tracking** - `Handlers/TrackingHandler.cs`: `X-KC-SDKID`, and `X-KC-SOURCE` from the calling
+2. **Tracking** - `Handlers/TrackingHandler.cs`: `X-KC-SDKID`, and `X-KC-SOURCE` from the calling
    assembly's `DeliverySourceTrackingHeader` attribute.
-4. **Authentication and endpoint** - `Handlers/DeliveryAuthenticationHandler.cs`: the API key for the
+3. **Authentication and endpoint** - `Handlers/DeliveryAuthenticationHandler.cs`: the API key for the
    preview or secure endpoint, the environment id in the path.
+
+Filters reach the URL through a Refit query converter (`Api/Filtering/FilterQueryConverter.cs`), after the
+other query parameters. They are an ordered list rather than a dictionary, because the same key can
+appear more than once.
 
 An `IApiResponse<T>` becomes an `IDeliveryResult<T>` in `Extensions/RefitApiResponseExtensions.cs`:
 status, headers, `X-Stale-Content`, and an `IError` parsed from the body by

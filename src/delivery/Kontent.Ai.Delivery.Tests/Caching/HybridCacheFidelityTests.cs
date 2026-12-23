@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using AwesomeAssertions;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Caching;
@@ -70,6 +72,47 @@ public class HybridCacheFidelityTests
         Assert.Equal("text", text.Type);
         Assert.Equal("Title", text.Name);
         Assert.Equal("title", text.Codename);
+    }
+
+    // The key is recorded: one that changes between releases leaves every stored entry unreachable.
+    [Fact]
+    public async Task QueryWithARepeatedFilterKey_IsSentInOrder_AndServedToAnotherNodeUnderItsRecordedKey()
+    {
+        const string environmentId = "11111111-2222-3333-4444-555555555555";
+        var requests = new List<string>();
+        var http = new MockHttpMessageHandler();
+        http.When($"https://deliver.kontent.ai/{environmentId}/types").Respond(request =>
+        {
+            requests.Add(request.RequestUri!.PathAndQuery);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"types":[],"pagination":{"skip":0,"limit":0,"count":0,"next_page":""}}""", Encoding.UTF8, "application/json")
+            };
+        });
+
+        var miss = await QueryFromNewNodeAsync();
+        var hit = await QueryFromNewNodeAsync();
+
+        Assert.True(miss.IsSuccess);
+        Assert.False(miss.IsCacheHit);
+        Assert.True(hit.IsCacheHit);
+        Assert.Equal([$"/{environmentId}/types?system.name%5Beq%5D=b&system.codename%5Beq%5D=x%20%26%20y&system.name%5Beq%5D=a"], requests);
+        Assert.NotNull(await _distributedCache.GetAsync($"{environmentId}:v1:types:filters=rgYI3kruw13e"));
+
+        async Task<IDeliveryResult<IDeliveryTypeListingResponse>> QueryFromNewNodeAsync()
+        {
+            await using var client = DeliveryClient.Create(d =>
+            {
+                d.Options.Configure(o => o.EnvironmentId = environmentId);
+                d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => http);
+                d.Services.AddSingleton(_distributedCache);
+                d.UseHybridCache();
+            });
+
+            return await client.GetTypes()
+                .Where(f => f.System("name").IsEqualTo("b").System("codename").IsEqualTo("x & y").System("name").IsEqualTo("a"))
+                .ExecuteAsync();
+        }
     }
 
     private static DeliveryTypeListingResponse TypeListing() => new()

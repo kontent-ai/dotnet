@@ -19,7 +19,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
     private readonly QueryLoggingHelper _log = new(logger, "ItemsFeed", "feed");
     private EnumItemsParams _params = new();
     private bool _waitForLoadingNewContent;
-    private readonly SerializedFilterCollection _serializedFilters = [];
+    private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private bool _typeFilterApplied;
     private KeyValuePair<string, string>? _languageFilter;
     private static bool IsDynamicModel => ModelTypeHelper.IsDynamic<TModel>();
@@ -96,13 +96,13 @@ internal sealed class EnumerateItemsQuery<TModel>(
     // Everything a feed request sends except the continuation token. A page's next-page fetcher replays the request
     // that produced the page, and a walk sends one request for all its pages, so a builder changed afterwards cannot
     // pair an old token with a different query.
-    private sealed record FeedRequest(EnumItemsParams Parameters, string? Filters, bool? WaitForLoadingNewContent);
+    private sealed record FeedRequest(EnumItemsParams Parameters, IReadOnlyList<KeyValuePair<string, string>> Filters, bool? WaitForLoadingNewContent);
 
     // Throws for an unmapped model. That faults the task ExecuteLoggedAsync returns, and a walk's first MoveNextAsync.
     private FeedRequest CaptureRequest()
     {
         ApplyGenericTypeFilter();
-        return new(_params, FilterQueryString.Render(_serializedFilters), _waitForLoadingNewContent ? true : null);
+        return new(_params, _serializedFilters.ToArray(), _waitForLoadingNewContent ? true : null);
     }
 
     private async Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>> ExecuteLoggedAsync(string? continuationToken, CancellationToken cancellationToken) =>
