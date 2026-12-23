@@ -12,7 +12,7 @@ internal sealed class ItemUsedInQuery(
     string codename,
     ILogger? logger = null) : IItemUsedInQuery
 {
-    private readonly SerializedFilterCollection _serializedFilters = [];
+    private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private readonly UsedInQueryCore _core = new(
         "ItemUsedIn",
         codename,
@@ -53,7 +53,7 @@ internal sealed class AssetUsedInQuery(
     string codename,
     ILogger? logger = null) : IAssetUsedInQuery
 {
-    private readonly SerializedFilterCollection _serializedFilters = [];
+    private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private readonly UsedInQueryCore _core = new(
         "AssetUsedIn",
         codename,
@@ -92,7 +92,7 @@ internal sealed class AssetUsedInQuery(
 internal sealed class UsedInQueryCore(
     string queryType,
     string codename,
-    Func<string, string?, bool?, string?, CancellationToken, Task<IApiResponse<DeliveryUsedInResponse>>> fetchPage,
+    Func<string, IReadOnlyList<KeyValuePair<string, string>>?, bool?, string?, CancellationToken, Task<IApiResponse<DeliveryUsedInResponse>>> fetchPage,
     ILogger? logger)
 {
     private readonly QueryLoggingHelper _log = new(logger, queryType, codename);
@@ -101,15 +101,15 @@ internal sealed class UsedInQueryCore(
     public void WaitForLoadingNewContent(bool enabled = true) => _waitForLoadingNewContent = enabled;
 
     // Everything a used-in request sends except the continuation token. A walk captures one for all its pages.
-    private sealed record UsedInRequest(string? Filters, bool? WaitForLoadingNewContent);
+    private sealed record UsedInRequest(IReadOnlyList<KeyValuePair<string, string>> Filters, bool? WaitForLoadingNewContent);
 
-    private UsedInRequest CaptureRequest(SerializedFilterCollection filters) =>
-        new(FilterQueryString.Render(filters), _waitForLoadingNewContent ? true : null);
+    private UsedInRequest CaptureRequest(List<KeyValuePair<string, string>> filters) =>
+        new(filters.ToArray(), _waitForLoadingNewContent ? true : null);
 
     // Wraps one request in the same starting/completed bracket every other query builder emits. A walk goes straight
     // to ExecutePageAsync instead: it has its own Pagination bracket, and per-page timings would drown it.
     public async Task<IDeliveryResult<DeliveryPage<IUsedInItem>>> ExecuteLoggedAsync(
-        SerializedFilterCollection filters,
+        List<KeyValuePair<string, string>> filters,
         string? continuationToken,
         CancellationToken cancellationToken)
     {
@@ -125,7 +125,7 @@ internal sealed class UsedInQueryCore(
         return result;
     }
 
-    public DeliveryEnumeration<IUsedInItem> CreateEnumeration(SerializedFilterCollection filters, CancellationToken cancellationToken) =>
+    public DeliveryEnumeration<IUsedInItem> CreateEnumeration(List<KeyValuePair<string, string>> filters, CancellationToken cancellationToken) =>
         LoggedDeliveryEnumeration.Create<IUsedInItem, DeliveryPage<IUsedInItem>>(
             queryType,
             logger,

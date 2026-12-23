@@ -22,10 +22,6 @@ public static partial class ServiceCollectionExtensions
         DefaultPipeline: DefaultResilience.ConfigureReadPipeline,
         AddHandlers: httpClient =>
         {
-            // Registered after the resilience handler, so it re-runs on every retry attempt - see
-            // FilterQueryHandler for why that requires it to be idempotent.
-            httpClient.AddHttpMessageHandler(static () => new FilterQueryHandler());
-
             httpClient.AddHttpMessageHandler(sp => new TrackingHandler(
                 sp.GetService<ILogger<TrackingHandler>>()));
 

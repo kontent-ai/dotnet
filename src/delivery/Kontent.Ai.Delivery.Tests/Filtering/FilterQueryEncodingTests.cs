@@ -85,7 +85,7 @@ public class FilterQueryEncodingTests
     public async Task FilterQuery_IsIdenticalOnEveryRetryAttempt()
     {
         // The resilience pipeline sits OUTSIDE the handler chain, so every inner handler re-runs per
-        // retry attempt. A FilterQueryHandler that appended to RequestUri instead of rebuilding it
+        // retry attempt. One that appended the filters to RequestUri instead of rebuilding it
         // would send "?a=1&a=1" on the second attempt — wrong results, no exception, only under retry.
         var handler = new RetryCaptureHandler();
         var services = new ServiceCollection();

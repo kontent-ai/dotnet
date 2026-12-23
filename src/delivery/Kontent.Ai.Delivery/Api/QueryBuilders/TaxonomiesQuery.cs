@@ -12,7 +12,7 @@ internal sealed class TaxonomiesQuery(
     ILogger? logger = null) : ITaxonomiesQuery, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Taxonomies", "list", logger, cache);
-    private readonly SerializedFilterCollection _serializedFilters = [];
+    private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private ListTaxonomyGroupsParams _params = new();
     private bool _waitForLoadingNewContent;
     public TimeSpan? CacheExpiration { get; set; }
@@ -57,7 +57,7 @@ internal sealed class TaxonomiesQuery(
             async (options, token) =>
             {
                 var response = await api.GetTaxonomiesInternalAsync(
-                    parameters, FilterQueryString.Render(filters), policy.WaitHeader, options, token).ConfigureAwait(false);
+                    parameters, filters, policy.WaitHeader, options, token).ConfigureAwait(false);
                 var fetched = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
                 return fetched.WithDependencies(static page =>
                 [

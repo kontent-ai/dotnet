@@ -84,9 +84,8 @@ internal sealed class ItemQuery<TModel>(
         DeliveryOptions? options,
         CancellationToken cancellationToken)
     {
-        // A single-item query carries no filters; the parameter exists for the listing endpoints.
         var response = await api.GetItemInternalAsync<TModel>(
-            codename, parameters, filters: null, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
+            codename, parameters, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
         var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
 
         if (result.IsSuccess && !IsDynamicModel)
