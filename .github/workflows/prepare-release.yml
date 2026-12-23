@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     # One free-text field per product. Each takes a bump word - prerelease, release, patch, minor,
     # major - or an explicit version such as 21.0.0-rc.1; empty leaves the product out. The form
-    # shows only per-field descriptions, so the first field carries that explanation for all five.
+    # shows only per-field descriptions, so the first field carries that explanation for all of them.
     inputs:
       aspnetcore:
         description: 'Each field takes prerelease, release, patch, minor, major, or a version such as 21.0.0-rc.1. Empty skips the product. This one is the ASP.NET Core extensions.'
@@ -22,6 +22,10 @@ on:
         required: false
       model_generator:
         description: 'Model generator'
+        type: string
+        required: false
+      subscription:
+        description: 'Subscription SDK'
         type: string
         required: false
       sync:
@@ -62,6 +66,7 @@ jobs:
           DELIVERY: ${{ inputs.delivery }}
           MANAGEMENT: ${{ inputs.management }}
           MODEL_GENERATOR: ${{ inputs.model_generator }}
+          SUBSCRIPTION: ${{ inputs.subscription }}
           SYNC: ${{ inputs.sync }}
         run: |
           set -euo pipefail
@@ -88,6 +93,7 @@ jobs:
           bump_one delivery        "$DELIVERY"
           bump_one management      "$MANAGEMENT"
           bump_one model-generator "$MODEL_GENERATOR"
+          bump_one subscription    "$SUBSCRIPTION"
           bump_one sync            "$SYNC"
 
           if [ ! -s /tmp/summary.txt ]; then

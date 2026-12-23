@@ -15,6 +15,7 @@ body:
       options:
         - Delivery SDK
         - Management SDK
+        - Subscription SDK
         - Sync SDK
         - ASP.NET Core extensions
         - Model generator

@@ -13,6 +13,7 @@ examples, and guides. Each product has its own version and release cadence.
 |---|---|---|
 | [Delivery SDK](./src/delivery/README.md) | Read published content into a .NET app | [![Kontent.Ai.Delivery][delivery-nuget-shield]][delivery-nuget-url] |
 | [Management SDK](./src/management/README.md) | Create, update and publish content | [![Kontent.Ai.Management][management-nuget-shield]][management-nuget-url] |
+| [Subscription SDK](./src/subscription/README.md) | Manage the projects and users of a subscription | [![Kontent.Ai.Subscription][subscription-nuget-shield]][subscription-nuget-url] |
 | [Sync SDK](./src/sync/README.md) | Process content changes since the last sync | [![Kontent.Ai.Sync][sync-nuget-shield]][sync-nuget-url] |
 | [ASP.NET Core extensions](./src/aspnetcore/README.md) | Render content and receive webhooks in ASP.NET Core | [![Kontent.Ai.AspNetCore][aspnetcore-nuget-shield]][aspnetcore-nuget-url] |
 | [Model generator](./src/model-generator/README.md) | Generate typed C# records from your content model | [![Kontent.Ai.ModelGenerator][model-generator-nuget-shield]][model-generator-nuget-url] |
@@ -75,5 +76,7 @@ Distributed under the MIT License. See [LICENSE](./LICENSE.md).
 [management-nuget-url]: https://www.nuget.org/packages/Kontent.Ai.Management
 [model-generator-nuget-shield]: https://img.shields.io/nuget/v/Kontent.Ai.ModelGenerator?style=for-the-badge
 [model-generator-nuget-url]: https://www.nuget.org/packages/Kontent.Ai.ModelGenerator
+[subscription-nuget-shield]: https://img.shields.io/nuget/v/Kontent.Ai.Subscription?style=for-the-badge
+[subscription-nuget-url]: https://www.nuget.org/packages/Kontent.Ai.Subscription
 [sync-nuget-shield]: https://img.shields.io/nuget/v/Kontent.Ai.Sync?style=for-the-badge
 [sync-nuget-url]: https://www.nuget.org/packages/Kontent.Ai.Sync

@@ -24,6 +24,7 @@ jobs:
             const labels = {
               'Delivery SDK': 'product: delivery',
               'Management SDK': 'product: management',
+              'Subscription SDK': 'product: subscription',
               'Sync SDK': 'product: sync',
               'ASP.NET Core extensions': 'product: aspnetcore',
               'Model generator': 'product: model-generator',

@@ -29,6 +29,10 @@
     <Project Path="src/model-generator/Kontent.Ai.ModelGenerator.Core.Tests/Kontent.Ai.ModelGenerator.Core.Tests.csproj" />
     <Project Path="src/model-generator/Kontent.Ai.ModelGenerator.Tests/Kontent.Ai.ModelGenerator.Tests.csproj" />
   </Folder>
+  <Folder Name="/src/subscription/">
+    <Project Path="src/subscription/Kontent.Ai.Subscription.Tests/Kontent.Ai.Subscription.Tests.csproj" />
+    <Project Path="src/subscription/Kontent.Ai.Subscription/Kontent.Ai.Subscription.csproj" />
+  </Folder>
   <Folder Name="/src/sync/">
     <Project Path="src/sync/Kontent.Ai.Sync.Tests/Kontent.Ai.Sync.Tests.csproj" />
     <Project Path="src/sync/Kontent.Ai.Sync/Kontent.Ai.Sync.csproj" />

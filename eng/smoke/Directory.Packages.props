@@ -16,6 +16,7 @@
     <PackageVersion Include="Kontent.Ai.Delivery.Caching" Version="$(KontentVersion)" />
     <PackageVersion Include="Kontent.Ai.Delivery.SourceGeneration" Version="$(KontentVersion)" />
     <PackageVersion Include="Kontent.Ai.Management" Version="$(KontentVersion)" />
+    <PackageVersion Include="Kontent.Ai.Subscription" Version="$(KontentVersion)" />
     <PackageVersion Include="Kontent.Ai.Sync" Version="$(KontentVersion)" />
     <PackageVersion Include="Kontent.Ai.Urls" Version="$(KontentVersion)" />
   </ItemGroup>
