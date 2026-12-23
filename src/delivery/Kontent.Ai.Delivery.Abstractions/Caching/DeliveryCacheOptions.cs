@@ -18,8 +18,9 @@ namespace Kontent.Ai.Delivery.Abstractions;
 /// "thundering herd" problem where many entries expire simultaneously.
 /// </para>
 /// <para>
-/// Under a memory cache with a <c>SizeLimit</c>, every entry the SDK writes counts as one unit, so the
-/// limit bounds the number of cached responses rather than their bytes.
+/// Under a memory cache with a <c>SizeLimit</c>, every cached response counts as one unit, so the limit
+/// bounds the number of responses rather than their bytes. The tag markers kept for dependency keys count
+/// as zero and are not bounded by it.
 /// </para>
 /// </remarks>
 public sealed class DeliveryCacheOptions

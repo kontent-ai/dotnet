@@ -27,9 +27,10 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     private readonly FusionCacheEntryOptions _invalidationOptions;
 
     /// <summary>
-    /// What every entry weighs under a <see cref="MemoryCacheOptions.SizeLimit"/>. The application's
-    /// memory cache may have one, and a cache with a limit refuses any entry that declares no size - so
-    /// every entry the SDK writes, tag-expiration entries included, declares this one.
+    /// What a cached response weighs under a <see cref="MemoryCacheOptions.SizeLimit"/>. The application's
+    /// memory cache may have one, and a cache with a limit refuses any entry that declares no size. Tag
+    /// entries keep FusionCache's size of 0: they are never evicted, so any weight would let them fill the
+    /// cache for good.
     /// </summary>
     private const long EntrySize = 1;
 
@@ -324,7 +325,6 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     private static void ConfigureTagEntries(FusionCacheEntryOptions tagOptions, bool memoryOnly)
     {
         tagOptions.Duration = TagDuration;
-        tagOptions.Size = EntrySize;
         tagOptions.IsFailSafeEnabled = false;
         tagOptions.SkipDistributedCacheRead = memoryOnly;
         tagOptions.SkipDistributedCacheWrite = memoryOnly;
@@ -545,7 +545,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     }
 
     private void ThrowIfDisposed() =>
-        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeState) != 0, nameof(FusionCacheManager));
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeState) != 0, this);
 
     private static void HandleFailSafeActivate(object? sender, FusionCacheEntryEventArgs eventArgs)
         => CurrentCall.Value?.Observe(eventArgs.Key);

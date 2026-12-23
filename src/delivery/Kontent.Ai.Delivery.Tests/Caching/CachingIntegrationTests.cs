@@ -878,6 +878,53 @@ public partial class CachingIntegrationTests
     }
 
     [Fact]
+    public async Task MemoryCache_SizeLimit_StillStoresAndServesAfterManyDependencyKeys()
+    {
+        using var provider = await BuildSizeLimitedServiceProviderAsync(sizeLimit: 100, compactionPercentage: 0.25);
+        var client = provider.GetRequiredKeyedService<IDeliveryClient>("test");
+
+        // The second read of an item is the one that looks its dependency keys up.
+        for (var i = 0; i < 200; i++)
+        {
+            await IsHitAsync(client, $"further_{i}");
+            await IsHitAsync(client, $"further_{i}");
+        }
+
+        // The cache compacts itself on a pool thread when a write does not fit; done here so the test need not wait for it.
+        ((MemoryCache)provider.GetRequiredService<IMemoryCache>()).Compact(0.25);
+
+        string[] hot = ["hot_1", "hot_2", "hot_3"];
+        foreach (var codename in hot)
+        {
+            Assert.False(await IsHitAsync(client, codename));
+        }
+
+        foreach (var codename in hot)
+        {
+            Assert.True(await IsHitAsync(client, codename));
+        }
+    }
+
+    [Fact]
+    public async Task MemoryCache_SizeLimit_InvalidationAtCapacityTakesEffect()
+    {
+        // No compaction: it could evict the invalidated entry and hide an invalidation that was not stored.
+        const int limit = 10;
+        using var provider = await BuildSizeLimitedServiceProviderAsync(limit, compactionPercentage: 0);
+        var client = provider.GetRequiredKeyedService<IDeliveryClient>("test");
+        var cacheManager = provider.GetRequiredKeyedService<IDeliveryCacheManager>("test");
+        for (var i = 0; i < limit; i++)
+        {
+            Assert.False(await IsHitAsync(client, $"article_{i}"));
+        }
+
+        Assert.True(await cacheManager.InvalidateAsync(["item_article_0"]));
+
+        Assert.False(await IsHitAsync(client, "article_0"));
+        Assert.True(await IsHitAsync(client, "article_1"));
+    }
+
+    [Fact]
     public async Task MemoryCache_GetItem_TagsResponseWithContentTypeDependency()
     {
         var mock = new MockHttpMessageHandler();
@@ -3101,6 +3148,36 @@ public partial class CachingIntegrationTests
         var services = new ServiceCollection();
         AddNamedDeliveryClient(services, clientName, options, httpHandler, d => d.UseMemoryCache(Expiring(defaultExpiration)));
         return services.BuildServiceProvider();
+    }
+
+    // Answers any item codename, so a test can fill the cache with as many distinct items as it needs.
+    private async Task<ServiceProvider> BuildSizeLimitedServiceProviderAsync(long sizeLimit, double compactionPercentage)
+    {
+        var fixture = await ReadFixtureAsync("DeliveryClient/coffee_beverages_explained.json");
+        var mock = new MockHttpMessageHandler();
+        mock.When($"{BaseUrl}/items/*").Respond(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                fixture.Replace("coffee_beverages_explained", request.RequestUri!.Segments[^1], StringComparison.Ordinal),
+                System.Text.Encoding.UTF8,
+                "application/json")
+        });
+
+        var services = new ServiceCollection();
+        services.AddMemoryCache(options =>
+        {
+            options.SizeLimit = sizeLimit;
+            options.CompactionPercentage = compactionPercentage;
+        });
+        AddNamedDeliveryClient(services, "test", new DeliveryOptions { EnvironmentId = _guid.ToString() }, mock, d => d.UseMemoryCache());
+        return services.BuildServiceProvider();
+    }
+
+    private static async Task<bool> IsHitAsync(IDeliveryClient client, string codename)
+    {
+        var result = await client.GetItem<Article>(codename).ExecuteAsync();
+        Assert.True(result.IsSuccess);
+        return result.IsCacheHit;
     }
 
     // Resilience off so a failing origin answers once rather than after the pipeline's retries, and

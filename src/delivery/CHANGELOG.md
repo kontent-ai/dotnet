@@ -16,6 +16,16 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   A query now uses the settings it had when `ExecuteAsync` started for the key, the request and every later page.
 
+- **A `SizeLimit` memory cache no longer fills up with tag markers.**
+
+  The marker kept for each dependency key counted as one unit against the limit and could not be evicted. Once an application had used as many distinct keys as the limit allows, the cache stored almost no responses, and `InvalidateAsync` could return `true` for an invalidation that was not stored, so the old content was still served. Markers now count as zero, and the limit applies to responses only.
+
+  The number of markers is no longer bounded by `SizeLimit`. Each one stays for the tag duration, ten days by default, so a cache with a limit can use more memory than before.
+
+- **A disposed cache manager is named correctly in its exception.**
+
+  The `ObjectDisposedException` thrown by a built-in cache manager after disposal named `System.String` as the disposed object. It now names the cache manager.
+
 ## 20.1.1 (2026-12-22)
 
 ### Security

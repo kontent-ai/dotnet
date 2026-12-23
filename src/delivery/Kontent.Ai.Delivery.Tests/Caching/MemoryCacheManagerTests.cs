@@ -612,9 +612,10 @@ public class MemoryCacheManagerTests : IDisposable
 
         manager.Dispose();
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() =>
+        var exception = await Assert.ThrowsAsync<ObjectDisposedException>(() =>
             manager.GetOrSetAsync("test_key", _ =>
                 Task.FromResult<CacheEntry<TestCacheValue>?>(null)));
+        Assert.Equal(typeof(FusionCacheManager).FullName, exception.ObjectName);
     }
 
     [Fact]
@@ -1152,7 +1153,7 @@ public class MemoryCacheManagerTests : IDisposable
     public async Task SizeLimitedMemoryCache_WritesInvalidatesAndPurges()
     {
         // The application's memory cache may carry a size limit, and a cache with one refuses entries that
-        // declare no size - so every entry the manager writes declares one, tag entries included.
+        // declare no size - so every response the manager writes declares one. Tag entries weigh nothing.
         using var cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 1000 });
         using var manager = FusionCacheManager.CreateMemory(cache, new DeliveryCacheOptions());
 
