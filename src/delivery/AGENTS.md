@@ -58,7 +58,7 @@ The Roslyn package version in `Kontent.Ai.Delivery.SourceGeneration.csproj` bypa
 - The `src/common` tests compile into `Kontent.Ai.Delivery.Tests` through `$(KontentTestingPath)`, so the same assertions run against this SDK's copy.
 - Coverage thresholds are per project and each csproj states the measurement date and reasoning; an Abstractions-only test belongs in the Abstractions test project or the threshold moves by whole points.
 - Redis tests are opt-in via `KONTENT_SDK_RUN_REDIS_TESTS=true`; CI runs them in their own job against a service container.
-- `Kontent.Ai.Delivery.Benchmarks` measures deserialization and hydration over fixtures, not the network; not packed, not run by CI.
+- `Kontent.Ai.Delivery.Benchmarks` measures deserialization, hydration and cache hits over fixtures, not the network; every setup fails on an unsuccessful call or a missed cache hit; not packed, not run by CI.
 
 ## Docs
 

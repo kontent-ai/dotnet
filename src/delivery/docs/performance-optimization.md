@@ -192,11 +192,11 @@ configuration, and a figure measured elsewhere tells you nothing about your appl
 
 The repository carries a [BenchmarkDotNet
 project](https://github.com/kontent-ai/dotnet/tree/main/src/delivery/Kontent.Ai.Delivery.Benchmarks)
-that measures the SDK's own overhead — deserialization, mapping, rich-text parsing — against recorded
-fixtures over a mock transport, so the network is out of the picture:
+that measures the SDK's own overhead (deserialization, mapping, rich-text parsing, cache hits) against
+recorded fixtures over a mock transport, so the network is out of the picture:
 
 ```bash
-dotnet run -c Release --project src/delivery/Kontent.Ai.Delivery.Benchmarks
+dotnet run -c Release --project src/delivery/Kontent.Ai.Delivery.Benchmarks -- --filter '*'
 ```
 
 For end-to-end numbers, measure your own endpoints with the
