@@ -572,6 +572,24 @@ public class DynamicQueryLoggingTests
         AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Item failed");
     }
 
+    [Fact]
+    public async Task UnreadableSuccess_IsLoggedWithoutItsBody()
+    {
+        var env = Guid.NewGuid().ToString();
+        var mockHttp = new MockHttpMessageHandler();
+        mockHttp.When($"https://deliver.kontent.ai/{env}/*")
+            .Respond("application/json", """{"item":{"system":{"name":"Unpublished"},"elements":{}},"modular_content":{}}""");
+
+        var loggerProvider = new CollectingLoggerProvider();
+        var client = CreateClient(env, mockHttp, loggerProvider);
+
+        var result = await client.GetItem("item").ExecuteAsync();
+
+        Assert.False(result.IsSuccess);
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "could not be read");
+        Assert.DoesNotContain(loggerProvider.Entries, e => e.Message.Contains("Unpublished", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.Unauthorized)]

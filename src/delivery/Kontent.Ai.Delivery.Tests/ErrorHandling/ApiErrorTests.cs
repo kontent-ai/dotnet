@@ -1,6 +1,7 @@
 using System.Net;
 using Kontent.Ai.Delivery.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Refit;
 using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests.ErrorHandling;
@@ -249,6 +250,25 @@ public sealed class ApiErrorTests
         Assert.Contains(body, result.Error.Message);
         Assert.Null(result.Error.RequestId);
         Assert.Null(result.Error.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData("application/json", """{"item":{"system":{"name":"Unpublished"},"elements":{}},"modular_content":{}}""", "'id'")]
+    [InlineData("application/json", """{"item":{"system":{"name":"Unpublished"}""", "JSON")]
+    [InlineData("text/html", "<html><body>Unpublished</body></html>", "'<'")]
+    public async Task UnreadableSuccess_IsReportedWithItsCauseAndWithoutItsBody(string contentType, string body, string cause)
+    {
+        var mock = new MockHttpMessageHandler();
+        mock.When($"{BaseUrl}/items/some_item").Respond(contentType, body);
+
+        var result = await CreateClient(mock).GetItem<IDynamicElements>("some_item").ExecuteAsync();
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        Assert.StartsWith("The Delivery API returned a success status but its response body could not be read: ", result.Error!.Message);
+        Assert.Contains(cause, result.Error.Message);
+        Assert.DoesNotContain("Unpublished", result.Error.Message);
+        Assert.Equal(body, Assert.IsType<ApiException>(result.Error.Exception).Content);
     }
 
     [Fact]
