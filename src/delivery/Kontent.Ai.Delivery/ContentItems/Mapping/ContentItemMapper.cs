@@ -81,7 +81,12 @@ internal sealed class ContentItemMapper(
             return item;
 
         var modelType = typingStrategy.ResolveModelType(ContentItemJsonHelper.ExtractContentType(raw));
-        return deserializer.Deserialize(raw, modelType);
+
+        // Without a model only the declared type differs from a link's, so the item is not read again.
+        return ModelTypeHelper.IsDynamic(modelType)
+            && item is ContentItem<IDynamicElements> { Elements: DynamicElements elements } read
+                ? new ContentItem<DynamicElements> { System = read.System, Elements = elements, RawItemJson = raw }
+                : deserializer.Deserialize(raw, modelType);
     }
 
     private void MapElements(
