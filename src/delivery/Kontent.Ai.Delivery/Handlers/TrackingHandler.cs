@@ -17,7 +17,8 @@ internal sealed class TrackingHandler(ILogger<TrackingHandler>? logger = null) :
 
         if (logger is not null)
         {
-            LoggerMessages.HttpTrackingHeadersAdded(logger, HttpRequestHeadersExtensions.GetSdkVersion());
+            var sdkVersion = HttpRequestHeadersExtensions.GetSdkVersion();
+            LoggerMessages.HttpTrackingHeadersAdded(logger, sdkVersion);
         }
 
         return base.SendAsync(request, cancellationToken);

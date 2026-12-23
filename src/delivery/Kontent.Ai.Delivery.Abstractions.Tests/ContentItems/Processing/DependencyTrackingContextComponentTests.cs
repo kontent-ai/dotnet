@@ -18,7 +18,7 @@ public class DependencyTrackingContextComponentTests
 
         ctx.TrackItem(key);
 
-        Assert.Contains($"item_{key}", ctx.Dependencies);
+        Assert.Contains($"item_{key}", ctx.GetDependencies());
     }
 
     [Theory]
@@ -30,7 +30,7 @@ public class DependencyTrackingContextComponentTests
     {
         var ctx = new DependencyTrackingContext();
         ctx.TrackItem(codename);
-        Assert.Empty(ctx.Dependencies);
+        Assert.Empty(ctx.GetDependencies());
     }
 
     [Theory]
@@ -43,8 +43,8 @@ public class DependencyTrackingContextComponentTests
 
         ctx.TrackItemType(typeCodename);
 
-        Assert.Single(ctx.Dependencies);
-        Assert.Contains($"type_{typeCodename.ToLowerInvariant()}", ctx.Dependencies);
+        Assert.Single(ctx.GetDependencies());
+        Assert.Contains($"type_{typeCodename.ToLowerInvariant()}", ctx.GetDependencies());
     }
 
     [Theory]
@@ -58,7 +58,7 @@ public class DependencyTrackingContextComponentTests
 
         ctx.TrackItemType(typeCodename);
 
-        Assert.Empty(ctx.Dependencies);
+        Assert.Empty(ctx.GetDependencies());
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class DependencyTrackingContextComponentTests
         ctx.TrackItemType("article");
         ctx.TrackItemType("ARTICLE");
 
-        Assert.Single(ctx.Dependencies);
+        Assert.Single(ctx.GetDependencies());
     }
 
     [Fact]
@@ -81,8 +81,8 @@ public class DependencyTrackingContextComponentTests
 
         ctx.TrackAsset(assetId);
 
-        Assert.Single(ctx.Dependencies);
-        Assert.Contains($"asset_{assetId}", ctx.Dependencies);
+        Assert.Single(ctx.GetDependencies());
+        Assert.Contains($"asset_{assetId}", ctx.GetDependencies());
     }
 
     [Fact]
@@ -92,8 +92,8 @@ public class DependencyTrackingContextComponentTests
 
         ctx.TrackAsset(Guid.Empty);
 
-        Assert.Single(ctx.Dependencies);
-        Assert.Contains($"asset_{Guid.Empty}", ctx.Dependencies);
+        Assert.Single(ctx.GetDependencies());
+        Assert.Contains($"asset_{Guid.Empty}", ctx.GetDependencies());
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class DependencyTrackingContextComponentTests
         ctx.TrackAsset(assetId);
         ctx.TrackAsset(assetId);
 
-        Assert.Single(ctx.Dependencies);
+        Assert.Single(ctx.GetDependencies());
     }
 
     [Theory]
@@ -117,8 +117,8 @@ public class DependencyTrackingContextComponentTests
 
         ctx.TrackTaxonomy(taxonomyGroup);
 
-        Assert.Single(ctx.Dependencies);
-        Assert.Contains($"taxonomy_{taxonomyGroup}", ctx.Dependencies);
+        Assert.Single(ctx.GetDependencies());
+        Assert.Contains($"taxonomy_{taxonomyGroup}", ctx.GetDependencies());
     }
 
     [Theory]
@@ -131,7 +131,7 @@ public class DependencyTrackingContextComponentTests
 
         ctx.TrackTaxonomy(taxonomyGroup);
 
-        Assert.Empty(ctx.Dependencies);
+        Assert.Empty(ctx.GetDependencies());
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class DependencyTrackingContextComponentTests
         ctx.TrackTaxonomy("personas");
         ctx.TrackTaxonomy("personas");
 
-        Assert.Single(ctx.Dependencies);
+        Assert.Single(ctx.GetDependencies());
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public class DependencyTrackingContextComponentTests
         ctx.TrackItem("first_item");
 
         // Take a snapshot
-        var snapshot = ctx.Dependencies.ToList();
+        var snapshot = ctx.GetDependencies().ToList();
 
         // Mutate the context after taking the snapshot
         ctx.TrackItem("second_item");
@@ -163,7 +163,7 @@ public class DependencyTrackingContextComponentTests
         Assert.DoesNotContain("item_second_item", snapshot);
 
         // But the live dependencies should have both
-        var liveSnapshot = ctx.Dependencies.ToList();
+        var liveSnapshot = ctx.GetDependencies().ToList();
         Assert.Equal(2, liveSnapshot.Count);
     }
 
@@ -172,7 +172,7 @@ public class DependencyTrackingContextComponentTests
     {
         var ctx = new DependencyTrackingContext();
 
-        var deps = ctx.Dependencies;
+        var deps = ctx.GetDependencies();
 
         Assert.Empty(deps);
     }
@@ -188,7 +188,7 @@ public class DependencyTrackingContextComponentTests
         ctx.TrackAsset(assetId);
         ctx.TrackTaxonomy("personas");
 
-        var deps = ctx.Dependencies.ToList();
+        var deps = ctx.GetDependencies().ToList();
         Assert.Equal(4, deps.Count);
         Assert.Contains("item_my_article", deps);
         Assert.Contains("type_article", deps);
