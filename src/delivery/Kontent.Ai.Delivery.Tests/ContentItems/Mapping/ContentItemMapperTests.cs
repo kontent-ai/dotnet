@@ -179,6 +179,26 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
+    public void RuntimeTypeItems_TypeWithoutAModel_KeepsWhatWasAlreadyRead()
+    {
+        const string json = """
+            {
+              "system": {
+                "id": "f4b3fc05-e988-4dae-9ac1-a94aba566474", "name": "u", "codename": "u", "language": "default", "type": "type_without_a_model",
+                "collection": "default", "sitemap_locations": [], "last_modified": "2026-12-01T10:00:00Z", "workflow": "default", "workflow_step": "published"
+              },
+              "elements": { "title": { "type": "text", "name": "Title", "value": "Untyped" } }
+            }
+            """;
+        var read = JsonSerializer.Deserialize<ContentItem<IDynamicElements>>(json, _jsonOptions)!;
+
+        var item = Assert.IsType<ContentItem<DynamicElements>>(Assert.Single(_mapper.RuntimeTypeItems([read], modularContent: null)));
+
+        Assert.Same(read.System, item.System);
+        Assert.Same(read.Elements, item.Elements);
+    }
+
+    [Fact]
     public async Task CompleteItems_HandlesRecursiveInlineLinkedItems_WithoutStackOverflow()
     {
         // This fixture has on_roasts with body_copy rich text containing an inline reference to itself
