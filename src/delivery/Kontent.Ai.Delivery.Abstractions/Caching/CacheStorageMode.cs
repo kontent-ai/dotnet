@@ -14,7 +14,8 @@ public enum CacheStorageMode
     /// <summary>
     /// Stores item and item-list responses as SDK-internal payload records containing raw JSON and
     /// response metadata. Other query families store their response models. Suitable for hybrid/distributed
-    /// caches: item payloads avoid serializing hydrated object graphs and are rehydrated on cache hits.
+    /// caches: item payloads avoid serializing hydrated object graphs and are rehydrated on the first
+    /// cache hit. Later hits on the same in-memory payload share that object, so treat it as read-only.
     /// </summary>
     /// <remarks>
     /// When persisting a value, serialize and deserialize it as the supplied generic type.

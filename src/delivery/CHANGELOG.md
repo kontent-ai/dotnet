@@ -49,6 +49,16 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   The debug log event 1402, "Circular reference detected for linked item", is no longer written.
 
+- **Hybrid cache hits share one hydrated instance.**
+
+  The hybrid cache parsed the stored JSON and mapped it to the model on every hit of an item or a listing. The first hit now does that once, and the in-memory entry keeps the model for later hits, so they cost about as much as a hit in the memory cache. An entry that has been hit holds both the raw JSON and the model in memory. The distributed format is unchanged.
+
+  Hits used to return a new instance each time. They now return the same one, so a change made to a cached model is visible to every other caller, as with the memory cache.
+
+  An entry keeps one hydrated model. Clients that share a cache manager but differ in `DefaultRenditionPreset`, `CustomAssetDomain` or service provider, and queries that read one entry as different model types, each get their own result; when they take turns on an entry, every change of turn parses and maps it again.
+
+  Treat cached models as read-only. To get a fresh instance on every hit, set `DefaultEntryOptions.EnableAutoClone` through `ConfigureFusionCache`; every hit is then parsed and mapped again. The option works with the hybrid cache only: the memory cache has no serializer, and FusionCache rejects the option there.
+
 ### Fixed
 
 - **A long chain of linked items no longer ends the process with a stack overflow.**
