@@ -386,6 +386,17 @@ services.AddDeliveryClient(delivery =>
 });
 ```
 
+The SDK's requests always go to the endpoint the options name. A `BaseAddress` set on the `HttpClient`,
+or a host rewritten by a handler that runs before the SDK's handlers, is ignored, and the request
+reaches that endpoint with the API key. To send them to a mock server or a proxy, set
+`ProductionEndpoint` and `PreviewEndpoint`, or call `UseCustomEndpoint`.
+
+The API key and the environment ID go only on the SDK's own requests, which a marker in
+`HttpRequestMessage.Options` identifies. A request your application sends through the named
+`HttpClient` leaves without them and without an `Authorization` header of its own. A handler that runs
+before the SDK's handlers and sends a copy of a request has to copy its `Options`, or the copy leaves
+with no key and no environment ID.
+
 ### Tuning retries
 
 `TuneRetry` receives the SDK's initialized `HttpRetryStrategyOptions` before the default pipeline is

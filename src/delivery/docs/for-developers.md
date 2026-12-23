@@ -62,8 +62,10 @@ around it, outermost first:
    `ConfigureResilience` on the builder.
 2. **Tracking** - `Handlers/TrackingHandler.cs`: `X-KC-SDKID`, and `X-KC-SOURCE` from the calling
    assembly's `DeliverySourceTrackingHeader` attribute.
-3. **Authentication and endpoint** - `Handlers/DeliveryAuthenticationHandler.cs`: the API key for the
-   preview or secure endpoint, the environment id in the path.
+3. **Authentication and endpoint** - `Handlers/DeliveryAuthenticationHandler.cs`: the configured endpoint,
+   the environment id in the path, and the API key for the preview or secure endpoint, set anew for every
+   attempt from the URI Refit built. Only requests Refit marks as `IDeliveryApi`'s get them; a request the
+   application sends through the same HTTP client leaves without `Authorization`.
 
 Filters reach the URL through a Refit query converter (`Api/Filtering/FilterQueryConverter.cs`), after the
 other query parameters. They are an ordered list rather than a dictionary, because the same key can

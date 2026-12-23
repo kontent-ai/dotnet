@@ -13,8 +13,8 @@ public static partial class ServiceCollectionExtensions
     private static TransportRecipe<DeliveryOptions> Transport(string name) => new(
         HttpClientName: GetHttpClientName(name),
         ResilienceHandlerName: $"delivery_{name}",
-        // Read once, when the HTTP client is created; the authentication handler rewrites the host per
-        // request, so a switched endpoint still takes effect.
+        // Read once, when the HTTP client is created. The authentication handler sends every attempt of the
+        // SDK's own requests to the endpoint configured at that moment, whatever this address says.
         BaseAddress: options => new Uri(options.GetBaseUrl(), UriKind.Absolute),
         ResilienceEnabled: options => options.EnableResilience,
         Ceiling: (options, defaultPipeline, fallback) =>
@@ -36,13 +36,15 @@ public static partial class ServiceCollectionExtensions
     /// <remarks>
     /// Not consumer-configurable: every value here is load-bearing. The key formatter is what turns
     /// POCO property names into the casing the API expects, and the serializer options carry the
-    /// converters for the wire format.
+    /// converters for the wire format. The URL resolution leaves the base address's path out of the request,
+    /// because the authentication handler adds the path of the endpoint configured at the time.
     /// </remarks>
     private static RefitSettings CreateRefitSettings(JsonSerializerOptions sharedJsonOptions) =>
         new()
         {
             ContentSerializer = new SystemTextJsonContentSerializer(sharedJsonOptions),
             CollectionFormat = CollectionFormat.Multi,
-            UrlParameterKeyFormatter = new CamelCaseUrlParameterKeyFormatter()
+            UrlParameterKeyFormatter = new CamelCaseUrlParameterKeyFormatter(),
+            UrlResolution = UrlResolutionMode.Rfc3986
         };
 }
