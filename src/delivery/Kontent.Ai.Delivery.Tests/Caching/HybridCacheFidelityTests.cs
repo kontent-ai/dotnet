@@ -3,9 +3,12 @@ using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.ContentTypes;
 using Kontent.Ai.Delivery.ContentTypes.Element;
+using Kontent.Ai.Delivery.Generated;
 using Kontent.Ai.Delivery.SharedModels;
+using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
+using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests.Caching;
 
@@ -131,4 +134,84 @@ public class HybridCacheFidelityTests
         fromStaging!.Value.Should().Be("staging copy");
         fromStaging.FromFactory.Should().BeTrue("staging must miss rather than read production's entry");
     }
+
+    [Theory]
+    [InlineData("on_roasts", "onroast_recursive_linked_items.json")]
+    [InlineData("tasting_at_home", "rich_text_all_blocks.json")]
+    public async Task ItemHit_EqualsTheUncachedResult_ForTheWholeGraph(string codename, string fixture)
+    {
+        var env = Guid.NewGuid().ToString();
+        using var mock = new MockHttpMessageHandler();
+        var request = mock.When($"https://deliver.kontent.ai/{env}/items/{codename}")
+            .Respond("application/json", await ReadFixtureAsync(fixture));
+
+        var uncached = await CreateClient(env, mock).GetItem<Article>(codename).ExecuteAsync();
+        var cachingClient = CreateClient(env, mock, d => d.UseHybridCache());
+        var miss = await cachingClient.GetItem<Article>(codename).ExecuteAsync();
+        var hit = await cachingClient.GetItem<Article>(codename).ExecuteAsync();
+
+        Assert.True(uncached.IsSuccess);
+        Assert.False(miss.IsCacheHit);
+        Assert.True(hit.IsCacheHit);
+        Assert.Equal(2, mock.GetMatchCount(request));
+        AssertSameGraph(uncached.Value, hit.Value);
+    }
+
+    [Fact]
+    public async Task ListingHit_EqualsTheUncachedResult_ForTheWholeGraph()
+    {
+        var env = Guid.NewGuid().ToString();
+        using var mock = new MockHttpMessageHandler();
+        var request = mock.When($"https://deliver.kontent.ai/{env}/items")
+            .Respond("application/json", await ReadFixtureAsync("articles_sharing_a_linked_item.json"));
+
+        var uncached = await CreateClient(env, mock).GetItems<Article>().ExecuteAsync();
+        var cachingClient = CreateClient(env, mock, d => d.UseHybridCache());
+        var miss = await cachingClient.GetItems<Article>().ExecuteAsync();
+        var hit = await cachingClient.GetItems<Article>().ExecuteAsync();
+
+        Assert.True(uncached.IsSuccess);
+        Assert.False(miss.IsCacheHit);
+        Assert.True(hit.IsCacheHit);
+        Assert.Equal(2, mock.GetMatchCount(request));
+        Assert.Equal(2, uncached.Value.Items.Count);
+        Assert.Equal(
+            "https://assets.example.com/860db85c-83ae-5eb8-bea7-4f29527001b0/15074dc6-dedc-5696-8499-e397ad04a47b/brewing.jpg?w=600&h=300&fit=clip&rect=0,0,1200,600",
+            Assert.Single(uncached.Value.Items[0].Elements.TeaserImage!).Url);
+        AssertSameGraph(uncached.Value.Items, hit.Value.Items);
+        AssertSameGraph(uncached.Value.Pagination, hit.Value.Pagination);
+    }
+
+    // Runtime types, because linked items and rich text blocks are declared by interfaces that hide their members.
+    private static void AssertSameGraph<T>(T expected, T actual) =>
+        actual.Should().BeEquivalentTo(expected, options => options
+            .PreferringRuntimeMemberTypes()
+            .WithStrictOrdering()
+            .IgnoringCyclicReferences()
+            .AllowingInfiniteRecursion());
+
+    private IDeliveryClient CreateClient(
+        string environmentId,
+        MockHttpMessageHandler mock,
+        Action<IDeliveryClientBuilder>? configure = null)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(_distributedCache);
+        services.AddSingleton<ITypeProvider, GeneratedTypeProvider>();
+        var options = new DeliveryOptions
+        {
+            EnvironmentId = environmentId,
+            DefaultRenditionPreset = "default",
+            CustomAssetDomain = "https://assets.example.com"
+        };
+        services.AddDeliveryClient(options, d =>
+        {
+            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
+            configure?.Invoke(d);
+        });
+        return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
+    }
+
+    private static Task<string> ReadFixtureAsync(string fixture) =>
+        File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, "Fixtures", "DeliveryClient", fixture));
 }

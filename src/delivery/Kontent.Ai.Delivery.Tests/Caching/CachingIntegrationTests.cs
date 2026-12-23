@@ -185,6 +185,33 @@ public partial class CachingIntegrationTests
     }
 
     [Fact]
+    public async Task MemoryCache_GetItems_FiltersInAnotherOrder_HitTheSameEntry()
+    {
+        var mock = new MockHttpMessageHandler();
+        var request = mock.When($"{BaseUrl}/items")
+            .Respond("application/json", await ReadFixtureAsync("DeliveryClient/items.json"));
+        var client = CreateClientWithMemoryCache(mock);
+
+        var filled = await client.GetItems<Article>()
+            .Where(f => f.System("collection").IsEqualTo("default"))
+            .Where(f => f.Element("title").IsNotEqualTo("Draft"))
+            .ExecuteAsync();
+        var reordered = await client.GetItems<Article>()
+            .Where(f => f.Element("title").IsNotEqualTo("Draft"))
+            .Where(f => f.System("collection").IsEqualTo("default"))
+            .ExecuteAsync();
+        var otherValue = await client.GetItems<Article>()
+            .Where(f => f.Element("title").IsNotEqualTo("Archived"))
+            .Where(f => f.System("collection").IsEqualTo("default"))
+            .ExecuteAsync();
+
+        Assert.False(filled.IsCacheHit);
+        Assert.True(reordered.IsCacheHit);
+        Assert.False(otherValue.IsCacheHit);
+        Assert.Equal(2, mock.GetMatchCount(request));
+    }
+
+    [Fact]
     public async Task MemoryCache_FailSafe_PreservesDependencyKeys()
     {
         var mock = new MockHttpMessageHandler();

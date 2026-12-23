@@ -1,0 +1,97 @@
+{
+  "item": {
+    "system": {
+      "id": "e5dd6538-99b1-57b3-bb12-d26d147ebacf",
+      "name": "Espresso",
+      "codename": "espresso",
+      "language": "en-US",
+      "type": "article",
+      "collection": "default",
+      "sitemap_locations": [],
+      "last_modified": "2026-09-01T10:00:00Z",
+      "workflow": "default",
+      "workflow_step": "published"
+    },
+    "elements": {
+      "title": {
+        "type": "text",
+        "name": "Title",
+        "value": "Espresso"
+      },
+      "body_copy": {
+        "type": "rich_text",
+        "name": "Body Copy",
+        "images": {},
+        "links": {},
+        "modular_content": [
+          "ristretto"
+        ],
+        "value": "<p>Espresso intro</p>\n<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"link\" data-codename=\"ristretto\"></object>"
+      }
+    }
+  },
+  "modular_content": {
+    "ristretto": {
+      "system": {
+        "id": "3ed52562-c2f8-5ba9-b3dc-208653cd01cc",
+        "name": "Ristretto",
+        "codename": "ristretto",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Ristretto"
+        },
+        "body_copy": {
+          "type": "rich_text",
+          "name": "Body Copy",
+          "images": {},
+          "links": {},
+          "modular_content": [
+            "espresso"
+          ],
+          "value": "<p>Ristretto intro</p>\n<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"link\" data-codename=\"espresso\"></object>"
+        }
+      }
+    },
+    "espresso": {
+      "system": {
+        "id": "e5dd6538-99b1-57b3-bb12-d26d147ebacf",
+        "name": "Espresso",
+        "codename": "espresso",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Espresso"
+        },
+        "body_copy": {
+          "type": "rich_text",
+          "name": "Body Copy",
+          "images": {},
+          "links": {},
+          "modular_content": [
+            "ristretto"
+          ],
+          "value": "<p>Espresso intro</p>\n<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"link\" data-codename=\"ristretto\"></object>"
+        }
+      }
+    }
+  }
+}

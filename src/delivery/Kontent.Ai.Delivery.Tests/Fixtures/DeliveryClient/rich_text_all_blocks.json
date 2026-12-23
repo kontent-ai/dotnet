@@ -1,0 +1,150 @@
+{
+  "item": {
+    "system": {
+      "id": "199de831-8a86-54d0-92a0-ed78f68dbf4a",
+      "name": "Tasting at home",
+      "codename": "tasting_at_home",
+      "language": "en-US",
+      "type": "article",
+      "collection": "default",
+      "sitemap_locations": [],
+      "last_modified": "2026-09-01T10:00:00Z",
+      "workflow": "default",
+      "workflow_step": "published"
+    },
+    "elements": {
+      "title": {
+        "type": "text",
+        "name": "Title",
+        "value": "Tasting at home"
+      },
+      "personas": {
+        "type": "taxonomy",
+        "name": "Personas",
+        "taxonomy_group": "personas",
+        "value": [
+          {
+            "name": "Coffee lover",
+            "codename": "coffee_lover"
+          }
+        ]
+      },
+      "teaser_image": {
+        "type": "asset",
+        "name": "Teaser image",
+        "value": [
+          {
+            "name": "tasting.jpg",
+            "description": "Cups on a table",
+            "type": "image/jpeg",
+            "size": 121946,
+            "url": "https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/3e69d5ed-56a4-5d47-9c05-8addbef07223/tasting.jpg",
+            "width": 1200,
+            "height": 800,
+            "renditions": {
+              "default": {
+                "rendition_id": "475391c2-f197-5a3f-abf7-616992956f79",
+                "preset_id": "910a5986-3727-5fe4-8715-c4935d389da2",
+                "width": 600,
+                "height": 300,
+                "query": "w=600&h=300&fit=clip&rect=0,0,1200,600"
+              }
+            }
+          }
+        ]
+      },
+      "body_copy": {
+        "type": "rich_text",
+        "name": "Body Copy",
+        "images": {
+          "8a32b686-e77b-5e04-ae4d-2fa458934925": {
+            "image_id": "8a32b686-e77b-5e04-ae4d-2fa458934925",
+            "description": "Cupping & tasting",
+            "url": "https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/7808284e-8787-577c-a9d2-a49580d963c5/cupping.jpg",
+            "width": 1200,
+            "height": 800
+          }
+        },
+        "links": {
+          "67eeb07a-00d0-5362-8f17-e7a61dad60bb": {
+            "codename": "grind_size",
+            "type": "article",
+            "url_slug": "grind-size"
+          }
+        },
+        "modular_content": [
+          "na19fb572_7c69_01d3_ac2b_6ba33988fe07",
+          "water_quality"
+        ],
+        "value": "<h2>Tasting at home</h2>\n<p>Start with <strong>fresh</strong> &amp; <em>evenly ground</em> beans,<br>then read <a data-item-id=\"67eeb07a-00d0-5362-8f17-e7a61dad60bb\" href=\"\">our <strong>grind</strong> guide</a> or <a href=\"https://example.com/?a=1&amp;b=2\" data-new-window=\"true\" title=\"Café\" target=\"_blank\" rel=\"noopener noreferrer\">this page</a>.</p>\n<figure data-asset-id=\"8a32b686-e77b-5e04-ae4d-2fa458934925\" data-image-id=\"8a32b686-e77b-5e04-ae4d-2fa458934925\"><img src=\"https://assets-eu-01.kc-usercontent.com:443/860db85c-83ae-5eb8-bea7-4f29527001b0/7808284e-8787-577c-a9d2-a49580d963c5/cupping.jpg\" data-asset-id=\"8a32b686-e77b-5e04-ae4d-2fa458934925\" data-image-id=\"8a32b686-e77b-5e04-ae4d-2fa458934925\" alt=\"Cupping &amp; tasting\"></figure>\n<ul>\n  <li>Water\n    <ol>\n      <li>94 °C</li>\n    </ol>\n  </li>\n  <li>H<sub>2</sub>O &lt; 150 ppm</li>\n</ul>\n<table><tbody>\n  <tr><td>Dose</td><td><code>18 g</code></td></tr>\n</tbody></table>\n<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"component\" data-codename=\"na19fb572_7c69_01d3_ac2b_6ba33988fe07\"></object>\n<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"link\" data-codename=\"water_quality\"></object>\n<p><br></p>"
+      }
+    }
+  },
+  "modular_content": {
+    "na19fb572_7c69_01d3_ac2b_6ba33988fe07": {
+      "system": {
+        "id": "a19fb572-7c69-01d3-ac2b-6ba33988fe07",
+        "name": "a19fb572-7c69-01d3-ac2b-6ba33988fe07",
+        "codename": "na19fb572_7c69_01d3_ac2b_6ba33988fe07",
+        "language": "en-US",
+        "type": "hosted_video",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "video_id": {
+          "type": "text",
+          "name": "Video ID",
+          "value": "48920310"
+        },
+        "video_host": {
+          "type": "multiple_choice",
+          "name": "Video host",
+          "value": [
+            {
+              "name": "YouTube",
+              "codename": "youtube"
+            }
+          ]
+        }
+      }
+    },
+    "water_quality": {
+      "system": {
+        "id": "537e0342-12e8-563a-89f2-ad5b9b875943",
+        "name": "Water quality",
+        "codename": "water_quality",
+        "language": "en-US",
+        "type": "article",
+        "collection": "default",
+        "sitemap_locations": [],
+        "last_modified": "2026-09-01T10:00:00Z",
+        "workflow": "default",
+        "workflow_step": "published"
+      },
+      "elements": {
+        "title": {
+          "type": "text",
+          "name": "Title",
+          "value": "Water quality"
+        },
+        "body_copy": {
+          "type": "rich_text",
+          "name": "Body Copy",
+          "images": {},
+          "links": {},
+          "modular_content": [],
+          "value": "<p>Soft water.</p>"
+        },
+        "related_articles": {
+          "type": "modular_content",
+          "name": "Related articles",
+          "value": []
+        }
+      }
+    }
+  }
+}
