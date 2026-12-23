@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Kontent.Ai.Common.Http;
 using Kontent.Ai.Delivery.Caching;
@@ -26,14 +27,15 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         CancellationToken cancellationToken)
     {
         _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
+        var started = Stopwatch.GetTimestamp();
 
         var result = await run(cancellationToken).ConfigureAwait(false);
 
-        if (!result.IsSuccess)
-            _log.LogQueryFailed(result.StatusCode, result.Error?.Message);
+        if (result.IsSuccess)
+            _log.LogQueryCompleted(started, result.StatusCode, result.IsCacheHit, result.HasStaleContent);
+        else
+            _log.LogQueryFailed(started, result.StatusCode, result.Error);
 
-        _log.LogQueryCompleted(stopwatch, result.StatusCode, result.IsCacheHit, result.HasStaleContent);
         return result;
     }
 

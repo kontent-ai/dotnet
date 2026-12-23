@@ -33,12 +33,13 @@ internal static partial class LoggerMessages
 
     [LoggerMessage(
         EventId = LogEventIds.QueryFailed,
-        Level = LogLevel.Error,
-        Message = "Query {QueryType} failed for '{Identifier}' (Status: {StatusCode}, Error: {ErrorMessage})")]
+        Message = "Query {QueryType} failed for '{Identifier}' in {ElapsedMs}ms (Status: {StatusCode}, Error: {ErrorMessage})")]
     public static partial void QueryFailed(
         ILogger logger,
+        LogLevel level,
         string queryType,
         string identifier,
+        long elapsedMs,
         HttpStatusCode statusCode,
         string? errorMessage,
         Exception? exception);

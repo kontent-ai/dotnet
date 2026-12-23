@@ -10,6 +10,8 @@ namespace Kontent.Ai.Delivery.Tests.Logging;
 
 public class DynamicQueryLoggingTests
 {
+    private const string ElapsedTime = @" in \d+ms ";
+
     [Fact]
     public async Task DynamicGetItem_Success_EmitsStartingAndCompletedLogs()
     {
@@ -40,7 +42,7 @@ public class DynamicQueryLoggingTests
         var mockHttp = new MockHttpMessageHandler();
 
         mockHttp.When($"{baseUrl}/items/{itemCodename}")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req"}""");
+            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":100}""");
 
         var loggerProvider = new CollectingLoggerProvider();
         var client = CreateClient(env, mockHttp, loggerProvider);
@@ -49,8 +51,8 @@ public class DynamicQueryLoggingTests
 
         Assert.False(result.IsSuccess);
         AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Item query");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Item failed");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Item query");
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query Item failed");
+        Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
     }
 
     [Fact]
@@ -90,8 +92,7 @@ public class DynamicQueryLoggingTests
 
         Assert.False(result.IsSuccess);
         AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Items query");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Items failed");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Items query");
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Items failed");
     }
 
     [Fact]
@@ -211,8 +212,7 @@ public class DynamicQueryLoggingTests
 
         Assert.False(result.IsSuccess);
         AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Languages query");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Languages failed");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Languages query");
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Languages failed");
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public class DynamicQueryLoggingTests
         var mockHttp = new MockHttpMessageHandler();
 
         mockHttp.When($"{baseUrl}/types/article/elements/title")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req"}""");
+            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":102}""");
 
         var loggerProvider = new CollectingLoggerProvider();
         var client = CreateClient(env, mockHttp, loggerProvider);
@@ -252,8 +252,8 @@ public class DynamicQueryLoggingTests
 
         Assert.False(result.IsSuccess);
         AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting TypeElement query");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query TypeElement failed");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed TypeElement query");
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query TypeElement failed");
+        Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
     }
 
     [Fact]
@@ -409,7 +409,7 @@ public class DynamicQueryLoggingTests
         var env = Guid.NewGuid().ToString();
         var mockHttp = new MockHttpMessageHandler();
         mockHttp.When($"https://deliver.kontent.ai/{env}/items-feed")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req"}""");
+            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":105}""");
 
         var loggerProvider = new CollectingLoggerProvider();
         var client = CreateClient(env, mockHttp, loggerProvider);
@@ -418,8 +418,7 @@ public class DynamicQueryLoggingTests
 
         Assert.False(result.IsSuccess);
         AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting ItemsFeed query");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query ItemsFeed failed");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed ItemsFeed query");
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query ItemsFeed failed");
     }
 
     [Fact]
@@ -428,7 +427,7 @@ public class DynamicQueryLoggingTests
         var env = Guid.NewGuid().ToString();
         var mockHttp = new MockHttpMessageHandler();
         mockHttp.When($"https://deliver.kontent.ai/{env}/items/article/used-in")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req"}""");
+            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":100}""");
 
         var loggerProvider = new CollectingLoggerProvider();
         var client = CreateClient(env, mockHttp, loggerProvider);
@@ -437,8 +436,8 @@ public class DynamicQueryLoggingTests
 
         Assert.False(result.IsSuccess);
         AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting ItemUsedIn query");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query ItemUsedIn failed");
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed ItemUsedIn query");
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query ItemUsedIn failed");
+        Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
     }
 
     [Fact]
@@ -507,6 +506,105 @@ public class DynamicQueryLoggingTests
         Assert.Equal(2, loggerProvider.Entries.Count(e => e.EventId == LogEventIds.QueryCompleted));
     }
 
+    [Fact]
+    public async Task Enumeration_MissingItemPage_LogsNothingAtError()
+    {
+        var env = Guid.NewGuid().ToString();
+        var mockHttp = new MockHttpMessageHandler();
+        mockHttp.When($"https://deliver.kontent.ai/{env}/*")
+            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":100}""");
+
+        var loggerProvider = new CollectingLoggerProvider();
+        var client = CreateClient(env, mockHttp, loggerProvider);
+
+        await Assert.ThrowsAsync<DeliveryRequestException>(async () =>
+        {
+            await foreach (var _ in client.GetItemUsedIn("article").EnumerateAsync())
+            {
+                // The first pull throws.
+            }
+        });
+
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query ItemUsedIn failed");
+        Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
+    }
+
+    [Theory]
+    [InlineData(100, LogLevel.Information)]
+    [InlineData(101, LogLevel.Information)]
+    [InlineData(102, LogLevel.Information)]
+    [InlineData(104, LogLevel.Information)]
+    [InlineData(1, LogLevel.Error)]
+    [InlineData(105, LogLevel.Error)]
+    [InlineData(106, LogLevel.Error)]
+    public async Task NotFound_IsLoggedAtInformationOnlyForMissingContent(int errorCode, LogLevel expectedLevel)
+    {
+        var env = Guid.NewGuid().ToString();
+        var mockHttp = new MockHttpMessageHandler();
+        mockHttp.When($"https://deliver.kontent.ai/{env}/*")
+            .Respond(HttpStatusCode.NotFound, "application/json", $$"""{"message":"Not found","request_id":"req","error_code":{{errorCode}}}""");
+
+        var loggerProvider = new CollectingLoggerProvider();
+        var client = CreateClient(env, mockHttp, loggerProvider);
+
+        var result = await client.GetItem("article").ExecuteAsync();
+
+        Assert.Equal(errorCode, result.Error?.ErrorCode);
+        AssertOnlyOutcome(loggerProvider.Entries, expectedLevel, "Query Item failed");
+    }
+
+    [Theory]
+    [InlineData("application/json", """{"message":"Not found"}""")]
+    [InlineData("application/json", """{"error":"no route","error_code":100}""")]
+    [InlineData("text/html", "<html><body>404 Not Found</body></html>")]
+    public async Task NotFound_WithoutTheApiErrorCode_IsLoggedAtError(string contentType, string body)
+    {
+        var env = Guid.NewGuid().ToString();
+        var mockHttp = new MockHttpMessageHandler();
+        mockHttp.When($"https://deliver.kontent.ai/{env}/*").Respond(HttpStatusCode.NotFound, contentType, body);
+
+        var loggerProvider = new CollectingLoggerProvider();
+        var client = CreateClient(env, mockHttp, loggerProvider);
+
+        var result = await client.GetItem("article").ExecuteAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, result.StatusCode);
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Item failed");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task GenuineFailure_IsLoggedAtErrorOnce(HttpStatusCode statusCode)
+    {
+        var env = Guid.NewGuid().ToString();
+        var mockHttp = new MockHttpMessageHandler();
+        mockHttp.When($"https://deliver.kontent.ai/{env}/*")
+            .Respond(statusCode, "application/json", """{"message":"Failed","request_id":"req"}""");
+
+        var loggerProvider = new CollectingLoggerProvider();
+        var client = CreateClient(env, mockHttp, loggerProvider);
+
+        await client.GetItem("article").ExecuteAsync();
+        await client.GetItemsFeed().ExecuteAsync();
+        await client.GetItemUsedIn("article").ExecuteAsync();
+
+        Assert.Collection(
+            loggerProvider.Entries.Where(e => e.EventId is LogEventIds.QueryFailed or LogEventIds.QueryCompleted),
+            e => AssertFailure(e, "Query Item failed"),
+            e => AssertFailure(e, "Query ItemsFeed failed"),
+            e => AssertFailure(e, "Query ItemUsedIn failed"));
+
+        static void AssertFailure(LogEntry entry, string messageFragment)
+        {
+            Assert.Equal(LogEventIds.QueryFailed, entry.EventId);
+            Assert.Equal(LogLevel.Error, entry.Level);
+            Assert.Contains(messageFragment, entry.Message, StringComparison.Ordinal);
+            Assert.Matches(ElapsedTime, entry.Message);
+        }
+    }
+
     private static HttpResponseMessage CreateFeedResponse(IReadOnlyList<string> codenames, string? continuationToken)
     {
         var itemsJson = string.Join(",", codenames.Select(codename =>
@@ -553,6 +651,15 @@ public class DynamicQueryLoggingTests
     }
 
     private static void AssertLog(IEnumerable<LogEntry> entries, int eventId, string messageFragment) => Assert.Contains(entries, e => e.EventId == eventId && e.Message.Contains(messageFragment, StringComparison.Ordinal));
+
+    private static void AssertOnlyOutcome(IReadOnlyCollection<LogEntry> entries, LogLevel level, string messageFragment)
+    {
+        var outcome = Assert.Single(entries, e => e.EventId is LogEventIds.QueryFailed or LogEventIds.QueryCompleted);
+        Assert.Equal(LogEventIds.QueryFailed, outcome.EventId);
+        Assert.Equal(level, outcome.Level);
+        Assert.Contains(messageFragment, outcome.Message, StringComparison.Ordinal);
+        Assert.Matches(ElapsedTime, outcome.Message);
+    }
 
     private sealed record LogEntry(int EventId, LogLevel Level, string Message, string CategoryName);
 

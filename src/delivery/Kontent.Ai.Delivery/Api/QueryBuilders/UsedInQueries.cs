@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Kontent.Ai.Delivery.Api.Filtering;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 using Kontent.Ai.Delivery.UsedIn;
@@ -113,11 +114,14 @@ internal sealed class UsedInQueryCore(
         CancellationToken cancellationToken)
     {
         _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
+        var started = Stopwatch.GetTimestamp();
 
         var result = await ExecutePageAsync(CaptureRequest(filters), continuationToken, cancellationToken).ConfigureAwait(false);
 
-        _log.LogQueryCompleted(stopwatch, result.StatusCode, result.IsCacheHit, result.HasStaleContent);
+        // ExecutePageAsync has already logged a failure.
+        if (result.IsSuccess)
+            _log.LogQueryCompleted(started, result.StatusCode, result.IsCacheHit, result.HasStaleContent);
+
         return result;
     }
 
@@ -138,6 +142,7 @@ internal sealed class UsedInQueryCore(
         string? continuationToken,
         CancellationToken cancellationToken)
     {
+        var started = Stopwatch.GetTimestamp();
         var response = await fetchPage(
             codename,
             request.Filters,
@@ -148,7 +153,7 @@ internal sealed class UsedInQueryCore(
         var deliveryResult = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
         if (!deliveryResult.IsSuccess)
         {
-            _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
+            _log.LogQueryFailed(started, deliveryResult.StatusCode, deliveryResult.Error);
             return DeliveryResult.FailureFrom<DeliveryPage<IUsedInItem>, DeliveryUsedInResponse>(deliveryResult);
         }
 

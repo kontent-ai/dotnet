@@ -17,23 +17,31 @@ internal sealed class QueryLoggingHelper(ILogger? logger, string queryType, stri
             LoggerMessages.QueryStarting(logger, queryType, identifier);
     }
 
-    public Stopwatch? StartTimingIfEnabled() =>
-        logger?.IsEnabled(LogLevel.Information) == true ? Stopwatch.StartNew() : null;
-
-    public void LogQueryFailed(HttpStatusCode statusCode, string? errorMessage)
-    {
-        if (logger is not null)
-            LoggerMessages.QueryFailed(logger, queryType, identifier, statusCode, errorMessage, exception: null);
-    }
-
-    public void LogQueryCompleted(Stopwatch? stopwatch, HttpStatusCode statusCode, bool cacheHit, bool hasStaleContent = false)
+    public void LogQueryFailed(long startTimestamp, HttpStatusCode statusCode, IError? error)
     {
         if (logger is null)
             return;
-        stopwatch?.Stop();
+
+        var level = IsMissingContent(statusCode, error) ? LogLevel.Information : LogLevel.Error;
+        var elapsedMs = ElapsedMs(startTimestamp);
+        LoggerMessages.QueryFailed(logger, level, queryType, identifier, elapsedMs, statusCode, error?.Message, exception: null);
+    }
+
+    public void LogQueryCompleted(long startTimestamp, HttpStatusCode statusCode, bool cacheHit, bool hasStaleContent = false)
+    {
+        if (logger is null)
+            return;
         if (hasStaleContent)
             LoggerMessages.QueryStaleContent(logger, identifier);
-        LoggerMessages.QueryCompleted(logger, queryType, identifier,
-            stopwatch?.ElapsedMilliseconds ?? 0, statusCode, cacheHit);
+        var elapsedMs = ElapsedMs(startTimestamp);
+        LoggerMessages.QueryCompleted(logger, queryType, identifier, elapsedMs, statusCode, cacheHit);
     }
+
+    // The API's codes for an item or asset (100), type (101), element (102) or taxonomy group (104) that is not there,
+    // which an application expects in normal operation. Its other 404s (unknown environment, archived project,
+    // unroutable request) and a 404 without the API's envelope, a proxy's for example, are faults.
+    private static bool IsMissingContent(HttpStatusCode statusCode, IError? error) =>
+        statusCode is HttpStatusCode.NotFound && error?.ErrorCode is 100 or 101 or 102 or 104;
+
+    private static long ElapsedMs(long startTimestamp) => (long)Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
 }

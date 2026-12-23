@@ -8,6 +8,16 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Changed
+
+- **A 404 for missing content logs `QueryFailed` at Information.**
+
+  Every failed query logged `QueryFailed` (event ID `1002`) at Error, so a missing item could raise an alert. The event is now written at Information when the response is a `404` whose `error_code` says that an item or asset (`100`), content type (`101`), element (`102`) or taxonomy group (`104`) was not found. Every other failure still logs it at Error: a `404` for an unknown environment (`105`), an archived project (`106`) or an unroutable request (`1`), a `404` without the API's error code, one from a proxy for example, and every other status. An alert on Error-level `QueryFailed` no longer fires for missing content; filter on the event ID to keep seeing it.
+
+- **A failed query logs one outcome, with its elapsed time.**
+
+  A failed query logged `QueryFailed` and then `QueryCompleted` (event ID `1001`). It now logs only `QueryFailed`, and `QueryCompleted` means the query succeeded. The elapsed time that `QueryCompleted` reported for a failure is on `QueryFailed` as `ElapsedMs`, so the message text of that event changed. A log query that counts every request by `QueryCompleted` should count both events.
+
 ### Fixed
 
 - **Cache fills and pagination preserve the original query settings.**
@@ -25,6 +35,10 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 - **A disposed cache manager is named correctly in its exception.**
 
   The `ObjectDisposedException` thrown by a built-in cache manager after disposal named `System.String` as the disposed object. It now names the cache manager.
+
+- **JSON errors from proxies retain their diagnostic details.**
+
+  When a JSON error response lacks a `message` property, `Error.Message` now includes the HTTP status and the raw response body instead of `"Unknown error"`.
 
 ## 20.1.1 (2026-12-22)
 
