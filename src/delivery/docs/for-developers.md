@@ -93,8 +93,11 @@ keys.
 - Where the value came from is read from the manager's `FromFactory` and `IsStale`, never from
   whether the factory ran: an eager refresh runs it in the background of a cache hit.
 - Item queries store the hydrated value or a raw payload (`Caching/CachedRawItemsPayload.cs`),
-  depending on the manager's `StorageMode`. A raw payload is rehydrated on every hit; a miss returns
-  the value the factory already hydrated.
+  depending on the manager's `StorageMode`. A raw payload is stored before hydration and rehydrated on
+  every hit, so a model that cannot be filled does not cost other models the entry.
+- Hydration runs through `DeliveryResult.HydrateAsync`, which turns what it throws into a failed result
+  with the response's status, the same as for a body that cannot be deserialized. That status is not an
+  outage, so no stale copy is served for it. Cancellation still throws.
 
 A listing page with a successor carries a fetcher that runs the same captured request with a new
 `Skip`. It is attached after the cache lookup, so it is never stored.
@@ -106,7 +109,9 @@ failed page throws `DeliveryRequestException`, because a walk has no single resu
 
 The runtime-typed queries (`DynamicItemQuery.cs`, `DynamicItemsQuery.cs`) wrap the typed ones over
 `IDynamicElements`, then ask the mapper to re-read each item as whatever type the type provider names
-for its content type. They are not cached: the result type varies per item.
+for its content type. That conversion is passed into the typed query and runs inside its logging, so a
+conversion that fails is the one outcome the query logs. They are not cached: the result type varies
+per item.
 
 ## Results
 
@@ -139,9 +144,9 @@ Everything after deserialization reads that JSON rather than the model:
   instance. Memoization is per root, not per response: a listing of twenty roots sharing one linked
   item hydrates it twenty times.
 
-`ContentItems/TypeProvider.cs` is the default `ITypeProvider`: it looks for the source-generated
-`GeneratedTypeProvider` in the entry assembly and the assemblies it references, and answers null for
-everything when there is none, which keeps items dynamic. An application that registers its own
+`ContentItems/TypeProvider.cs` is the default `ITypeProvider`: it combines the source-generated
+`GeneratedTypeProvider` of the entry assembly and of each assembly it references, in that order, and
+answers null for everything when there is none, which keeps items dynamic. An application that registers its own
 `ITypeProvider` replaces it. `ItemTypingStrategy.cs` turns the provider's answer into a decision per
 item, with `IDynamicElements` meaning "keep the envelope".
 

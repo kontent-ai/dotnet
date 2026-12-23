@@ -26,6 +26,17 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   The handler also sends every SDK request to the endpoint the options name. A `BaseAddress` set through `delivery.HttpClient`, or a host rewritten by a handler that runs before the SDK's handlers, is ignored. A test suite that pointed the SDK at a mock server that way now reaches the live API with the configured key. Set `ProductionEndpoint` and `PreviewEndpoint`, or call `UseCustomEndpoint`, instead.
 
+- **Content models in several projects are all discovered.**
+
+  Without a registered `ITypeProvider`, the SDK used the generated type provider of one project only: the application's, or else the first referenced project that has one. It now combines the providers of the application and of every project the application references directly. For a model declared in any of the other projects, two things change:
+
+  - A linked item, and an item of an untyped query such as `GetItems()`, is now an `IContentItem<T>` of that model. It was an item with `IDynamicElements`. Code that reads such an item as `IDynamicElements`, or matches it as `IEmbeddedContent<IDynamicElements>`, no longer matches it and has to match the model type.
+  - `GetItems<T>` and `GetItemsFeed<T>` no longer throw `InvalidOperationException` for the model.
+
+  When two projects map one codename, the application's model wins, then the first referenced project's, as before. On first use the SDK loads every assembly the application references directly, where it stopped at the first one with a provider.
+
+  A referenced project is found only when the application's own code uses one of its types, because the compiler leaves an unused reference out of the assembly. For models in a project the application never names, register an `ITypeProvider`.
+
 ### Fixed
 
 - **Cache fills and pagination preserve the original query settings.**
@@ -53,6 +64,18 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
   A client created with a custom endpoint kept calling it after the options named another one. Replacing `ProductionEndpoint` with another custom endpoint or with the default one, or switching `UsePreviewApi` on with a custom endpoint for each mode, sent every later request to the old host without the API key or the environment ID. Requests now go to the endpoint the options name, with its key and environment ID.
 
   A retry of an uncached request reused the address of the attempt before it. If `EnvironmentId` was reloaded between two attempts, the retry went to `/{new}/{old}/items`; after a redirect it went to the redirect's path. Each attempt now builds its address from the current options alone. The retries of a cache fill keep the options the fill started with, as before.
+
+- **Content that cannot be mapped to its model returns a failed result.**
+
+  An exception thrown while content was mapped to a model escaped `ExecuteAsync`, also when the model was a linked item's: the `NotSupportedException` for a struct model, or an `InvalidCastException` from a property that does not take the value of its element. The query now returns a failed result with the exception in `Error.Exception`. `EnumerateAsync` throws `DeliveryRequestException` with the cause in `InnerException`. Cancellation still throws `OperationCanceledException`.
+
+  With a cache, the exception used to count as an unreachable origin: fail-safe answered with the older copy it held, and an eager refresh that failed this way left the older copy in place until it expired. The older copy is now dropped in both cases, and queries return the failed result until the content or the model is corrected.
+
+  Code that caught these exceptions around `ExecuteAsync` should check `IsSuccess`.
+
+- **An empty linked items element no longer fails a `List<IEmbeddedContent>` property.**
+
+  The property worked when the element had items and threw `InvalidCastException` when it had none. It is now an empty list.
 
 ## 20.1.1 (2026-12-22)
 

@@ -81,8 +81,7 @@ For the complete shape the generator emits — every element, the codename const
 The source generator emits `ContentTypeCodenameAttribute` and, in a project that declares at least one model, a `GeneratedTypeProvider` with bi-directional lookup (codename ↔ Type). The SDK auto-discovers this provider at runtime.
 
 > [!NOTE]
-> Source generation runs per project/compilation, and an analyzer does not flow through project references: reference the package from the project that declares the models. For the default auto-discovery path, use a single models project containing your attributed models.
-> If you split models across multiple projects, prefer explicit `ITypeProvider` registration.
+> Source generation runs per project/compilation, and an analyzer does not flow through project references: reference the package from the project that declares the models. Auto-discovery combines the models of the application and of every project it [references directly](extensibility-guide.md#auto-discovery). It does not see a referenced project whose types the application's own code never uses, because the compiler leaves that reference out of the assembly; [register an `ITypeProvider`](extensibility-guide.md#explicit-registration-with-dependency-injection) for those models.
 
 **Compile-time diagnostics:**
 - `KDSG001`: Duplicate codename (error)
@@ -269,5 +268,5 @@ lands in `default`. A client logs a type the first time it falls back, not per i
 | Message | `Content type '{codename}' has no mapped model, using DynamicElements` |
 
 Seeing it means a type was added since you last generated, the models came from a different
-environment, or they are split across projects and auto-discovery found only one — see
+environment, or they are in a project auto-discovery does not reach. See
 [Source Generation for Type Resolution](#source-generation-for-type-resolution).

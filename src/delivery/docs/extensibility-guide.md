@@ -144,16 +144,14 @@ await using var client = DeliveryClient.Create(delivery =>
 
 ### Auto-Discovery
 
-The SDK's default `TypeProvider` automatically discovers source-generated providers at runtime using this strategy:
+The SDK's default `TypeProvider` automatically discovers source-generated providers at runtime and combines them, in this order:
 
 1. **Entry assembly first** - Checks the application's entry assembly for `Kontent.Ai.Delivery.Generated.GeneratedTypeProvider`
 2. **Referenced assemblies** - Checks assemblies referenced by the entry assembly
-3. **Calling assembly fallback** - For test scenarios, checks the calling assembly
 
-This bounded search is deterministic and avoids scanning the entire AppDomain. If multiple providers are found, the entry assembly's provider takes precedence.
+This bounded search is deterministic and avoids scanning the entire AppDomain. When several providers map the same codename, the first in that order wins.
 
-In practice, the recommended setup is one models project producing one generated provider.
-If your solution produces multiple generated providers, use explicit `ITypeProvider` registration for deterministic behavior.
+Register an `ITypeProvider` explicitly when the entry assembly does not reference the models assembly directly, which includes most test hosts, or to choose between models of one codename.
 
 ```csharp
 // The auto-discovery happens transparently when you use the SDK

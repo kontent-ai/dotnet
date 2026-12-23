@@ -15,19 +15,9 @@ internal sealed class PropertyMappingInfo
     public required string ElementCodename { get; init; }
 
     /// <summary>
-    /// The PropertyInfo for type and metadata inspection.
-    /// </summary>
-    public required PropertyInfo Property { get; init; }
-
-    /// <summary>
     /// The property type for type-specific mapping decisions.
     /// </summary>
     public required Type PropertyType { get; init; }
-
-    /// <summary>
-    /// For IEnumerable&lt;T&gt; properties, the element type T; otherwise null.
-    /// </summary>
-    public Type? EnumerableElementType { get; init; }
 
     /// <summary>
     /// Compiled setter delegate for fast property assignment.
@@ -62,19 +52,12 @@ internal sealed class PropertyMappingInfo
             .Where(p => p.GetCustomAttribute<JsonIgnoreAttribute>() is null)
             .Select(p => new { Property = p, Codename = p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name })
             .Where(x => x.Codename is not null)
-            .Select(x =>
+            .Select(x => new PropertyMappingInfo
             {
-                var propertyType = x.Property.PropertyType;
-                var enumerableElementType = TryGetEnumerableElementType(propertyType);
-                return new PropertyMappingInfo
-                {
-                    ElementCodename = x.Codename!,
-                    Property = x.Property,
-                    PropertyType = propertyType,
-                    EnumerableElementType = enumerableElementType,
-                    MapKind = DetermineMapKind(propertyType, enumerableElementType),
-                    Setter = BuildSetter(x.Property)
-                };
+                ElementCodename = x.Codename!,
+                PropertyType = x.Property.PropertyType,
+                MapKind = DetermineMapKind(x.Property.PropertyType, TryGetEnumerableElementType(x.Property.PropertyType)),
+                Setter = BuildSetter(x.Property)
             })
             .ToArray();
     }

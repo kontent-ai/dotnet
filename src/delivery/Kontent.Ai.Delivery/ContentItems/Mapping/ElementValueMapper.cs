@@ -68,21 +68,8 @@ internal sealed class ElementValueMapper(
         {
             return JsonSerializer.Deserialize(valueElement, prop.PropertyType, jsonOptions);
         }
-        catch (JsonException ex)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
-            if (logger is not null)
-            {
-                LoggerMessages.PropertyDeserializationFailed(
-                    logger,
-                    prop.ElementCodename,
-                    prop.PropertyType.Name,
-                    ex);
-            }
-            return null;
-        }
-        catch (NotSupportedException ex)
-        {
-            // JsonSerializer throws NotSupportedException for unsupported type patterns.
             if (logger is not null)
             {
                 LoggerMessages.PropertyDeserializationFailed(
@@ -164,7 +151,7 @@ internal sealed class ElementValueMapper(
             };
     }
 
-    private static async Task<IReadOnlyList<IEmbeddedContent>?> MapLinkedItemsAsync(
+    private static async Task<List<IEmbeddedContent>?> MapLinkedItemsAsync(
         JsonElement envelope,
         Func<string, Task<object?>> getLinkedItem,
         MappingContext context)
@@ -180,11 +167,6 @@ internal sealed class ElementValueMapper(
             .Select(el => el.GetString())
             .Where(s => !string.IsNullOrWhiteSpace(s))
             .ToList();
-
-        if (codenames.Count == 0)
-        {
-            return [];
-        }
 
         var items = new List<IEmbeddedContent>(codenames.Count);
         foreach (var codename in codenames)

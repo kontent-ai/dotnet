@@ -54,5 +54,33 @@ public class TypeProviderTests
         Assert.Null(result);
     }
 
+    [Fact]
+    public void SeveralProviders_AreCombined_AndTheFirstWinsASharedMapping()
+    {
+        var sut = new TypeProvider(
+            new SingleMappingProvider("shared", typeof(FirstModel)),
+            new SingleMappingProvider("shared", typeof(UnknownTestModel)),
+            new SingleMappingProvider("second", typeof(FirstModel)),
+            new SingleMappingProvider("third", typeof(ThirdModel)));
+
+        Assert.Equal(typeof(FirstModel), sut.GetType("shared"));
+        Assert.Equal(typeof(ThirdModel), sut.GetType("third"));
+        Assert.Null(sut.GetType("unmapped"));
+        Assert.Equal("shared", sut.GetCodename(typeof(FirstModel)));
+        Assert.Equal("third", sut.GetCodename(typeof(ThirdModel)));
+        Assert.Null(sut.GetCodename(typeof(TypeProviderTests)));
+    }
+
+    private sealed class SingleMappingProvider(string codename, Type model) : ITypeProvider
+    {
+        public Type? GetType(string contentType) => contentType == codename ? model : null;
+
+        public string? GetCodename(Type contentType) => contentType == model ? codename : null;
+    }
+
+    private sealed class FirstModel;
+
+    private sealed class ThirdModel;
+
     private sealed class UnknownTestModel;
 }

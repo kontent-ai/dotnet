@@ -66,7 +66,7 @@ public class SystemFilterHelpersTests
         Assert.Throws<InvalidOperationException>(() =>
             SystemFilterHelpers.AddGenericTypeFilter<TestModel>([], new GeneratedTypeProvider(), logger: null));
         Assert.Throws<InvalidOperationException>(() =>
-            SystemFilterHelpers.AddGenericTypeFilter<TestModel>([], new TypeProvider(generatedProvider: null), logger: null));
+            SystemFilterHelpers.AddGenericTypeFilter<TestModel>([], new TypeProvider([]), logger: null));
     }
 
     [Fact]

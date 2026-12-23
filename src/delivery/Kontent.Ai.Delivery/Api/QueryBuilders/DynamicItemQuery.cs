@@ -59,17 +59,15 @@ internal sealed class DynamicItemQuery(
         return this;
     }
 
-    public async Task<IDeliveryResult<DeliveryItemResponse>> ExecuteAsync(CancellationToken cancellationToken = default)
+    public Task<IDeliveryResult<DeliveryItemResponse>> ExecuteAsync(CancellationToken cancellationToken = default) =>
+        _inner.ExecuteUncachedAsync(RuntimeTypeAsync, cancellationToken);
+
+    private async ValueTask<DeliveryItemResponse> RuntimeTypeAsync(
+        DeliveryItemResponse<IDynamicElements> response,
+        CancellationToken cancellationToken)
     {
-        var deliveryResult = await _inner.ExecuteUncachedAsync(cancellationToken).ConfigureAwait(false);
-
-        if (!deliveryResult.IsSuccess)
-        {
-            return DeliveryResult.FailureFrom<DeliveryItemResponse, DeliveryItemResponse<IDynamicElements>>(deliveryResult);
-        }
-
-        var modularContent = deliveryResult.Value.ModularContent;
-        var dynamicItem = deliveryResult.Value.Item;
+        var modularContent = response.ModularContent;
+        var dynamicItem = response.Item;
         IContentItem item = dynamicItem;
 
         if (dynamicItem is IRawContentItem rawContentItem && rawContentItem.RawItemJson.HasValue)
@@ -82,6 +80,6 @@ internal sealed class DynamicItemQuery(
                 cancellationToken).ConfigureAwait(false) ?? dynamicItem;
         }
 
-        return deliveryResult.Map(_ => new DeliveryItemResponse { Item = item, ModularContent = modularContent });
+        return new DeliveryItemResponse { Item = item, ModularContent = modularContent };
     }
 }

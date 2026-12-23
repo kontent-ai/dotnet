@@ -47,16 +47,19 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         where T : class
         => ExecuteAsync(
             token => CacheFor(policy) is { } options
-                ? ReadHydratedAsync(cacheKey(), policy, ct => fetch(options, ct), static value => value, token)
+                ? ReadHydratedAsync(cacheKey(), policy, ct => fetch(options, ct), token)
                 : fetch(null, token),
             cancellationToken);
 
-    /// <summary>For items, whose stored form and key depend on the manager's storage mode.</summary>
+    /// <summary>
+    /// For items, whose stored form and key depend on the manager's storage mode. Models that share a raw entry must not
+    /// affect each other through it, so a raw fill stores the response whether or not this query's model can be hydrated.
+    /// </summary>
     internal Task<IDeliveryResult<TValue>> ExecuteCachedAsync<TFetched, TValue>(
         QueryPolicy policy,
         Func<CacheStorageMode, string> cacheKey,
         Func<DeliveryOptions?, CancellationToken, Task<IDeliveryResult<TFetched>>> fetch,
-        Func<TFetched, TValue> select,
+        Func<TFetched, CancellationToken, ValueTask<TValue>> hydrate,
         RawCacheForm<TFetched, TValue> raw,
         CancellationToken cancellationToken)
         where TFetched : class
@@ -65,38 +68,41 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
             async token =>
             {
                 if (CacheFor(policy) is not { } options)
-                    return (await fetch(null, token).ConfigureAwait(false)).Map(select);
+                    return await FetchHydratedAsync(null, token).ConfigureAwait(false);
 
                 var mode = cache!.Manager.StorageMode;
                 var key = cacheKey(mode);
-                Task<IDeliveryResult<TFetched>> FetchAsync(CancellationToken ct) => fetch(options, ct);
 
                 return mode is CacheStorageMode.RawJson
-                    ? await ReadThroughAsync(key, policy, FetchAsync, raw.Store, select, raw.Restore, token).ConfigureAwait(false)
-                    : await ReadHydratedAsync(key, policy, FetchAsync, select, token).ConfigureAwait(false);
+                    ? await ReadThroughAsync(key, policy, ct => fetch(options, ct), raw.Store, hydrate, raw.Restore, token).ConfigureAwait(false)
+                    : await ReadHydratedAsync(key, policy, ct => FetchHydratedAsync(options, ct), token).ConfigureAwait(false);
+
+                async Task<IDeliveryResult<TValue>> FetchHydratedAsync(DeliveryOptions? fillOptions, CancellationToken ct) =>
+                    await (await fetch(fillOptions, ct).ConfigureAwait(false)).HydrateAsync(hydrate, ct).ConfigureAwait(false);
             },
             cancellationToken);
 
     private DeliveryOptions? CacheFor(QueryPolicy policy) => policy.WaitForLoadingNewContent ? null : cache?.GetCacheableOptions();
 
     // The stored value is the returned one, so a hit needs no conversion.
-    private Task<IDeliveryResult<TValue>> ReadHydratedAsync<TFetched, TValue>(
+    private Task<IDeliveryResult<T>> ReadHydratedAsync<T>(
         string cacheKey,
         QueryPolicy policy,
-        Func<CancellationToken, Task<IDeliveryResult<TFetched>>> fetch,
-        Func<TFetched, TValue> select,
+        Func<CancellationToken, Task<IDeliveryResult<T>>> fetch,
         CancellationToken cancellationToken)
-        where TFetched : class
-        where TValue : class
-        => ReadThroughAsync(
-            cacheKey, policy, fetch, store: select, select, restore: static (value, _) => ValueTask.FromResult(value), cancellationToken);
+        where T : class
+    {
+        return ReadThroughAsync(cacheKey, policy, fetch, store: static value => value, hydrate: Unchanged, restore: Unchanged, cancellationToken);
+
+        static ValueTask<T> Unchanged(T value, CancellationToken _) => ValueTask.FromResult(value);
+    }
 
     private async Task<IDeliveryResult<TValue>> ReadThroughAsync<TFetched, TStored, TValue>(
         string cacheKey,
         QueryPolicy policy,
         Func<CancellationToken, Task<IDeliveryResult<TFetched>>> fetch,
         Func<TFetched, TStored> store,
-        Func<TFetched, TValue> select,
+        Func<TFetched, CancellationToken, ValueTask<TValue>> hydrate,
         Func<TStored, CancellationToken, ValueTask<TValue>> restore,
         CancellationToken cancellationToken)
         where TFetched : class
@@ -120,13 +126,14 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         // `fetched` may be set on a cache hit and says nothing about the value being served.
         if (cached is { FromFactory: false })
         {
-            var value = await restore(cached.Value, cancellationToken).ConfigureAwait(false);
-            return cached.IsStale
-                ? DeliveryResult.FailSafeHit(value, cached.DependencyKeys)
-                : DeliveryResult.CacheHit(value, cached.DependencyKeys);
+            var hit = cached.IsStale
+                ? DeliveryResult.FailSafeHit(cached.Value, cached.DependencyKeys)
+                : DeliveryResult.CacheHit(cached.Value, cached.DependencyKeys);
+            return await hit.HydrateAsync(restore, cancellationToken).ConfigureAwait(false);
         }
 
-        return (fetched ?? MissingApiResult<TFetched>()).Map(select, cached?.DependencyKeys);
+        return await (fetched ?? MissingApiResult<TFetched>())
+            .HydrateAsync(hydrate, cancellationToken, cached?.DependencyKeys).ConfigureAwait(false);
 
         async Task<CacheEntry<TStored>?> FillAsync(CancellationToken token)
         {

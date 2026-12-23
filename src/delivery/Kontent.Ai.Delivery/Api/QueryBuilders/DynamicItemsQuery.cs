@@ -103,29 +103,17 @@ internal sealed class DynamicItemsQuery(
         return this;
     }
 
-    public async Task<IDeliveryResult<IDeliveryItemListingResponse>> ExecuteAsync(CancellationToken cancellationToken = default)
-    {
-        var deliveryResult = await _inner.ExecuteAsync(cancellationToken).ConfigureAwait(false);
-        if (!deliveryResult.IsSuccess)
-        {
-            return DeliveryResult.FailureFrom<IDeliveryItemListingResponse, IDeliveryItemListingResponse<IDynamicElements>>(deliveryResult);
-        }
+    public Task<IDeliveryResult<IDeliveryItemListingResponse>> ExecuteAsync(CancellationToken cancellationToken = default) =>
+        _inner.ExecuteUncachedAsync<IDeliveryItemListingResponse>(ConvertPageAsync, cancellationToken);
 
-        var response = await ConvertResponseAsync(deliveryResult.Value, cancellationToken).ConfigureAwait(false);
-
-        // Carried across explicitly: SuccessFrom projects the source's metadata but defaults the dependency
-        // keys to null, and these are what output-cache tagging is documented to use.
-        return DeliveryResult.SuccessFrom<IDeliveryItemListingResponse, IDeliveryItemListingResponse<IDynamicElements>>(
-            response, deliveryResult, deliveryResult.DependencyKeys);
-    }
-
-    private async Task<DynamicDeliveryItemListingResponse> ConvertResponseAsync(
-        IDeliveryItemListingResponse<IDynamicElements> response,
+    private async ValueTask<IDeliveryItemListingResponse> ConvertPageAsync(
+        DeliveryItemListingResponse<IDynamicElements> page,
+        Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemListingResponse>>>? nextPage,
         CancellationToken cancellationToken)
     {
         var runtimeTypedItems = await contentItemMapper.RuntimeTypeItemsAsync(
-            response.Items,
-            response.ModularContent,
+            page.Items,
+            page.ModularContent,
             defaultRenditionPreset,
             customAssetDomain,
             cancellationToken).ConfigureAwait(false);
@@ -133,38 +121,9 @@ internal sealed class DynamicItemsQuery(
         return new DynamicDeliveryItemListingResponse
         {
             Items = runtimeTypedItems,
-            Pagination = ToPagination(response.Pagination),
-            ModularContent = response.ModularContent,
-            NextPageFetcher = CreateNextPageFetcher(response)
+            Pagination = page.Pagination,
+            ModularContent = page.ModularContent,
+            NextPageFetcher = nextPage
         };
     }
-
-    private Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemListingResponse>>>? CreateNextPageFetcher(
-        IDeliveryItemListingResponse<IDynamicElements> page) => !page.HasNextPage ? null : (ct => FetchNextPageAndConvertAsync(page, ct));
-
-    private async Task<IDeliveryResult<IDeliveryItemListingResponse>> FetchNextPageAndConvertAsync(
-        IDeliveryItemListingResponse<IDynamicElements> currentPage,
-        CancellationToken cancellationToken)
-    {
-        var nextPageResult = await currentPage.FetchNextPageAsync(cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("The current page indicated a next page, but fetching it returned null.");
-
-        if (!nextPageResult.IsSuccess)
-        {
-            return DeliveryResult.FailureFrom<IDeliveryItemListingResponse, IDeliveryItemListingResponse<IDynamicElements>>(nextPageResult);
-        }
-
-        var response = await ConvertResponseAsync(nextPageResult.Value, cancellationToken).ConfigureAwait(false);
-
-        return DeliveryResult.SuccessFrom<IDeliveryItemListingResponse, IDeliveryItemListingResponse<IDynamicElements>>(
-            response, nextPageResult, nextPageResult.DependencyKeys);
-    }
-
-    private static Pagination ToPagination(IPagination pagination) => new()
-    {
-        Skip = pagination.Skip,
-        Limit = pagination.Limit,
-        Count = pagination.Count,
-        TotalCount = pagination.TotalCount,
-        NextPageUrl = pagination.NextPageUrl
-    };
 }

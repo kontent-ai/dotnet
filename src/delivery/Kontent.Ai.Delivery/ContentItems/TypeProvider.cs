@@ -3,7 +3,7 @@ using System.Reflection;
 namespace Kontent.Ai.Delivery.ContentItems;
 
 /// <summary>
-/// Default type provider that attempts to discover a source-generated type provider,
+/// Default type provider that attempts to discover the source-generated type providers,
 /// falling back to returning null for all mappings (enabling dynamic types).
 /// </summary>
 /// <remarks>
@@ -14,8 +14,10 @@ namespace Kontent.Ai.Delivery.ContentItems;
 /// <list type="number">
 ///   <item>Check entry assembly for <c>Kontent.Ai.Delivery.Generated.GeneratedTypeProvider</c></item>
 ///   <item>Check assemblies referenced by entry assembly (bounded set)</item>
-///   <item>Check calling assembly and its references (for test scenarios)</item>
 /// </list>
+/// <para>
+/// The providers are combined. When several map one codename or model type, the first in that order wins.
+/// </para>
 /// <para>
 /// If no generated type provider is found, returns null for all mappings, instructing
 /// <see cref="ItemTypingStrategy"/> to use dynamic types.
@@ -29,67 +31,29 @@ internal sealed class TypeProvider : ITypeProvider
 {
     private const string GeneratedTypeProviderName = "Kontent.Ai.Delivery.Generated.GeneratedTypeProvider";
 
-    private static readonly Lazy<ITypeProvider?> _sharedDiscovery = new(DiscoverGeneratedProvider);
+    private static readonly Lazy<ITypeProvider[]> _sharedDiscovery = new(DiscoverGeneratedProviders);
 
-    private readonly Lazy<ITypeProvider?> _discoveredProvider;
+    private readonly Lazy<ITypeProvider[]> _discoveredProviders;
 
-    public TypeProvider() => _discoveredProvider = _sharedDiscovery;
+    public TypeProvider() => _discoveredProviders = _sharedDiscovery;
 
-    internal TypeProvider(ITypeProvider? generatedProvider) => _discoveredProvider = new(generatedProvider);
+    internal TypeProvider(params ITypeProvider[] generatedProviders) => _discoveredProviders = new(generatedProviders);
 
     /// <summary>
     /// Whether a source-generated provider was found, i.e. the application or an assembly it references declares models.
     /// </summary>
-    internal bool HasGeneratedProvider => _discoveredProvider.Value is not null;
+    internal bool HasGeneratedProvider => _discoveredProviders.Value.Length > 0;
 
     public Type? GetType(string contentType)
-        => _discoveredProvider.Value?.GetType(contentType);
+        => _discoveredProviders.Value.Select(provider => provider.GetType(contentType)).FirstOrDefault(type => type is not null);
 
     public string? GetCodename(Type contentType)
-        => _discoveredProvider.Value?.GetCodename(contentType);
+        => _discoveredProviders.Value.Select(provider => provider.GetCodename(contentType)).FirstOrDefault(codename => codename is not null);
 
-    private static ITypeProvider? DiscoverGeneratedProvider()
-    {
-        // 1. Check entry assembly first
-        var entryAssembly = Assembly.GetEntryAssembly();
-        if (entryAssembly is not null)
-        {
-            var provider = TryCreateProviderFromAssembly(entryAssembly);
-            if (provider is not null)
-                return provider;
-
-            // 2. Check referenced assemblies (bounded set)
-            var referencedAssemblies = GetReferencedAssemblies(entryAssembly);
-            foreach (var assembly in referencedAssemblies)
-            {
-                provider = TryCreateProviderFromAssembly(assembly);
-                if (provider is not null)
-                    return provider;
-            }
-        }
-
-        // 3. Fallback: the calling assembly, for tests where the entry assembly is the test runner.
-        // GetCallingAssembly inside a Lazy<T> callback resolves through the Lazy infrastructure
-        // rather than user code, so this is best-effort; steps 1-2 cover production, and
-        // registering an ITypeProvider in DI overrides all of it.
-        var callingAssembly = Assembly.GetCallingAssembly();
-        if (callingAssembly is not null && callingAssembly != entryAssembly)
-        {
-            var provider = TryCreateProviderFromAssembly(callingAssembly);
-            if (provider is not null)
-                return provider;
-
-            var referencedAssemblies = GetReferencedAssemblies(callingAssembly);
-            foreach (var assembly in referencedAssemblies)
-            {
-                provider = TryCreateProviderFromAssembly(assembly);
-                if (provider is not null)
-                    return provider;
-            }
-        }
-
-        return null;
-    }
+    private static ITypeProvider[] DiscoverGeneratedProviders() =>
+        Assembly.GetEntryAssembly() is { } entryAssembly
+            ? [.. GetReferencedAssemblies(entryAssembly).Prepend(entryAssembly).Select(TryCreateProviderFromAssembly).OfType<ITypeProvider>()]
+            : [];
 
     private static ITypeProvider? TryCreateProviderFromAssembly(Assembly assembly)
     {
