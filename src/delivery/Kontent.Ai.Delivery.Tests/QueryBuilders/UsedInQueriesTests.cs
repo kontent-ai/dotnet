@@ -333,7 +333,11 @@ public sealed class UsedInQueriesTests
         }
 
         options ??= new DeliveryOptions { EnvironmentId = env };
-        services.AddDeliveryClient(options, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
+        services.AddDeliveryClient(options, d =>
+        {
+            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp);
+            d.TuneRetry(retry => retry.Delay = TimeSpan.FromMilliseconds(1));
+        });
 
         return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
     }

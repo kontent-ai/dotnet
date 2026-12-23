@@ -535,7 +535,11 @@ public class DynamicQueryLoggingTests
             builder.AddProvider(loggerProvider);
         });
 
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
+        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, d =>
+        {
+            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp);
+            d.TuneRetry(retry => retry.Delay = TimeSpan.FromMilliseconds(1));
+        });
 
         return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
     }

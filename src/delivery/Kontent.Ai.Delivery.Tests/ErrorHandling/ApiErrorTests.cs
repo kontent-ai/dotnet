@@ -19,7 +19,11 @@ public sealed class ApiErrorTests
     {
         var services = new ServiceCollection();
         var options = new DeliveryOptions { EnvironmentId = _guid.ToString() };
-        services.AddDeliveryClient(options, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
+        services.AddDeliveryClient(options, d =>
+        {
+            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp);
+            d.TuneRetry(retry => retry.Delay = TimeSpan.FromMilliseconds(1));
+        });
         return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
     }
 
