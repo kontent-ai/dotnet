@@ -7,6 +7,7 @@
     <Compile Include="$(KontentCommonPath)Http\RefitResponses.cs" Link="Common\RefitResponses.cs" />
     <Compile Include="$(KontentCommonPath)Http\RefitErrorParsing.cs" Link="Common\RefitErrorParsing.cs" />
     <Compile Include="$(KontentCommonPath)Http\HttpClientDefaults.cs" Link="Common\HttpClientDefaults.cs" />
+    <Compile Include="$(KontentCommonPath)Http\ResponseBufferingHandler.cs" Link="Common\ResponseBufferingHandler.cs" />
     <Compile Include="$(KontentCommonPath)Http\HttpClientTimeouts.cs" Link="Common\HttpClientTimeouts.cs" />
     <Compile Include="$(KontentCommonPath)Http\ResilienceHandlers.cs" Link="Common\ResilienceHandlers.cs" />
     <Compile Include="$(KontentCommonPath)Http\DefaultResilience.cs" Link="Common\DefaultResilience.cs" />

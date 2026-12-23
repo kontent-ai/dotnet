@@ -6,6 +6,14 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Fixed
+
+- **A response body that stops arriving no longer hangs the call.**
+
+  The SDK read the response body after its timeouts and retries had ended, so a body that stalled hung the call. For an error response, cancelling the token did not end it either. The body is now read as part of the attempt: `ManagementOptions.Timeout` and your `CancellationToken` cover it. An interrupted body is retried for reads and other requests that are safe to repeat, never for the rest.
+
+  When the body never arrives in full, the result fails with status code `0`, as it does when no response arrives. It used to carry the received status when the connection broke mid-body. Responses are held in memory before they are parsed.
+
 ## 9.2.1 (2026-12-22)
 
 ### Fixed

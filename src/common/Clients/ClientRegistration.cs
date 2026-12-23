@@ -39,8 +39,8 @@ internal sealed record TransportRecipe<TOptions>(
 /// <summary>
 /// The registration sequence every SDK client goes through. The order is the contract: the duplicate
 /// check first, the options before anything reads them, resilience outside the product's handlers so a
-/// retry re-runs them, connection recycling last of the SDK's own steps - and the consumer's chain after
-/// all of it, because the builder is handed back only once this has run.
+/// retry re-runs them, the response body read inside all of those, connection recycling last of the SDK's
+/// own steps - and the consumer's chain after all of it, because the builder is handed back only once this has run.
 /// </summary>
 internal static class ClientRegistration
 {
@@ -167,6 +167,7 @@ internal static class ClientRegistration
             });
 
         recipe.AddHandlers(httpClientBuilder);
+        httpClientBuilder.AddHttpMessageHandler(static () => new ResponseBufferingHandler());
         HttpClientDefaults.ConfigureConnectionRecycling(httpClientBuilder);
 
         return httpClientBuilder;

@@ -61,6 +61,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Fixed
 
+- **A response body that stops arriving no longer hangs the call.**
+
+  The SDK read the response body after its timeouts and retries had ended, so a body that stalled hung the call. For an error response, cancelling the token did not end it either. The body is now read as part of the attempt: `DeliveryOptions.Timeout`, the 30-second limit per attempt and your `CancellationToken` all cover it, and a stalled or interrupted body is retried.
+
+  When the body never arrives in full, the result fails with status code `0`, as it does when no response arrives. It used to carry the received status when the connection broke mid-body. Responses are held in memory before they are parsed.
+
 - **A long chain of linked items no longer ends the process with a stack overflow.**
 
   Linked items were mapped recursively, so a response whose items link each other in a long chain overflowed the stack and ended the process, which an application cannot catch. A listing is enough for that when each of its items links the next, such as the parts of a series. Items are now mapped from a queue, and the length of a chain does not matter.
