@@ -10,9 +10,9 @@ namespace Kontent.Ai.Urls.ImageTransformation;
 /// Initializes a new instance of the ImageUrlBuilder class with the specified URI
 /// </remarks>
 /// <param name="assetUrl">An asset URI. </param>
-/// <exception cref="T:System.ArgumentNullException">
+/// <exception cref="ArgumentNullException">
 /// <paramref name="assetUrl" /> is null. </exception>
-/// <exception cref="T:System.ArgumentException">
+/// <exception cref="ArgumentException">
 /// <paramref name="assetUrl" /> is not an absolute http or https URI. </exception>
 public sealed class ImageUrlBuilder(Uri assetUrl)
 {
@@ -56,7 +56,7 @@ public sealed class ImageUrlBuilder(Uri assetUrl)
     }
 
     /// <summary>
-    /// Gets the <see cref="T:System.Uri"/> instance with applied transformations.
+    /// Gets the <see cref="Uri"/> instance with applied transformations.
     /// </summary>
     public Uri Url => new(_assetUrl, Query);
 
@@ -64,11 +64,11 @@ public sealed class ImageUrlBuilder(Uri assetUrl)
     /// Initializes a new instance of the ImageUrlBuilder class with the specified string URI.
     /// </summary>
     /// <param name="assetUrl">A string representing asset URI. </param>
-    /// <exception cref="T:System.ArgumentNullException">
+    /// <exception cref="ArgumentNullException">
     /// <paramref name="assetUrl" /> is null. </exception>
-    /// <exception cref="T:System.UriFormatException">
+    /// <exception cref="UriFormatException">
     /// <paramref name="assetUrl" /> is not a valid URI. </exception>
-    /// <exception cref="T:System.ArgumentException">
+    /// <exception cref="ArgumentException">
     /// <paramref name="assetUrl" /> is not an absolute http or https URL. On macOS and Linux, a rooted path such as
     /// <c>/assets/image.jpg</c> reads as a <c>file:</c> URI and is rejected here. </exception>
     public ImageUrlBuilder(string assetUrl) : this(new Uri(assetUrl))

@@ -39,14 +39,11 @@ internal sealed class DependencyTrackingContext
     /// Returns a point-in-time snapshot of the current dependencies.
     /// The snapshot is safe to enumerate without holding any locks.
     /// </remarks>
-    public IEnumerable<string> Dependencies
+    public IEnumerable<string> GetDependencies()
     {
-        get
+        lock (_lock)
         {
-            lock (_lock)
-            {
-                return [.. _dependencies];
-            }
+            return [.. _dependencies];
         }
     }
 

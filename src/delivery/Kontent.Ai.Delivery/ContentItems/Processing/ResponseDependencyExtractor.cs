@@ -49,7 +49,7 @@ internal static partial class ResponseDependencyExtractor
             }
         }
 
-        return [.. context.Dependencies];
+        return [.. context.GetDependencies()];
     }
 
     private static void TrackElements(JsonElement item, DependencyTrackingContext context)

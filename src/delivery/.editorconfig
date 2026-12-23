@@ -1,0 +1,15 @@
+# Delivery-specific analyzer suppressions.
+# Deliberately no `root = true` - this file adds to the repo-root .editorconfig.
+
+# Released public API: renaming GetType, Get or Error to avoid a keyword of another .NET language
+# would break every consumer.
+[Kontent.Ai.Delivery.Abstractions/{IDeliveryClient,IDeliveryClientFactory,ContentItems/ITypeProvider,SharedModels/IDeliveryResult}.cs]
+dotnet_diagnostic.CA1716.severity = none
+
+# Released public API: a "Dictionary" suffix on IDynamicElements would break every consumer.
+[Kontent.Ai.Delivery.Abstractions/ContentItems/IDynamicElements.cs]
+dotnet_diagnostic.CA1710.severity = none
+
+# Released public API: moving DeliveryEnumeration<T>.FromPages off the generic type would break its callers.
+[Kontent.Ai.Delivery.Abstractions/SharedModels/DeliveryEnumeration.cs]
+dotnet_diagnostic.CA1000.severity = none

@@ -66,14 +66,14 @@ public sealed class DeliveryOptions : IValidatableObject
     /// Gets or sets a value that determines if the Preview API is used to retrieve content.
     /// If the Preview API is used the <see cref="PreviewApiKey"/> must be set.
     /// </summary>
-    public bool UsePreviewApi { get; set; } = false;
+    public bool UsePreviewApi { get; set; }
 
     /// <summary>
     /// Gets or sets a value that determines if the client sends the secure access API key to retrieve content with the Production API.
     /// This key is required to retrieve content when secure access is enabled.
     /// To retrieve content when secure access is enabled the <see cref="SecureAccessApiKey"/> must be set.
     /// </summary>
-    public bool UseSecureAccess { get; set; } = false;
+    public bool UseSecureAccess { get; set; }
 
     /// <summary>
     /// Gets or sets the API key that is used to retrieve content with the Production API when secure access is enabled.

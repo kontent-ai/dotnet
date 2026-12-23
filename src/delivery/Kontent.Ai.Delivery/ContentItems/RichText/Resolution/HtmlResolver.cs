@@ -18,10 +18,6 @@ internal sealed class HtmlResolver : IHtmlResolver
     // Content-type-specific resolvers for content item links
     private readonly FrozenDictionary<string, BlockResolver<IContentItemLink>> _contentItemLinkResolvers;
 
-    // Diagnostic messages for app-specific resolvers that require configuration
-    private const string MissingEmbeddedContentResolver = "<!-- [Kontent.ai SDK] Missing resolver for embedded content of type \"{0}\" (item: {1}, codename: {2}) -->";
-    private const string MissingContentItemLinkResolver = "<!-- [Kontent.ai SDK] Missing resolver for link to a content type: \"{0}\" (item ID: {1}) -->";
-
     public HtmlResolver(HtmlResolverOptions options)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -72,8 +68,8 @@ internal sealed class HtmlResolver : IHtmlResolver
         // Priority 4: Missing resolver handling
         return _options.ThrowOnMissingResolver
             ? throw new InvalidOperationException($"No resolver registered for embedded content type: {content.System.Type}")
-            : ValueTask.FromResult(string.Format(MissingEmbeddedContentResolver,
-                content.System.Type, content.System.Id, content.System.Codename));
+            : ValueTask.FromResult(
+                $"<!-- [Kontent.ai SDK] Missing resolver for embedded content of type \"{content.System.Type}\" (item: {content.System.Id}, codename: {content.System.Codename}) -->");
     }
 
     /// <remarks>
@@ -151,7 +147,8 @@ internal sealed class HtmlResolver : IHtmlResolver
                 // No resolver found for content item link
                 IContentItemLink link => options.ThrowOnMissingResolver
                     ? throw new InvalidOperationException($"No resolver registered for IContentItemLink (type: {link.Metadata?.ContentTypeCodename ?? "unknown"}, item ID: {link.ItemId})")
-                    : ValueTask.FromResult(string.Format(MissingContentItemLinkResolver, link.Metadata?.ContentTypeCodename ?? "unknown", link.ItemId)),
+                    : ValueTask.FromResult(
+                        $"<!-- [Kontent.ai SDK] Missing resolver for link to a content type: \"{link.Metadata?.ContentTypeCodename ?? "unknown"}\" (item ID: {link.ItemId}) -->"),
 
                 // Embedded content (components/linked items) - type-based dispatch takes precedence
                 IEmbeddedContent content => _owner.ResolveEmbeddedContentAsync(content),
