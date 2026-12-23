@@ -1,11 +1,13 @@
 using System.Text.Json.Serialization;
 using Kontent.Ai.Delivery.Abstractions;
+using Kontent.Ai.Delivery.Attributes;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.RichText;
 using Kontent.Ai.Delivery.SharedModels;
 
 namespace Kontent.Ai.Delivery.Benchmarks.ContentTypes;
 
+[ContentTypeCodename("article")]
 public record Article
 {
     [JsonPropertyName("body_copy")]
@@ -54,7 +56,7 @@ public record Article
     public IDateTimeContent? PostDate { get; init; }
 
     [JsonPropertyName("related_articles")]
-    public IEnumerable<string>? RelatedArticles { get; init; }
+    public IEnumerable<IEmbeddedContent>? RelatedArticles { get; init; }
 
     [JsonPropertyName("sitemap")]
     public IEnumerable<TaxonomyTerm>? Sitemap { get; init; }
