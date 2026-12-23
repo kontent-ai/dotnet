@@ -8,13 +8,13 @@ internal sealed class LinkedItemResolver(
     ContentDeserializer deserializer,
     ILogger<LinkedItemResolver>? logger = null)
 {
-    public object? Resolve(
-        string codename,
-        MappingContext context,
-        Action<IContentItem, Type, MappingContext> hydrateContentItem)
+    /// <summary>
+    /// The response's one instance for a codename: the registered one, or a new one that is registered and queued for
+    /// mapping. Null for an item the response's modular content does not carry.
+    /// </summary>
+    public object? Resolve(string codename, MappingContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ArgumentNullException.ThrowIfNull(hydrateContentItem);
         context.CancellationToken.ThrowIfCancellationRequested();
 
         if (context.ModularContent is null ||
@@ -27,39 +27,16 @@ internal sealed class LinkedItemResolver(
             return null;
         }
 
-        // Already fully resolved in this request - return cached instance.
-        if (context.ResolvedItems.TryGetValue(codename, out var cached))
-        {
-            return cached;
-        }
+        // Asked only once the response is known to carry the item: a listing without depth leaves a link to another
+        // of its items unresolved, like any other link.
+        if (context.Items.TryGetValue(codename, out var known))
+            return known;
 
-        // Cycle detected: return the same instance being hydrated.
-        if (context.ItemsBeingHydrated.TryGetValue(codename, out var inProgress))
-        {
-            if (logger is not null)
-            {
-                LoggerMessages.CircularReferenceDetected(logger, codename);
-            }
-            return inProgress;
-        }
-
-        // New item: deserialize and store before hydration.
-        var contentType = ContentItemJsonHelper.ExtractContentType(linkedItem);
-        var modelType = typingStrategy.ResolveModelType(contentType);
+        var modelType = typingStrategy.ResolveModelType(ContentItemJsonHelper.ExtractContentType(linkedItem));
         var contentItem = deserializer.Deserialize(linkedItem, modelType);
 
-        context.ItemsBeingHydrated[codename] = contentItem;
-
-        try
-        {
-            hydrateContentItem(contentItem, modelType, context);
-            context.ResolvedItems[codename] = contentItem;
-            return contentItem;
-        }
-        finally
-        {
-            context.ItemsBeingHydrated.Remove(codename);
-        }
+        context.Items.Add(codename, contentItem);
+        context.Pending.Enqueue(contentItem);
+        return contentItem;
     }
-
 }

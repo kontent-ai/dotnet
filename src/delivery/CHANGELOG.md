@@ -41,7 +41,19 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   Rich text is now parsed synchronously, which allocates less per query. A token cancelled while one rich text value is being parsed takes effect when that value's HTML has been parsed, not partway through it. Cancellation between items, elements and blocks is observed as before, and `ExecuteAsync` and `ParseRichTextAsync` still report it when they are awaited.
 
+- **A linked item shared by several items of a response is one instance.**
+
+  Each item of a listing was mapped on its own, so a linked item that several of them reference was built once for each. A response is now mapped as a whole: a linked item is built once, and a link to another item of the page resolves to that item. The values of the models are unchanged.
+
+  Code that mutates a linked item's model now changes it for every item of the response that links it, and a reference comparison of two such links is now true.
+
+  The debug log event 1402, "Circular reference detected for linked item", is no longer written.
+
 ### Fixed
+
+- **A long chain of linked items no longer ends the process with a stack overflow.**
+
+  Linked items were mapped recursively, so a response whose items link each other in a long chain overflowed the stack and ended the process, which an application cannot catch. A listing is enough for that when each of its items links the next, such as the parts of a series. Items are now mapped from a queue, and the length of a chain does not matter.
 
 - **Cache fills and pagination preserve the original query settings.**
 

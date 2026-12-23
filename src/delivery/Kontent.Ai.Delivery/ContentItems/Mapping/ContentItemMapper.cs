@@ -16,29 +16,16 @@ internal sealed class ContentItemMapper(
     private static readonly ConcurrentDictionary<Type, PropertyMappingInfo[]> _propertyCache = new();
 
     /// <summary>
-    /// Completes element hydration on a deserialized content item.
-    /// Called by query builders after initial deserialization to populate
-    /// complex element types (rich text, assets, taxonomy, linked items).
+    /// Maps the elements of the items of one response, and of every item they link to.
+    /// Items in dynamic mode keep their raw JSON envelopes.
     /// </summary>
-    /// <param name="item">The partially deserialized content item.</param>
-    /// <param name="modularContent">Dictionary of linked items from API response.</param>
-    /// <param name="defaultRenditionPreset">Optional default asset rendition preset codename used when mapping asset URLs.</param>
-    /// <param name="customAssetDomain">Optional custom domain for rewriting asset URLs.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    public void CompleteItem<TModel>(
-        IContentItem<TModel> item,
+    public void CompleteItems(
+        IEnumerable<IContentItem> roots,
         IReadOnlyDictionary<string, JsonElement>? modularContent,
         string? defaultRenditionPreset = null,
         Uri? customAssetDomain = null,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (!TryGetRawElements(item, out var rawElements))
-        {
-            return;
-        }
-
         var context = new MappingContext
         {
             ModularContent = modularContent,
@@ -47,76 +34,28 @@ internal sealed class ContentItemMapper(
             CancellationToken = cancellationToken
         };
 
-        // Register root item to enable circular references back to it
-        // (e.g., A -> B -> A should return the same A instance).
-        context.ItemsBeingHydrated[item.System.Codename] = item;
-
-        MapElements(item.Elements!, rawElements, context);
-    }
-
-    /// <summary>
-    /// Attempts to resolve a content item to its runtime type based on the registered ITypeProvider.
-    /// If the type provider returns a mapping for the content type, the item is deserialized and hydrated
-    /// to that type. Otherwise, returns null to indicate the caller should keep the dynamic version.
-    /// </summary>
-    /// <param name="rawItemJson">The full JSON of the content item.</param>
-    /// <param name="modularContent">Dictionary of linked items from API response.</param>
-    /// <param name="defaultRenditionPreset">Optional default asset rendition preset codename used when mapping asset URLs.</param>
-    /// <param name="customAssetDomain">Optional custom domain for rewriting asset URLs.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>
-    /// The runtime-typed item, or null if no type mapping exists (caller should keep dynamic version).
-    /// </returns>
-    public IContentItem? TryRuntimeTypeItem(
-        JsonElement rawItemJson,
-        IReadOnlyDictionary<string, JsonElement>? modularContent,
-        string? defaultRenditionPreset = null,
-        Uri? customAssetDomain = null,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var contentType = ContentItemJsonHelper.ExtractContentType(rawItemJson);
-        var modelType = typingStrategy.ResolveModelType(contentType);
-
-        // Skip runtime typing if no mapping exists (falls back to DynamicElements).
-        if (ModelTypeHelper.IsDynamic(modelType))
+        // Every root is known before the first is mapped, so a link to a root is that root whatever their order.
+        foreach (var root in roots)
         {
-            return null;
+            context.Items.TryAdd(root.System.Codename, root);
+            context.Pending.Enqueue(root);
         }
 
-        // Deserialize to the runtime type.
-        var contentItem = deserializer.Deserialize(rawItemJson, modelType);
+        Func<string, object?> getLinkedItem = codename => linkedItemResolver.Resolve(codename, context);
 
-        // Hydrate complex elements.
-        var context = new MappingContext
+        while (context.Pending.TryDequeue(out var item))
         {
-            ModularContent = modularContent,
-            DefaultRenditionPreset = defaultRenditionPreset,
-            CustomAssetDomain = customAssetDomain,
-            CancellationToken = cancellationToken
-        };
+            cancellationToken.ThrowIfCancellationRequested();
 
-        // The root is registered before hydration, as in CompleteItem, so a linked item that refers
-        // back to it gets this instance rather than a second copy of the root.
-        context.ItemsBeingHydrated[contentItem.System.Codename] = contentItem;
-
-        HydrateContentItemIfNeeded(contentItem, modelType, context);
-
-        return contentItem;
+            if (item.Elements is not IDynamicElements && TryGetRawElements(item, out var rawElements))
+                MapElements(item.Elements!, rawElements, getLinkedItem, context);
+        }
     }
 
     /// <summary>
-    /// Attempts runtime type resolution for a collection of dynamic items.
-    /// Items with type provider mappings are resolved to strongly-typed models;
-    /// items without mappings are kept as dynamic.
+    /// Replaces each dynamic item by the item a link to it would be: the model the type provider has for its content
+    /// type, or <see cref="DynamicElements"/>.
     /// </summary>
-    /// <param name="dynamicItems">Collection of dynamic content items.</param>
-    /// <param name="modularContent">Dictionary of linked items from API response.</param>
-    /// <param name="defaultRenditionPreset">Optional default asset rendition preset codename used when mapping asset URLs.</param>
-    /// <param name="customAssetDomain">Optional custom domain for rewriting asset URLs.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>Collection of items with runtime typing applied where possible.</returns>
     internal IReadOnlyList<IContentItem> RuntimeTypeItems(
         IReadOnlyList<IContentItem<IDynamicElements>> dynamicItems,
         IReadOnlyDictionary<string, JsonElement>? modularContent,
@@ -124,54 +63,34 @@ internal sealed class ContentItemMapper(
         Uri? customAssetDomain = null,
         CancellationToken cancellationToken = default)
     {
-        var result = new List<IContentItem>(dynamicItems.Count);
+        var items = new List<IContentItem>(dynamicItems.Count);
 
         foreach (var dynamicItem in dynamicItems)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            if (dynamicItem is IRawContentItem rawContentItem && rawContentItem.RawItemJson.HasValue)
-            {
-                var runtimeItem = TryRuntimeTypeItem(
-                    rawContentItem.RawItemJson.Value,
-                    modularContent,
-                    defaultRenditionPreset,
-                    customAssetDomain,
-                    cancellationToken);
-
-                if (runtimeItem != null)
-                {
-                    result.Add(runtimeItem);
-                    continue;
-                }
-            }
-
-            // Fall back to dynamic.
-            result.Add(dynamicItem);
+            items.Add(ToRuntimeType(dynamicItem));
         }
 
-        return result;
+        CompleteItems(items, modularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
+        return items;
     }
 
-    /// <summary>
-    /// Maps element JSON envelopes to model properties.
-    /// Used for post-deserialization completion of complex types.
-    /// </summary>
-    internal void MapElements(
+    private IContentItem ToRuntimeType(IContentItem<IDynamicElements> item)
+    {
+        if (item is not IRawContentItem { RawItemJson: { } raw })
+            return item;
+
+        var modelType = typingStrategy.ResolveModelType(ContentItemJsonHelper.ExtractContentType(raw));
+        return deserializer.Deserialize(raw, modelType);
+    }
+
+    private void MapElements(
         object elements,
         JsonElement rawElements,
+        Func<string, object?> getLinkedItem,
         MappingContext context)
     {
-        context.CancellationToken.ThrowIfCancellationRequested();
-
-        if (rawElements.ValueKind != JsonValueKind.Object)
-        {
-            return;
-        }
-
-        var elementsType = elements.GetType();
-        var properties = _propertyCache.GetOrAdd(elementsType, PropertyMappingInfo.CreateMappings);
-        var getLinkedItem = CreateLinkedItemResolver(context);
+        var properties = _propertyCache.GetOrAdd(elements.GetType(), PropertyMappingInfo.CreateMappings);
 
         foreach (var prop in properties)
         {
@@ -188,26 +107,6 @@ internal sealed class ContentItemMapper(
             {
                 prop.SetValue(elements, value);
             }
-        }
-    }
-
-    private Func<string, object?> CreateLinkedItemResolver(MappingContext context) =>
-        codename => linkedItemResolver.Resolve(codename, context, HydrateContentItemIfNeeded);
-
-    /// <summary>
-    /// Hydrates a content item's complex elements if it's not in dynamic mode.
-    /// </summary>
-    private void HydrateContentItemIfNeeded(IContentItem contentItem, Type modelType, MappingContext context)
-    {
-        // Skip hydration for dynamic mode items (they keep raw JSON envelopes).
-        if (ModelTypeHelper.IsDynamic(modelType))
-        {
-            return;
-        }
-
-        if (TryGetRawElements(contentItem, out var rawElements))
-        {
-            MapElements(contentItem.Elements!, rawElements, context);
         }
     }
 

@@ -138,11 +138,13 @@ Everything after deserialization reads that JSON rather than the model:
   setters cached per model type (`PropertyMappingInfo.cs`). A value-type model is refused there, since
   a setter on a boxed copy would lose everything.
 - **Linked items** (`LinkedItemResolver.cs`) are deserialized from `modular_content` on demand, to the
-  type the provider names, and hydrated with the same mapper. The invariant that makes cycles work is
-  *allocate, register, then populate*: an item goes into `MappingContext.ItemsBeingHydrated` before
-  its elements are mapped, so a reference back to it - including back to the root - gets the same
-  instance. Memoization is per root, not per response: a listing of twenty roots sharing one linked
-  item hydrates it twenty times.
+  type the provider names, and mapped by the same mapper. One `MappingContext` maps a whole response:
+  every root is registered in `MappingContext.Items` and queued, then the queue is drained. A link
+  resolves to the registered instance, or deserializes the item, registers it and queues it. The
+  invariant is *allocate, register, then populate*: a codename is one instance per response, a cycle
+  closes on it, also through a root, and a chain of links does not grow the stack. A link is resolved
+  only when `modular_content` carries the item, so a listing without depth does not link its roots to
+  each other.
 
 `ContentItems/TypeProvider.cs` is the default `ITypeProvider`: it combines the source-generated
 `GeneratedTypeProvider` of the entry assembly and of each assembly it references, in that order, and

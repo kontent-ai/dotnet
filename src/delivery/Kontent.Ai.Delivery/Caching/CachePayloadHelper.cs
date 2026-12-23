@@ -100,12 +100,7 @@ internal static class CachePayloadHelper
         if (!isDynamicModel)
         {
             var modularContent = ParseModularContent(payload.ModularContentJson, logger);
-            contentItemMapper.CompleteItem(
-                    item,
-                    modularContent,
-                    defaultRenditionPreset,
-                    customAssetDomain,
-                    cancellationToken);
+            contentItemMapper.CompleteItems([item], modularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
         }
 
         return item;
@@ -135,20 +130,11 @@ internal static class CachePayloadHelper
         foreach (var itemJson in payload.ItemsJson)
         {
             using var itemDoc = JsonDocument.Parse(itemJson);
-            var item = contentDeserializer.Deserialize<TModel>(itemDoc.RootElement.Clone());
-
-            if (!isDynamicModel)
-            {
-                contentItemMapper.CompleteItem(
-                        item,
-                        modularContent,
-                        defaultRenditionPreset,
-                        customAssetDomain,
-                        cancellationToken);
-            }
-
-            items.Add(item);
+            items.Add(contentDeserializer.Deserialize<TModel>(itemDoc.RootElement.Clone()));
         }
+
+        if (!isDynamicModel)
+            contentItemMapper.CompleteItems(items, modularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
 
         return new DeliveryItemListingResponse<TModel>
         {

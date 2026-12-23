@@ -159,12 +159,6 @@ internal static partial class LoggerMessages
     public static partial void EmbeddedContentNotFound(ILogger logger, string codename);
 
     [LoggerMessage(
-        EventId = LogEventIds.CircularReferenceDetected,
-        Level = LogLevel.Debug,
-        Message = "Circular reference detected for linked item '{Codename}', returning same instance being hydrated")]
-    public static partial void CircularReferenceDetected(ILogger logger, string codename);
-
-    [LoggerMessage(
         EventId = LogEventIds.RichTextParsingFailed,
         Level = LogLevel.Error,
         Message = "Rich text parsing failed: HTML document body is null for element '{ElementCodename}'")]
