@@ -13,7 +13,7 @@ namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 public sealed class ElementValueMapperTests
 {
     [Fact]
-    public async Task ElementValueMapper_MapSimpleValue_DeserializationFailure_SkipsValue()
+    public void ElementValueMapper_MapSimpleValue_DeserializationFailure_SkipsValue()
     {
         var logger = new CollectingLogger<ElementValueMapper>();
         var mapper = CreateMapper(logger);
@@ -31,10 +31,10 @@ public sealed class ElementValueMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        var value = await mapper.MapElementAsync(
+        var value = mapper.MapElement(
             property,
             doc.RootElement,
-            _ => Task.FromResult<object?>(null),
+            _ => null,
             context);
 
         Assert.Null(value);
@@ -45,7 +45,7 @@ public sealed class ElementValueMapperTests
     }
 
     [Fact]
-    public async Task ElementValueMapper_MapSimpleValue_MissingValueProperty_LogsMappingSkipped()
+    public void ElementValueMapper_MapSimpleValue_MissingValueProperty_LogsMappingSkipped()
     {
         var logger = new CollectingLogger<ElementValueMapper>();
         var mapper = CreateMapper(logger);
@@ -63,10 +63,10 @@ public sealed class ElementValueMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        var value = await mapper.MapElementAsync(
+        var value = mapper.MapElement(
             property,
             doc.RootElement,
-            _ => Task.FromResult<object?>(null),
+            _ => null,
             context);
 
         Assert.Null(value);
@@ -121,7 +121,7 @@ public sealed class ElementValueMapperTests
     }
 
     [Fact]
-    public async Task MapAssets_WithCustomAssetDomain_RewritesAssetUrls()
+    public void MapAssets_WithCustomAssetDomain_RewritesAssetUrls()
     {
         var mapper = CreateMapper();
         var assetProperty = PropertyMappingInfo.CreateMappings(typeof(AssetModel))
@@ -153,10 +153,10 @@ public sealed class ElementValueMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        var value = await mapper.MapElementAsync(
+        var value = mapper.MapElement(
             assetProperty,
             doc.RootElement,
-            _ => Task.FromResult<object?>(null),
+            _ => null,
             context);
 
         var assets = Assert.IsType<List<Asset>>(value);
@@ -165,7 +165,7 @@ public sealed class ElementValueMapperTests
     }
 
     [Fact]
-    public async Task MapAssets_WithCustomAssetDomainAndRenditionPreset_AppliesBoth()
+    public void MapAssets_WithCustomAssetDomainAndRenditionPreset_AppliesBoth()
     {
         var mapper = CreateMapper();
         var assetProperty = PropertyMappingInfo.CreateMappings(typeof(AssetModel))
@@ -206,10 +206,10 @@ public sealed class ElementValueMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        var value = await mapper.MapElementAsync(
+        var value = mapper.MapElement(
             assetProperty,
             doc.RootElement,
-            _ => Task.FromResult<object?>(null),
+            _ => null,
             context);
 
         var assets = Assert.IsType<List<Asset>>(value);
@@ -218,7 +218,7 @@ public sealed class ElementValueMapperTests
     }
 
     [Fact]
-    public async Task MapRichText_WithCustomAssetDomain_RewritesInlineImageUrls()
+    public void MapRichText_WithCustomAssetDomain_RewritesInlineImageUrls()
     {
         var mapper = CreateMapper();
         var richTextProperty = PropertyMappingInfo.CreateMappings(typeof(RichTextModel))
@@ -250,10 +250,10 @@ public sealed class ElementValueMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        var value = await mapper.MapElementAsync(
+        var value = mapper.MapElement(
             richTextProperty,
             doc.RootElement,
-            _ => Task.FromResult<object?>(null),
+            _ => null,
             context);
 
         var richText = Assert.IsAssignableFrom<IRichTextContent>(value);

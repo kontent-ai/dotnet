@@ -17,10 +17,10 @@ internal sealed class ElementValueMapper(
             htmlParser ?? throw new ArgumentNullException(nameof(htmlParser)),
             logger);
 
-    public async Task<object?> MapElementAsync(
+    public object? MapElement(
         PropertyMappingInfo prop,
         JsonElement envelope,
-        Func<string, Task<object?>> getLinkedItem,
+        Func<string, object?> getLinkedItem,
         MappingContext context)
     {
         ArgumentNullException.ThrowIfNull(prop);
@@ -30,8 +30,7 @@ internal sealed class ElementValueMapper(
         switch (prop.MapKind)
         {
             case ElementMappingKind.RichText:
-                return await MapRichTextAsync(prop.ElementCodename, envelope, getLinkedItem, context)
-                    .ConfigureAwait(false);
+                return MapRichText(prop.ElementCodename, envelope, getLinkedItem, context);
             case ElementMappingKind.Assets:
                 return MapAssets(envelope, context.DefaultRenditionPreset, context.CustomAssetDomain);
             case ElementMappingKind.Taxonomy:
@@ -39,7 +38,7 @@ internal sealed class ElementValueMapper(
             case ElementMappingKind.DateTime:
                 return MapDateTime(envelope);
             case ElementMappingKind.LinkedItems:
-                return await MapLinkedItemsAsync(envelope, getLinkedItem, context).ConfigureAwait(false);
+                return MapLinkedItems(envelope, getLinkedItem, context);
             case ElementMappingKind.Simple:
             default:
                 return MapSimpleValue(prop, envelope);
@@ -82,10 +81,10 @@ internal sealed class ElementValueMapper(
         }
     }
 
-    private async Task<IRichTextContent?> MapRichTextAsync(
+    private IRichTextContent? MapRichText(
         string elementCodename,
         JsonElement envelope,
-        Func<string, Task<object?>> getLinkedItem,
+        Func<string, object?> getLinkedItem,
         MappingContext context)
     {
         if (!envelope.TryGetProperty("value", out var valueEl) || valueEl.ValueKind != JsonValueKind.String)
@@ -107,7 +106,7 @@ internal sealed class ElementValueMapper(
             richTextData = richTextData with { Images = rewritten };
         }
 
-        return await _richTextParser.ConvertAsync(richTextData, getLinkedItem, context.CancellationToken).ConfigureAwait(false);
+        return _richTextParser.Convert(richTextData, getLinkedItem, context.CancellationToken);
     }
 
     private static List<Asset>? MapAssets(JsonElement envelope, string? defaultRenditionPreset, Uri? customAssetDomain)
@@ -151,9 +150,9 @@ internal sealed class ElementValueMapper(
             };
     }
 
-    private static async Task<List<IEmbeddedContent>?> MapLinkedItemsAsync(
+    private static List<IEmbeddedContent>? MapLinkedItems(
         JsonElement envelope,
-        Func<string, Task<object?>> getLinkedItem,
+        Func<string, object?> getLinkedItem,
         MappingContext context)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
@@ -173,7 +172,7 @@ internal sealed class ElementValueMapper(
         {
             context.CancellationToken.ThrowIfCancellationRequested();
 
-            var linked = await getLinkedItem(codename!).ConfigureAwait(false);
+            var linked = getLinkedItem(codename!);
 
             // ContentItem<T> implements IEmbeddedContent<T>, so we can cast directly.
             if (linked is IEmbeddedContent embeddedContent)

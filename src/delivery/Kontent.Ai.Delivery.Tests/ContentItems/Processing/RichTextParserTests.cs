@@ -8,60 +8,60 @@ namespace Kontent.Ai.Delivery.Tests.ContentItems.Processing;
 public class RichTextParserTests
 {
     [Fact]
-    public async Task ConvertAsync_EmbeddedObjectWithoutCodename_ThrowsInvalidOperationException()
+    public void Convert_EmbeddedObjectWithoutCodename_ThrowsInvalidOperationException()
     {
         var parser = new RichTextParser(new HtmlParser());
         var element = new TestRichTextElement("<object type=\"application/kenticocloud\"></object>");
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            parser.ConvertAsync(
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            parser.Convert(
                 element,
-                _ => Task.FromResult<object?>(null)));
+                _ => null));
 
         Assert.Contains("data-codename", exception.Message);
     }
 
     [Fact]
-    public async Task ConvertAsync_FigureWithoutImageElement_IsIgnored()
+    public void Convert_FigureWithoutImageElement_IsIgnored()
     {
         var parser = new RichTextParser(new HtmlParser());
         var element = new TestRichTextElement("<figure><span>No image tag</span></figure>");
 
-        var result = await parser.ConvertAsync(
+        var result = parser.Convert(
             element,
-            _ => Task.FromResult<object?>(null));
+            _ => null);
 
         Assert.NotNull(result);
         Assert.Empty(result.GetInlineImages());
     }
 
     [Fact]
-    public async Task ConvertAsync_FigureWithInvalidAssetId_IsIgnored()
+    public void Convert_FigureWithInvalidAssetId_IsIgnored()
     {
         var parser = new RichTextParser(new HtmlParser());
         var element = new TestRichTextElement("<figure><img data-asset-id=\"not-a-guid\" /></figure>");
 
-        var result = await parser.ConvertAsync(
+        var result = parser.Convert(
             element,
-            _ => Task.FromResult<object?>(null));
+            _ => null);
 
         Assert.NotNull(result);
         Assert.Empty(result.GetInlineImages());
     }
 
     [Fact]
-    public async Task ConvertAsync_AnchorWithInvalidDataItemId_IsRenderedAsRegularAnchor()
+    public async Task Convert_AnchorWithInvalidDataItemId_IsRenderedAsRegularAnchor()
     {
         // An <a data-item-id="..."> where the value is not a valid GUID is not recognised
-        // as a content item link. It falls through to ParseHtmlElementAsync and becomes a
+        // as a content item link. It falls through to ParseHtmlElement and becomes a
         // plain HtmlNode, preserving all attributes including the malformed data-item-id.
         var parser = new RichTextParser(new HtmlParser());
         var element = new TestRichTextElement(
             "<p><a data-item-id=\"not-a-guid\" href=\"/path\">click here</a></p>");
 
-        var result = await parser.ConvertAsync(
+        var result = parser.Convert(
             element,
-            _ => Task.FromResult<object?>(null));
+            _ => null);
 
         Assert.NotNull(result);
         Assert.Empty(result.GetContentItemLinks());
@@ -73,15 +73,15 @@ public class RichTextParserTests
     }
 
     [Fact]
-    public async Task ConvertAsync_FigureWithUnknownAssetId_IsIgnored()
+    public void Convert_FigureWithUnknownAssetId_IsIgnored()
     {
         var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
         var missingAssetId = Guid.NewGuid();
         var element = new TestRichTextElement($"<figure><img data-asset-id=\"{missingAssetId}\" /></figure>");
 
-        var result = await parser.ConvertAsync(
+        var result = parser.Convert(
             element,
-            _ => Task.FromResult<object?>(null));
+            _ => null);
 
         Assert.NotNull(result);
         Assert.Empty(result.GetInlineImages());

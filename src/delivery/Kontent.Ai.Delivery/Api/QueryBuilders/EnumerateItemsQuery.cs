@@ -84,13 +84,13 @@ internal sealed class EnumerateItemsQuery<TModel>(
     }
 
     public Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>> ExecuteAsync(CancellationToken cancellationToken = default) =>
-        ExecuteAsync<IDeliveryItemsFeedResponse<TModel>>(continuationToken: null, PreparePageAsync, cancellationToken);
+        ExecuteAsync<IDeliveryItemsFeedResponse<TModel>>(continuationToken: null, PreparePage, cancellationToken);
 
     public Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>> ExecuteAsync(string continuationToken, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(continuationToken);
 
-        return ExecuteAsync<IDeliveryItemsFeedResponse<TModel>>(continuationToken, PreparePageAsync, cancellationToken);
+        return ExecuteAsync<IDeliveryItemsFeedResponse<TModel>>(continuationToken, PreparePage, cancellationToken);
     }
 
     // Everything a feed request sends except the continuation token. A page's next-page fetcher replays the request
@@ -159,9 +159,9 @@ internal sealed class EnumerateItemsQuery<TModel>(
             ? null
             : token => ExecuteLoggedAsync(request, nextContinuationToken, hydrate, token);
 
-        var result = await fetched.HydrateAsync(
+        var result = fetched.Hydrate(
             (page, token) => hydrate(page with { ContinuationToken = nextContinuationToken }, nextPage, token),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
 
         if (!result.IsSuccess)
             _log.LogQueryFailed(started, result.StatusCode, result.Error);
@@ -173,7 +173,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
         LoggedDeliveryEnumeration.Create<IContentItem<TModel>, IDeliveryItemsFeedResponse<TModel>>(
             "ItemsFeed",
             logger,
-            () => StartWalk<IDeliveryItemsFeedResponse<TModel>>(PreparePageAsync),
+            () => StartWalk<IDeliveryItemsFeedResponse<TModel>>(PreparePage),
             static response => new DeliveryPage<IContentItem<TModel>>
             {
                 Items = response.Items,
@@ -199,7 +199,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
         return (deliveryResult, resp.Continuation());
     }
 
-    private async ValueTask<IDeliveryItemsFeedResponse<TModel>> PreparePageAsync(
+    private IDeliveryItemsFeedResponse<TModel> PreparePage(
         DeliveryItemsFeedResponse<TModel> content,
         Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>>>? nextPage,
         CancellationToken cancellationToken)
@@ -208,13 +208,12 @@ internal sealed class EnumerateItemsQuery<TModel>(
         {
             foreach (var item in content.Items)
             {
-                await contentItemMapper.CompleteItemAsync(
+                contentItemMapper.CompleteItem(
                         item,
                         content.ModularContent,
                         defaultRenditionPreset,
                         customAssetDomain,
-                        cancellationToken)
-                    .ConfigureAwait(false);
+                        cancellationToken);
             }
         }
 

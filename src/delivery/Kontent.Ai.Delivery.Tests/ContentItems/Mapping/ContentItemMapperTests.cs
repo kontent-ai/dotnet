@@ -36,7 +36,7 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task MapElementsAsync_MapsAssetElements()
+    public async Task MapElements_MapsAssetElements()
     {
         var json = await LoadFixtureAsync("coffee_beverages_explained.json");
         var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
@@ -49,7 +49,7 @@ public sealed class ContentItemMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         Assert.NotNull(item.Elements.TeaserImage);
         Assert.NotEmpty(item.Elements.TeaserImage);
@@ -57,7 +57,7 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task MapElementsAsync_MapsTaxonomyElements()
+    public async Task MapElements_MapsTaxonomyElements()
     {
         var json = await LoadFixtureAsync("coffee_beverages_explained.json");
         var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
@@ -70,7 +70,7 @@ public sealed class ContentItemMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         Assert.NotNull(item.Elements.Personas);
         Assert.NotEmpty(item.Elements.Personas);
@@ -82,7 +82,7 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task MapElementsAsync_MapsRichTextContent()
+    public async Task MapElements_MapsRichTextContent()
     {
         var json = await LoadFixtureAsync("coffee_beverages_explained.json");
         var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
@@ -95,14 +95,14 @@ public sealed class ContentItemMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         Assert.NotNull(item.Elements.BodyCopy);
         Assert.NotEmpty(item.Elements.BodyCopy);
     }
 
     [Fact]
-    public async Task MapElementsAsync_MapsLinkedItems()
+    public async Task MapElements_MapsLinkedItems()
     {
         // Use on_roasts.json which has actual related_articles values
         var json = await LoadFixtureAsync("on_roasts.json");
@@ -116,7 +116,7 @@ public sealed class ContentItemMapperTests
             CancellationToken = CancellationToken.None
         };
 
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         Assert.NotNull(item.Elements.RelatedArticles);
         Assert.NotEmpty(item.Elements.RelatedArticles);
@@ -127,7 +127,7 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task MapElementsAsync_HandlesRecursiveLinkedItems_WithoutStackOverflow()
+    public async Task MapElements_HandlesRecursiveLinkedItems_WithoutStackOverflow()
     {
         var json = await LoadFixtureAsync("onroast_recursive_linked_items.json");
         var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
@@ -141,14 +141,14 @@ public sealed class ContentItemMapperTests
         };
 
         // Should not throw StackOverflowException
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         Assert.NotNull(item.Elements.RelatedArticles);
         Assert.NotEmpty(item.Elements.RelatedArticles);
     }
 
     [Fact]
-    public async Task MapElementsAsync_CircularReference_ReturnsSameInstance()
+    public async Task MapElements_CircularReference_ReturnsSameInstance()
     {
         // Fixture has: on_roasts -> coffee_processing_techniques -> on_roasts (cycle)
         var json = await LoadFixtureAsync("onroast_recursive_linked_items.json");
@@ -166,7 +166,7 @@ public sealed class ContentItemMapperTests
         // "on_roasts" being hydrated when its linked items are resolved
         context.ItemsBeingHydrated["on_roasts"] = item;
 
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         Assert.NotNull(item.Elements.RelatedArticles);
         Assert.NotEmpty(item.Elements.RelatedArticles);
@@ -191,16 +191,16 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task CompleteItemAsync_CircularReference_ReturnsSameRootInstance()
+    public async Task CompleteItem_CircularReference_ReturnsSameRootInstance()
     {
-        // Integration test: verify the full production flow via CompleteItemAsync
+        // Integration test: verify the full production flow via CompleteItem
         // Fixture has: on_roasts -> coffee_processing_techniques -> on_roasts (cycle)
         var json = await LoadFixtureAsync("onroast_recursive_linked_items.json");
         var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
         var item = response.Item;
 
         // Use the production code path
-        await _mapper.CompleteItemAsync(item, response.ModularContent);
+        _mapper.CompleteItem(item, response.ModularContent);
 
         Assert.NotNull(item.Elements.RelatedArticles);
         Assert.NotEmpty(item.Elements.RelatedArticles);
@@ -225,19 +225,19 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task CompleteItemAsync_ItemFromAnotherConverter_FailsInsteadOfReturningAnEmptyModel()
+    public async Task CompleteItem_ItemFromAnotherConverter_FailsInsteadOfReturningAnEmptyModel()
     {
         var json = await LoadFixtureAsync("coffee_beverages_explained.json");
         var item = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!.Item;
 
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => _mapper.CompleteItemAsync(item with { RawItemJson = null }, modularContent: null));
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => _mapper.CompleteItem(item with { RawItemJson = null }, modularContent: null));
 
         Assert.Contains("coffee_beverages_explained", exception.Message);
     }
 
     [Fact]
-    public async Task TryRuntimeTypeItemAsync_CircularReference_ReturnsSameRootInstance()
+    public async Task TryRuntimeTypeItem_CircularReference_ReturnsSameRootInstance()
     {
         // Same fixture and cycle as above, through the runtime-typed path: the root is deserialized from
         // its raw JSON after the type provider names the model, and must still be the instance the cycle
@@ -246,7 +246,7 @@ public sealed class ContentItemMapperTests
         var response = JsonSerializer.Deserialize<DeliveryItemResponse<IDynamicElements>>(json, _jsonOptions)!;
         var rawItem = (IRawContentItem)response.Item;
 
-        var runtimeItem = await _mapper.TryRuntimeTypeItemAsync(rawItem.RawItemJson!.Value, response.ModularContent);
+        var runtimeItem = _mapper.TryRuntimeTypeItem(rawItem.RawItemJson!.Value, response.ModularContent);
 
         var item = Assert.IsAssignableFrom<IContentItem<Article>>(runtimeItem);
         var coffeeProcessing = item.Elements.RelatedArticles!
@@ -260,7 +260,7 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task MapElementsAsync_HandlesRecursiveInlineLinkedItems_WithoutStackOverflow()
+    public async Task MapElements_HandlesRecursiveInlineLinkedItems_WithoutStackOverflow()
     {
         // This fixture has on_roasts with body_copy rich text containing an inline reference to itself
         var json = await LoadFixtureAsync("onroast_recursive_inline_linked_items.json");
@@ -275,7 +275,7 @@ public sealed class ContentItemMapperTests
         };
 
         // Should not throw StackOverflowException - cycle detection should break the recursion
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         // Rich text content should be parsed despite self-reference
         Assert.NotNull(item.Elements.BodyCopy);
@@ -301,7 +301,7 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task MapElementsAsync_RespectsCancellation()
+    public async Task MapElements_RespectsCancellation()
     {
         var json = await LoadFixtureAsync("coffee_beverages_explained.json");
         var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
@@ -317,12 +317,12 @@ public sealed class ContentItemMapperTests
             CancellationToken = cts.Token
         };
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context));
+        Assert.Throws<OperationCanceledException>(() =>
+            _mapper.MapElements(item.Elements, GetRawElements(rawItem), context));
     }
 
     [Fact]
-    public async Task MapElementsAsync_WithEmptyModularContent_GracefullyHandlesMissingLinkedItems()
+    public async Task MapElements_WithEmptyModularContent_GracefullyHandlesMissingLinkedItems()
     {
         // Arrange - simulates depth=0 where linked items are referenced but not in modular_content
         var json = await LoadFixtureAsync("coffee_beverages_explained.json");
@@ -338,7 +338,7 @@ public sealed class ContentItemMapperTests
         };
 
         // Act - should not throw
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         // Assert - linked items list should be empty (not null, not throwing)
         Assert.NotNull(item.Elements.RelatedArticles);
@@ -346,7 +346,7 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task MapElementsAsync_WithNullModularContent_GracefullyHandlesMissingLinkedItems()
+    public async Task MapElements_WithNullModularContent_GracefullyHandlesMissingLinkedItems()
     {
         // Arrange - null modular_content
         var json = await LoadFixtureAsync("coffee_beverages_explained.json");
@@ -361,7 +361,7 @@ public sealed class ContentItemMapperTests
         };
 
         // Act - should not throw
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         // Assert - linked items list should be empty (not null, not throwing)
         Assert.NotNull(item.Elements.RelatedArticles);
@@ -369,7 +369,7 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task MapElementsAsync_WithEmptyModularContent_GracefullyHandlesMissingEmbeddedContent()
+    public async Task MapElements_WithEmptyModularContent_GracefullyHandlesMissingEmbeddedContent()
     {
         // Arrange - fixture has embedded tweets in rich text, but modular_content is empty
         var json = await LoadFixtureAsync("coffee_beverages_explained.json");
@@ -385,7 +385,7 @@ public sealed class ContentItemMapperTests
         };
 
         // Act - should not throw
-        await _mapper.MapElementsAsync(item.Elements, GetRawElements(rawItem), context);
+        _mapper.MapElements(item.Elements, GetRawElements(rawItem), context);
 
         // Assert - rich text should have blocks, but no embedded content (they're filtered out)
         Assert.NotNull(item.Elements.BodyCopy);

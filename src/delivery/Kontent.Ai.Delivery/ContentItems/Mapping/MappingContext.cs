@@ -37,7 +37,7 @@ internal sealed class MappingContext
     public Dictionary<string, object> ResolvedItems { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Cancellation token for async operations.
+    /// Cancellation token, checked between items, elements and rich text blocks.
     /// </summary>
     public CancellationToken CancellationToken { get; init; }
 }

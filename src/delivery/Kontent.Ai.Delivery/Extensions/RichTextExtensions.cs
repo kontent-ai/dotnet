@@ -248,20 +248,21 @@ public static class RichTextExtensions
 
         var getLinkedItem = CreateLinkedItemResolver(modularContent);
 
-        // Parse the rich text using cached parser
-        return await DefaultRichTextParser.Value.ConvertAsync(elementData, getLinkedItem, cancellationToken).ConfigureAwait(false);
+        // Nothing here is awaited. The method stays async so that a failure or a cancellation reaches the caller through
+        // the returned task instead of being thrown by the call.
+        return DefaultRichTextParser.Value.Convert(elementData, getLinkedItem, cancellationToken);
     }
 
     /// <summary>
     /// Creates a linked item resolver function for dynamic mode parsing.
     /// Resolves embedded content from the modular_content dictionary as ContentItem&lt;IDynamicElements&gt;.
     /// </summary>
-    private static Func<string, Task<object?>> CreateLinkedItemResolver(
+    private static Func<string, object?> CreateLinkedItemResolver(
         IReadOnlyDictionary<string, JsonElement>? modularContent)
     {
         if (modularContent is null || modularContent.Count == 0)
         {
-            return _ => Task.FromResult<object?>(null);
+            return _ => null;
         }
 
         var resolvedItems = new Dictionary<string, IContentItem>(StringComparer.Ordinal);
@@ -272,13 +273,13 @@ public static class RichTextExtensions
             // Check cache first
             if (resolvedItems.TryGetValue(codename, out var cached))
             {
-                return Task.FromResult<object?>(cached);
+                return cached;
             }
 
             // Look up in modular content
             if (!modularContent.TryGetValue(codename, out var itemJson))
             {
-                return Task.FromResult<object?>(null);
+                return null;
             }
 
             try
@@ -290,11 +291,11 @@ public static class RichTextExtensions
                     resolvedItems[codename] = contentItem;
                 }
 
-                return Task.FromResult<object?>(contentItem);
+                return contentItem;
             }
             catch (JsonException)
             {
-                return Task.FromResult<object?>(null);
+                return null;
             }
         };
     }

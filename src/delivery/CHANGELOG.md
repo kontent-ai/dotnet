@@ -37,6 +37,10 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   A referenced project is found only when the application's own code uses one of its types, because the compiler leaves an unused reference out of the assembly. For models in a project the application never names, register an `ITypeProvider`.
 
+- **Cancelling during the parse of a very large rich text value is observed later.**
+
+  Rich text is now parsed synchronously, which allocates less per query. A token cancelled while one rich text value is being parsed takes effect when that value's HTML has been parsed, not partway through it. Cancellation between items, elements and blocks is observed as before, and `ExecuteAsync` and `ParseRichTextAsync` still report it when they are awaited.
+
 ### Fixed
 
 - **Cache fills and pagination preserve the original query settings.**

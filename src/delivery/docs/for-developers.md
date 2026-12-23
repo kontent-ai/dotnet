@@ -95,7 +95,7 @@ keys.
 - Item queries store the hydrated value or a raw payload (`Caching/CachedRawItemsPayload.cs`),
   depending on the manager's `StorageMode`. A raw payload is stored before hydration and rehydrated on
   every hit, so a model that cannot be filled does not cost other models the entry.
-- Hydration runs through `DeliveryResult.HydrateAsync`, which turns what it throws into a failed result
+- Hydration runs through `DeliveryResult.Hydrate`, which turns what it throws into a failed result
   with the response's status, the same as for a body that cannot be deserialized. That status is not an
   outage, so no stale copy is served for it. Cancellation still throws.
 

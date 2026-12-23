@@ -25,7 +25,7 @@ internal sealed class ContentItemMapper(
     /// <param name="defaultRenditionPreset">Optional default asset rendition preset codename used when mapping asset URLs.</param>
     /// <param name="customAssetDomain">Optional custom domain for rewriting asset URLs.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public Task CompleteItemAsync<TModel>(
+    public void CompleteItem<TModel>(
         IContentItem<TModel> item,
         IReadOnlyDictionary<string, JsonElement>? modularContent,
         string? defaultRenditionPreset = null,
@@ -36,7 +36,7 @@ internal sealed class ContentItemMapper(
 
         if (!TryGetRawElements(item, out var rawElements))
         {
-            return Task.CompletedTask;
+            return;
         }
 
         var context = new MappingContext
@@ -51,7 +51,7 @@ internal sealed class ContentItemMapper(
         // (e.g., A -> B -> A should return the same A instance).
         context.ItemsBeingHydrated[item.System.Codename] = item;
 
-        return MapElementsAsync(item.Elements!, rawElements, context);
+        MapElements(item.Elements!, rawElements, context);
     }
 
     /// <summary>
@@ -67,7 +67,7 @@ internal sealed class ContentItemMapper(
     /// <returns>
     /// The runtime-typed item, or null if no type mapping exists (caller should keep dynamic version).
     /// </returns>
-    public async Task<IContentItem?> TryRuntimeTypeItemAsync(
+    public IContentItem? TryRuntimeTypeItem(
         JsonElement rawItemJson,
         IReadOnlyDictionary<string, JsonElement>? modularContent,
         string? defaultRenditionPreset = null,
@@ -97,11 +97,11 @@ internal sealed class ContentItemMapper(
             CancellationToken = cancellationToken
         };
 
-        // The root is registered before hydration, as in CompleteItemAsync, so a linked item that refers
+        // The root is registered before hydration, as in CompleteItem, so a linked item that refers
         // back to it gets this instance rather than a second copy of the root.
         context.ItemsBeingHydrated[contentItem.System.Codename] = contentItem;
 
-        await HydrateContentItemIfNeededAsync(contentItem, modelType, context).ConfigureAwait(false);
+        HydrateContentItemIfNeeded(contentItem, modelType, context);
 
         return contentItem;
     }
@@ -117,7 +117,7 @@ internal sealed class ContentItemMapper(
     /// <param name="customAssetDomain">Optional custom domain for rewriting asset URLs.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Collection of items with runtime typing applied where possible.</returns>
-    internal async Task<IReadOnlyList<IContentItem>> RuntimeTypeItemsAsync(
+    internal IReadOnlyList<IContentItem> RuntimeTypeItems(
         IReadOnlyList<IContentItem<IDynamicElements>> dynamicItems,
         IReadOnlyDictionary<string, JsonElement>? modularContent,
         string? defaultRenditionPreset = null,
@@ -132,12 +132,12 @@ internal sealed class ContentItemMapper(
 
             if (dynamicItem is IRawContentItem rawContentItem && rawContentItem.RawItemJson.HasValue)
             {
-                var runtimeItem = await TryRuntimeTypeItemAsync(
+                var runtimeItem = TryRuntimeTypeItem(
                     rawContentItem.RawItemJson.Value,
                     modularContent,
                     defaultRenditionPreset,
                     customAssetDomain,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken);
 
                 if (runtimeItem != null)
                 {
@@ -157,7 +157,7 @@ internal sealed class ContentItemMapper(
     /// Maps element JSON envelopes to model properties.
     /// Used for post-deserialization completion of complex types.
     /// </summary>
-    internal async Task MapElementsAsync(
+    internal void MapElements(
         object elements,
         JsonElement rawElements,
         MappingContext context)
@@ -183,7 +183,7 @@ internal sealed class ContentItemMapper(
                 continue;
             }
 
-            var value = await elementValueMapper.MapElementAsync(prop, envelope, getLinkedItem, context).ConfigureAwait(false);
+            var value = elementValueMapper.MapElement(prop, envelope, getLinkedItem, context);
             if (value is not null)
             {
                 prop.SetValue(elements, value);
@@ -191,13 +191,13 @@ internal sealed class ContentItemMapper(
         }
     }
 
-    private Func<string, Task<object?>> CreateLinkedItemResolver(MappingContext context) =>
-        codename => linkedItemResolver.ResolveAsync(codename, context, HydrateContentItemIfNeededAsync);
+    private Func<string, object?> CreateLinkedItemResolver(MappingContext context) =>
+        codename => linkedItemResolver.Resolve(codename, context, HydrateContentItemIfNeeded);
 
     /// <summary>
     /// Hydrates a content item's complex elements if it's not in dynamic mode.
     /// </summary>
-    private async Task HydrateContentItemIfNeededAsync(IContentItem contentItem, Type modelType, MappingContext context)
+    private void HydrateContentItemIfNeeded(IContentItem contentItem, Type modelType, MappingContext context)
     {
         // Skip hydration for dynamic mode items (they keep raw JSON envelopes).
         if (ModelTypeHelper.IsDynamic(modelType))
@@ -207,7 +207,7 @@ internal sealed class ContentItemMapper(
 
         if (TryGetRawElements(contentItem, out var rawElements))
         {
-            await MapElementsAsync(contentItem.Elements!, rawElements, context).ConfigureAwait(false);
+            MapElements(contentItem.Elements!, rawElements, context);
         }
     }
 

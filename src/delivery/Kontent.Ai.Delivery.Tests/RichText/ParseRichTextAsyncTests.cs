@@ -834,6 +834,48 @@ public class ParseRichTextAsyncTests
         Assert.Equal(expectedText, result.GetBlocks<ITextNode>().SingleOrDefault()?.Text);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("<p>Text</p>")]
+    public async Task ParseRichTextAsync_CancelledBeforeTheCall_ThrowsWhenAwaited(string html)
+    {
+        var parsing = RichTextElement(html).ParseRichTextAsync(cancellationToken: new CancellationToken(canceled: true)).AsTask();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => parsing);
+    }
+
+    [Fact]
+    public async Task ParseRichTextAsync_EmbeddedObjectWithoutCodename_ThrowsWhenAwaited()
+    {
+        var parsing = RichTextElement("<object></object>").ParseRichTextAsync().AsTask();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => parsing);
+    }
+
+    [Fact]
+    public async Task ParseRichTextAsync_CancelledBetweenBlocks_Throws()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var cancelOnLookup = false;
+        var modularContent = new Dictionary<string, JsonElement>(EqualityComparer<string>.Create(
+            string.Equals,
+            codename =>
+            {
+                if (cancelOnLookup)
+                    cancellation.Cancel();
+                return StringComparer.Ordinal.GetHashCode(codename);
+            }))
+        {
+            ["other"] = default,
+        };
+        cancelOnLookup = true;
+
+        var parsing = RichTextElement("<object data-codename=\"missing\"></object><p>Text</p>")
+            .ParseRichTextAsync(modularContent, cancellation.Token).AsTask();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => parsing);
+    }
+
     // The method shares one static parser between all callers in the process.
     [Fact]
     public async Task ParseRichTextAsync_InParallel_ParsesEachValueAsItDoesAlone()
