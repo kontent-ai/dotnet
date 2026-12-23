@@ -95,6 +95,7 @@ public partial class CachingIntegrationTests
             d.Options.Bind(configuration);
             d.UseMemoryCache();
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
+            d.TuneRetry(retry => retry.Delay = TimeSpan.FromMilliseconds(1));
         });
         return services.BuildServiceProvider();
     }

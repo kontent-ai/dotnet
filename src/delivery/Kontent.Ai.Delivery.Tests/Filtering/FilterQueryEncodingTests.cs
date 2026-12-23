@@ -89,7 +89,11 @@ public class FilterQueryEncodingTests
         // would send "?a=1&a=1" on the second attempt — wrong results, no exception, only under retry.
         var handler = new RetryCaptureHandler();
         var services = new ServiceCollection();
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = Guid.NewGuid().ToString(), EnableResilience = true }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => handler));
+        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = Guid.NewGuid().ToString(), EnableResilience = true }, d =>
+        {
+            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => handler);
+            d.TuneRetry(retry => retry.Delay = TimeSpan.FromMilliseconds(1));
+        });
 
         var client = services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
         await client.GetItems<IDynamicElements>()

@@ -1586,7 +1586,11 @@ public sealed class PaginationIntegrationTests
         var services = new ServiceCollection();
         services.AddSingleton<ITypeProvider, TestArticleTypeProvider>();
         options ??= new DeliveryOptions { EnvironmentId = env };
-        services.AddDeliveryClient(options, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
+        services.AddDeliveryClient(options, d =>
+        {
+            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp);
+            d.TuneRetry(retry => retry.Delay = TimeSpan.FromMilliseconds(1));
+        });
 
         return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
     }

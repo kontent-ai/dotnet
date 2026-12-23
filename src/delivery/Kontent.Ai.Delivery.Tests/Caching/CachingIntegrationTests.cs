@@ -3084,6 +3084,7 @@ public partial class CachingIntegrationTests
         {
             d.Options.Configure(options.CopyTo);
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => httpHandler);
+            d.TuneRetry(retry => retry.Delay = TimeSpan.FromMilliseconds(1));
             configure?.Invoke(d);
         });
     }
