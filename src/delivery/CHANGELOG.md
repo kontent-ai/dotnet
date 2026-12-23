@@ -57,7 +57,7 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   An entry keeps one hydrated model. Clients that share a cache manager but differ in `DefaultRenditionPreset`, `CustomAssetDomain` or service provider, and queries that read one entry as different model types, each get their own result; when they take turns on an entry, every change of turn parses and maps it again.
 
-  Treat cached models as read-only. To get a fresh instance on every hit, set `DefaultEntryOptions.EnableAutoClone` through `ConfigureFusionCache`; every hit is then parsed and mapped again. The option works with the hybrid cache only: the memory cache has no serializer, and FusionCache rejects the option there.
+  Treat cached models as read-only. To get a fresh instance on every hit, set `DefaultEntryOptions.EnableAutoClone` through `ConfigureFusionCache`; every hit is then parsed and mapped again, and the query that fills the entry also reports `IsCacheHit` as `true`. The option works with the hybrid cache only: the memory cache has no serializer, and FusionCache rejects the option there.
 
 ### Fixed
 
