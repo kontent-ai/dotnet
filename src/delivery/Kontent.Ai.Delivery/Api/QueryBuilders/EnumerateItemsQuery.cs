@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Kontent.Ai.Delivery.Api.Filtering;
 using Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 using Kontent.Ai.Delivery.ContentItems;
@@ -115,11 +116,14 @@ internal sealed class EnumerateItemsQuery<TModel>(
         CancellationToken cancellationToken)
     {
         _log.LogQueryStarting();
-        var stopwatch = _log.StartTimingIfEnabled();
+        var started = Stopwatch.GetTimestamp();
 
         var result = await ExecutePageAsync(request, continuationToken, cancellationToken).ConfigureAwait(false);
 
-        _log.LogQueryCompleted(stopwatch, result.StatusCode, result.IsCacheHit, result.HasStaleContent);
+        // ExecutePageAsync has already logged a failure.
+        if (result.IsSuccess)
+            _log.LogQueryCompleted(started, result.StatusCode, result.IsCacheHit, result.HasStaleContent);
+
         return result;
     }
 
@@ -135,6 +139,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
         string? continuationToken,
         CancellationToken cancellationToken)
     {
+        var started = Stopwatch.GetTimestamp();
         var (deliveryResult, nextContinuationToken) = await FetchFeedPageAsync(
             request,
             continuationToken,
@@ -142,7 +147,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
 
         if (!deliveryResult.IsSuccess)
         {
-            _log.LogQueryFailed(deliveryResult.StatusCode, deliveryResult.Error?.Message);
+            _log.LogQueryFailed(started, deliveryResult.StatusCode, deliveryResult.Error);
             return CreateFailureResult(deliveryResult);
         }
 

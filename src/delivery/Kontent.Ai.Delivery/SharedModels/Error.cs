@@ -6,9 +6,9 @@ namespace Kontent.Ai.Delivery.SharedModels;
 internal sealed record Error : IError
 {
     /// <inheritdoc/>
-    /// <remarks>
-    /// Defaults to "Unknown error" to handle API responses that omit the message field.
-    /// </remarks>
+    // Required so that a JSON body which is not the API's envelope, a proxy's for example, fails to parse and is
+    // reported with its status and raw body.
+    [JsonRequired]
     [JsonPropertyName("message")]
     public string Message { get; init; } = "Unknown error";
 

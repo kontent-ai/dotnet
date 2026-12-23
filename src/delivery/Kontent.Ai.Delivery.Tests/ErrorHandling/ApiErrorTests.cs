@@ -228,30 +228,27 @@ public sealed class ApiErrorTests
         Assert.True(result.Error.Message.Length < 700);
     }
 
-    [Fact]
-    public async Task ErrorResponse_WithoutMessageField_UsesDefaultMessage()
+    [Theory]
+    [InlineData(HttpStatusCode.BadGateway, """{"error":"upstream unavailable"}""")]
+    [InlineData(HttpStatusCode.NotFound, """{"error_code":100,"request_id":"req-no-message"}""")]
+    public async Task ErrorResponse_NonEnvelopeJson_IsReportedWithItsStatusAndBody(HttpStatusCode statusCode, string body)
     {
         var mock = new MockHttpMessageHandler();
-        var errorJson = """
-            {
-                "error_code": 100,
-                "request_id": "req-no-message"
-            }
-            """;
 
         mock.When($"{BaseUrl}/items/some_item")
-            .Respond(HttpStatusCode.NotFound, "application/json", errorJson);
+            .Respond(statusCode, "application/json", body);
 
         var client = CreateClient(mock);
 
         var result = await client.GetItem<IDynamicElements>("some_item").ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        Assert.Equal(HttpStatusCode.NotFound, result.StatusCode);
+        Assert.Equal(statusCode, result.StatusCode);
         Assert.NotNull(result.Error);
-        Assert.False(string.IsNullOrEmpty(result.Error.Message));
-        Assert.Equal(100, result.Error.ErrorCode);
-        Assert.Equal("req-no-message", result.Error.RequestId);
+        Assert.Contains($"{(int)statusCode}", result.Error.Message);
+        Assert.Contains(body, result.Error.Message);
+        Assert.Null(result.Error.RequestId);
+        Assert.Null(result.Error.ErrorCode);
     }
 
     [Fact]
