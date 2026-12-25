@@ -16,4 +16,10 @@ public sealed record SubscriptionProjectEnvironmentModel
     /// </summary>
     [JsonPropertyName("name")]
     public required string Name { get; init; }
+
+    /// <summary>
+    /// Gets whether the environment is the project's production environment.
+    /// </summary>
+    [JsonPropertyName("is_production")]
+    public required bool IsProduction { get; init; }
 }
