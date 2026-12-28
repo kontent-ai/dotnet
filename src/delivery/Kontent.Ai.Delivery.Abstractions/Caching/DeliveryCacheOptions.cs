@@ -47,8 +47,9 @@ public sealed class DeliveryCacheOptions
     /// </summary>
     /// <remarks>
     /// An outage is a request that got no response, or a status the SDK's own pipeline retries - a
-    /// timeout, <c>429</c> or <c>5xx</c>. An answer from the API is never covered: an item that comes
-    /// back <c>404</c> after being unpublished is dropped from the cache, not served stale.
+    /// timeout, <c>429</c> or <c>5xx</c>. An answer from the API is not covered: an item that comes
+    /// back <c>404</c> after being unpublished is dropped from the cache, not served stale. A response
+    /// whose body stalls until the request or attempt times out counts as no response, even a <c>404</c>.
     /// </remarks>
     /// <value>Defaults to <see langword="false"/>.</value>
     public bool IsFailSafeEnabled { get; set; }

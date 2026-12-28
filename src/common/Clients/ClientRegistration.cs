@@ -167,7 +167,7 @@ internal static class ClientRegistration
             });
 
         recipe.AddHandlers(httpClientBuilder);
-        httpClientBuilder.AddHttpMessageHandler(static () => new ResponseBufferingHandler());
+        httpClientBuilder.AddHttpMessageHandler(static () => new ResponseBufferingHandler(typeof(TApi)));
         HttpClientDefaults.ConfigureConnectionRecycling(httpClientBuilder);
 
         return httpClientBuilder;

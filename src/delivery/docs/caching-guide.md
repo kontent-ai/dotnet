@@ -738,7 +738,7 @@ Supported cacheable query builders:
 
 #### Fail-safe
 
-`IsFailSafeEnabled` lets the cache serve a stale copy when the origin cannot be reached: a request that got no response, or a status the SDK's own pipeline retries (`408`, `429`, `5xx`). Such a result carries `ResponseSource.FailSafe`. An answer from the API is never covered - an item that comes back `404` after being unpublished is dropped from the cache and the failure is returned - so unpublishing takes effect with fail-safe on, and the only content served stale is content the origin could not be asked about.
+`IsFailSafeEnabled` lets the cache serve a stale copy when the origin cannot be reached: a request that got no response, or a status the SDK's own pipeline retries (`408`, `429`, `5xx`). Such a result carries `ResponseSource.FailSafe`. An answer from the API is not covered - an item that comes back `404` after being unpublished is dropped from the cache and the failure is returned - so unpublishing takes effect with fail-safe on. A response whose body stalls until the request or attempt times out counts as no response, even a `404`.
 
 Content that cannot be mapped to its model is an answer too. The query returns a failed result with the exception in `Error.Exception`, and the older copy is dropped, not served. An eager refresh that fetches such content drops the older copy the same way.
 

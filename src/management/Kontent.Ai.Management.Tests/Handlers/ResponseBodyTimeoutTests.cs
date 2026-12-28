@@ -41,7 +41,7 @@ public sealed class ResponseBodyTimeoutTests
     [Fact]
     public async Task InterruptedBody_IsRetriedForARead()
     {
-        var handler = new StubHandler(Interrupted);
+        var handler = new StubHandler(() => Interrupted(HttpStatusCode.OK));
         using var client = CreateClient(handler);
 
         var result = await client.GetEnvironmentInformationAsync().WaitAsync(TestLimit);
@@ -54,13 +54,38 @@ public sealed class ResponseBodyTimeoutTests
     [Fact]
     public async Task InterruptedBody_IsNotRetriedForAWrite()
     {
-        var handler = new StubHandler(Interrupted);
+        var handler = new StubHandler(() => Interrupted(HttpStatusCode.OK));
         using var client = CreateClient(handler);
 
         var result = await client.DeleteTaxonomyGroupAsync(Reference.ByCodename("group")).WaitAsync(TestLimit);
 
         result.IsSuccess.Should().BeFalse();
         handler.Attempts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task InterruptedBodyOfARateLimit_IsRetriedForAWrite()
+    {
+        var responses = new Queue<HttpResponseMessage>(
+            [Interrupted(HttpStatusCode.TooManyRequests), new HttpResponseMessage(HttpStatusCode.NoContent)]);
+        var handler = new StubHandler(responses.Dequeue);
+        using var client = CreateClient(handler);
+
+        var result = await client.DeleteTaxonomyGroupAsync(Reference.ByCodename("group")).WaitAsync(TestLimit);
+
+        result.IsSuccess.Should().BeTrue();
+        handler.Attempts.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task InterruptedErrorBody_KeepsTheStatus()
+    {
+        using var client = CreateClient(new StubHandler(() => Interrupted(HttpStatusCode.NotFound)));
+
+        var result = await client.GetEnvironmentInformationAsync().WaitAsync(TestLimit);
+
+        result.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        result.Error!.Message.Should().NotBeNullOrWhiteSpace();
     }
 
     private static ManagementClient CreateClient(StubHandler handler, TimeSpan? timeout = null) => ManagementClient.Create(management =>
@@ -78,11 +103,11 @@ public sealed class ResponseBodyTimeoutTests
     private static HttpResponseMessage Stalled(HttpStatusCode status) =>
         new(status) { Content = new StreamContent(new Pipe().Reader.AsStream()) };
 
-    private static HttpResponseMessage Interrupted()
+    private static HttpResponseMessage Interrupted(HttpStatusCode status)
     {
         var pipe = new Pipe();
         pipe.Writer.Complete(new IOException("The connection was closed."));
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(pipe.Reader.AsStream()) };
+        return new HttpResponseMessage(status) { Content = new StreamContent(pipe.Reader.AsStream()) };
     }
 
     private sealed class StubHandler(Func<HttpResponseMessage> respond) : HttpMessageHandler
