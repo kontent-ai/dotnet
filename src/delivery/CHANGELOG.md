@@ -8,6 +8,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+## 20.2.0 (2026-12-28)
+
 ### Security
 
 - **A codename of `.` or `..` is rejected.**

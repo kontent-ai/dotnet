@@ -5,6 +5,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+## 2.2.0 (2026-12-28)
+
 ### Changed
 
 - **A cancellation your own HTTP handler throws is a failed result.**
