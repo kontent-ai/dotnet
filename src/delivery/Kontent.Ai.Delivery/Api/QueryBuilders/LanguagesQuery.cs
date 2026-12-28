@@ -57,7 +57,7 @@ internal sealed class LanguagesQuery(
             async token =>
             {
                 var response = await api.GetLanguagesInternalAsync(parameters, policy.WaitHeader, token).ConfigureAwait(false);
-                return await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+                return response.ToDeliveryResult(logger);
             },
             cancellationToken).ConfigureAwait(false);
 

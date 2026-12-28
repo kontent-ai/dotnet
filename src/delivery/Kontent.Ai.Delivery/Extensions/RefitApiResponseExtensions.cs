@@ -1,3 +1,4 @@
+using System.Net;
 using Kontent.Ai.Common.Http;
 using Kontent.Ai.Delivery.Logging;
 using Microsoft.Extensions.Logging;
@@ -24,36 +25,7 @@ internal static class RefitApiResponseExtensions
     /// <param name="apiResponse">The Refit API response.</param>
     /// <param name="logger">Optional logger for diagnostic messages.</param>
     /// <returns>A delivery result containing the response data or errors.</returns>
-    public static Task<IDeliveryResult<T>> ToDeliveryResultAsync<T>(this IApiResponse<T> apiResponse, ILogger? logger = null)
-    {
-        // Fast success path: no awaits/allocations
-        if (apiResponse.IsSuccessful && apiResponse.Content is not null)
-        {
-            using (apiResponse)
-            {
-                return Task.FromResult(DeliveryResult.Success(
-                    apiResponse.Content,
-                    RefitResponses.RequestUrl(apiResponse) ?? string.Empty,
-                    RefitResponses.StatusOf(apiResponse),
-                    ExtractHasStaleContent(apiResponse),
-                    apiResponse.Headers,
-                    ExtractResponseSource(apiResponse)
-                ));
-            }
-        }
-
-        // Defer to the async failure/edge handler
-        return MapFailureAsync(apiResponse, logger);
-    }
-
-    /// <summary>
-    /// Maps a failure response to a delivery result.
-    /// </summary>
-    /// <typeparam name="T">The type of the response content.</typeparam>
-    /// <param name="apiResponse">The API response.</param>
-    /// <param name="logger">Optional logger for diagnostic messages.</param>
-    /// <returns>A delivery result containing the response data or errors.</returns>
-    private static async Task<IDeliveryResult<T>> MapFailureAsync<T>(IApiResponse<T> apiResponse, ILogger? logger)
+    public static IDeliveryResult<T> ToDeliveryResult<T>(this IApiResponse<T> apiResponse, ILogger? logger = null)
     {
         using (apiResponse)
         {
@@ -64,26 +36,14 @@ internal static class RefitApiResponseExtensions
             var headers = apiResponse.Headers;
             var responseSource = ExtractResponseSource(apiResponse);
 
+            if (apiResponse.IsSuccessful && apiResponse.Content is { } content)
+                return DeliveryResult.Success(content, url, status, ExtractHasStaleContent(apiResponse), headers, responseSource);
+
             // Not an error envelope but content, which has no place in a message that is logged.
             if (apiResponse is { IsSuccessStatusCode: true, Error: ApiException unreadable })
                 return DeliveryResult.Failure<T>(url, status, UnreadableBody(unreadable), headers, responseSource);
 
-            var parsed = await RefitErrorParsing.ParseAsync<Error>(
-                apiResponse.Error,
-                logger is null
-                    ? null
-                    : parseEx => LoggerMessages.ApiErrorParsingFailed(
-                        logger, url, status, (apiResponse.Error as ApiException)?.Content?.Length ?? 0, parseEx))
-                .ConfigureAwait(false);
-
-            Error error = parsed switch
-            {
-                { Envelope: not null } => parsed.Envelope with { Exception = parsed.Exception },
-                { Message: not null } => new Error { Message = parsed.Message, Exception = parsed.Exception },
-                _ => new Error(),
-            };
-
-            return DeliveryResult.Failure<T>(url, status, error, headers, responseSource);
+            return DeliveryResult.Failure<T>(url, status, BuildError(apiResponse.Error, url, status, logger), headers, responseSource);
         }
     }
 
@@ -93,6 +53,23 @@ internal static class RefitApiResponseExtensions
                   (exception.InnerException?.Message ?? exception.Message),
         Exception = exception,
     };
+
+    private static Error BuildError(ApiExceptionBase? error, string url, HttpStatusCode status, ILogger? logger)
+    {
+        var parsed = RefitErrorParsing.Parse<Error>(
+            error,
+            logger is null
+                ? null
+                : parseException => LoggerMessages.ApiErrorParsingFailed(
+                    logger, url, status, (error as ApiException)?.Content?.Length ?? 0, parseException));
+
+        return parsed switch
+        {
+            { Envelope: not null } => parsed.Envelope with { Exception = parsed.Exception },
+            { Message: not null } => new Error { Message = parsed.Message, Exception = parsed.Exception },
+            _ => new Error(),
+        };
+    }
 
     /// <summary>
     /// Extracts the response source from the <c>X-Cache</c> header.

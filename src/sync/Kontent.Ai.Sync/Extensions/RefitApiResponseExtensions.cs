@@ -11,110 +11,63 @@ internal static class RefitApiResponseExtensions
 {
     private const string ContinuationHeaderName = "X-Continuation";
 
-    public static Task<ISyncResult<T>> ToSyncResultAsync<T>(this IApiResponse<T> apiResponse)
-    {
-        if (apiResponse.IsSuccessStatusCode)
-        {
-            using (apiResponse)
-            {
-                if (apiResponse.Content is null)
-                {
-                    return Task.FromResult(UnreadableBody(apiResponse));
-                }
-
-                var requestUrl = RefitResponses.RequestUrl(apiResponse) ?? string.Empty;
-                var statusCode = RefitResponses.StatusOf(apiResponse);
-
-                return Task.FromResult(ReadSyncToken(apiResponse) is { } syncToken
-                    ? SyncResult<T>.Success(apiResponse.Content, requestUrl, syncToken, statusCode, apiResponse.Headers)
-                    : SyncResult<T>.Failure(requestUrl, statusCode, MissingToken(), apiResponse.Headers));
-            }
-        }
-
-        return MapFailureAsync(apiResponse);
-    }
-
-    // Initialization takes this path: it establishes a starting point rather than returning content, so
-    // success depends only on the status code and the token the response carries - never on a body.
-    public static Task<ISyncResult> ToSyncResultAsync(this IApiResponse apiResponse)
-    {
-        if (apiResponse.IsSuccessStatusCode)
-        {
-            using (apiResponse)
-            {
-                var requestUrl = RefitResponses.RequestUrl(apiResponse) ?? string.Empty;
-                var statusCode = RefitResponses.StatusOf(apiResponse);
-
-                return Task.FromResult(ReadSyncToken(apiResponse) is { } syncToken
-                    ? SyncResult.Success(requestUrl, syncToken, statusCode, apiResponse.Headers)
-                    : SyncResult.Failure(requestUrl, statusCode, MissingToken(), apiResponse.Headers));
-            }
-        }
-
-        return MapFailureAsync(apiResponse);
-    }
-
-    // A 2xx whose body did not deserialize. The result keeps the token the response carried: requesting the
-    // same page again fails the same way, so that token is a caller's only way past it short of initializing
-    // again. This is also the one success-status path Refit can reach with an error attached, so a
-    // cancellation raised while the body was being read arrives here - and that one is thrown, not reported.
-    private static ISyncResult<T> UnreadableBody<T>(IApiResponse<T> apiResponse)
-    {
-        RefitResponses.RethrowIfCanceled(apiResponse.Error);
-
-        var cause = apiResponse.Error?.InnerException?.Message ?? apiResponse.Error?.Message;
-
-        return SyncResult<T>.Failure(
-            RefitResponses.RequestUrl(apiResponse) ?? string.Empty,
-            RefitResponses.StatusOf(apiResponse),
-            new Error
-            {
-                Message = cause is null
-                    ? "The Sync API returned a success status but no readable response body."
-                    : $"The Sync API returned a success status but its response body could not be read: {cause}",
-                Exception = apiResponse.Error,
-            },
-            apiResponse.Headers,
-            ReadSyncToken(apiResponse));
-    }
-
-    private static async Task<ISyncResult> MapFailureAsync(IApiResponse apiResponse)
+    public static ISyncResult<T> ToSyncResult<T>(this IApiResponse<T> apiResponse)
     {
         using (apiResponse)
         {
             RefitResponses.RethrowIfCanceled(apiResponse.Error);
 
-            var statusCode = RefitResponses.StatusOf(apiResponse);
-            var error = await BuildErrorAsync(apiResponse).ConfigureAwait(false);
+            var url = RefitResponses.RequestUrl(apiResponse) ?? string.Empty;
+            var status = RefitResponses.StatusOf(apiResponse);
+            var headers = apiResponse.Headers;
 
-            return SyncResult.Failure(
-                RefitResponses.RequestUrl(apiResponse) ?? string.Empty,
-                statusCode,
-                error,
-                apiResponse.Headers);
+            if (!apiResponse.IsSuccessStatusCode)
+                return SyncResult<T>.Failure(url, status, BuildError(apiResponse.Error), headers);
+
+            var syncToken = ReadSyncToken(apiResponse);
+
+            // The failure keeps the token the response carried: requesting the same page again fails the same way,
+            // so that token is a caller's only way past it short of initializing again.
+            if (apiResponse.Content is null)
+                return SyncResult<T>.Failure(url, status, UnreadableBody(apiResponse.Error), headers, syncToken);
+
+            return syncToken is null
+                ? SyncResult<T>.Failure(url, status, MissingToken(), headers)
+                : SyncResult<T>.Success(apiResponse.Content, url, syncToken, status, headers);
         }
     }
 
-    private static async Task<ISyncResult<T>> MapFailureAsync<T>(IApiResponse<T> apiResponse)
+    // Initialization: success depends only on the status code and the token, never on a body.
+    public static ISyncResult ToSyncResult(this IApiResponse apiResponse)
     {
         using (apiResponse)
         {
             RefitResponses.RethrowIfCanceled(apiResponse.Error);
 
-            var statusCode = RefitResponses.StatusOf(apiResponse);
-            var error = await BuildErrorAsync(apiResponse).ConfigureAwait(false);
+            var url = RefitResponses.RequestUrl(apiResponse) ?? string.Empty;
+            var status = RefitResponses.StatusOf(apiResponse);
+            var headers = apiResponse.Headers;
 
-            return SyncResult<T>.Failure(
-                RefitResponses.RequestUrl(apiResponse) ?? string.Empty,
-                statusCode,
-                error,
-                apiResponse.Headers);
+            if (!apiResponse.IsSuccessStatusCode)
+                return SyncResult.Failure(url, status, BuildError(apiResponse.Error), headers);
+
+            return ReadSyncToken(apiResponse) is { } syncToken
+                ? SyncResult.Success(url, syncToken, status, headers)
+                : SyncResult.Failure(url, status, MissingToken(), headers);
         }
     }
 
-    private static async Task<IError> BuildErrorAsync(IApiResponse apiResponse)
+    private static Error UnreadableBody(ApiExceptionBase? error) => new()
     {
-        var parsed = await RefitErrorParsing.ParseAsync<Error>(apiResponse.Error).ConfigureAwait(false);
+        Message = error is null
+            ? "The Sync API returned a success status but no readable response body."
+            : $"The Sync API returned a success status but its response body could not be read: {error.InnerException?.Message ?? error.Message}",
+        Exception = error,
+    };
+
+    private static Error BuildError(ApiExceptionBase? error)
+    {
+        var parsed = RefitErrorParsing.Parse<Error>(error);
 
         return parsed switch
         {

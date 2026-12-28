@@ -12,8 +12,6 @@ internal static class RefitSettingsProvider
         => new()
         {
             ContentSerializer = new SystemTextJsonContentSerializer(CreateDefaultJsonSerializerOptions()),
-            CollectionFormat = CollectionFormat.Multi,
-            UrlParameterKeyFormatter = new CamelCaseUrlParameterKeyFormatter(),
         };
 
     public static JsonSerializerOptions CreateDefaultJsonSerializerOptions()

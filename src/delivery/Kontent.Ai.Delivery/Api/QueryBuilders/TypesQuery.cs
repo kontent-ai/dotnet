@@ -64,7 +64,7 @@ internal sealed class TypesQuery(
             {
                 var response = await api.GetTypesInternalAsync(
                     parameters, filters, policy.WaitHeader, options, token).ConfigureAwait(false);
-                var fetched = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+                var fetched = response.ToDeliveryResult(logger);
                 return fetched.WithDependencies(static page =>
                 [
                     DeliveryCacheDependencies.TypesListScope,

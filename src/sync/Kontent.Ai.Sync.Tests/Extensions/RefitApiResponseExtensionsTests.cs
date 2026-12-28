@@ -11,14 +11,14 @@ public class RefitApiResponseExtensionsTests
     private const string SyncUrl = "https://deliver.kontent.ai/v2/00000000-0000-0000-0000-000000000001/sync";
 
     [Fact]
-    public async Task ToSyncResultAsync_SuccessfulResponse_ReturnsValueTokenHeadersAndStatus()
+    public void ToSyncResult_SuccessfulResponse_ReturnsValueTokenHeadersAndStatus()
     {
         var apiResponse = CreateSuccessResponse(
             content: "payload",
             requestUrl: SyncUrl,
             syncToken: "token-1");
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().Be("payload");
@@ -30,7 +30,7 @@ public class RefitApiResponseExtensionsTests
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_ApiExceptionWithStructuredError_ParsesError()
+    public async Task ToSyncResult_ApiExceptionWithStructuredError_ParsesError()
     {
         const string json = """
             {
@@ -46,7 +46,7 @@ public class RefitApiResponseExtensionsTests
             requestUrl: SyncUrl,
             errorContent: json);
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         result.IsSuccess.Should().BeFalse();
         result.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -59,7 +59,7 @@ public class RefitApiResponseExtensionsTests
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_ApiExceptionWithNonJsonBody_UsesFallbackAndKeepsException()
+    public async Task ToSyncResult_ApiExceptionWithNonJsonBody_UsesFallbackAndKeepsException()
     {
         const string rawBody = "<html><body>gateway down</body></html>";
         var apiResponse = await CreateFailedResponse<string>(
@@ -67,7 +67,7 @@ public class RefitApiResponseExtensionsTests
             requestUrl: SyncUrl,
             errorContent: rawBody);
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().NotBeNull();
@@ -78,7 +78,7 @@ public class RefitApiResponseExtensionsTests
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_ErrorBodyWithoutErrorCode_LeavesErrorCodeNull()
+    public async Task ToSyncResult_ErrorBodyWithoutErrorCode_LeavesErrorCodeNull()
     {
         const string json = """{ "message": "Something went wrong.", "request_id": "req-9" }""";
 
@@ -87,7 +87,7 @@ public class RefitApiResponseExtensionsTests
             requestUrl: SyncUrl,
             errorContent: json);
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         result.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
         result.Error.Should().NotBeNull();
@@ -96,13 +96,13 @@ public class RefitApiResponseExtensionsTests
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_WithoutApiException_UsesUnknownMessageFallback()
+    public void ToSyncResult_WithoutApiException_UsesUnknownMessageFallback()
     {
         var apiResponse = CreateFailedResponseWithoutApiException<string>(
             statusCode: HttpStatusCode.ServiceUnavailable,
             requestUrl: SyncUrl);
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().NotBeNull();
@@ -111,7 +111,7 @@ public class RefitApiResponseExtensionsTests
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_WithNullContentTreatsResponseAsFailure()
+    public void ToSyncResult_WithNullContentTreatsResponseAsFailure()
     {
         var apiResponse = Substitute.For<IApiResponse<string>>();
         apiResponse.IsSuccessStatusCode.Returns(true);
@@ -119,18 +119,18 @@ public class RefitApiResponseExtensionsTests
         apiResponse.StatusCode.Returns(HttpStatusCode.OK);
         apiResponse.RequestMessage.Returns((HttpRequestMessage?)null);
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().NotBeNull();
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_SuccessfulResponse_DisposesTheResponse()
+    public void ToSyncResult_SuccessfulResponse_DisposesTheResponse()
     {
         var apiResponse = CreateSuccessResponse("payload", SyncUrl, "token");
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         apiResponse.Received(1).Dispose();
         // Headers survive disposal, which is what lets the result keep carrying them.
@@ -138,11 +138,11 @@ public class RefitApiResponseExtensionsTests
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_FailedResponse_DisposesTheResponse()
+    public async Task ToSyncResult_FailedResponse_DisposesTheResponse()
     {
         var apiResponse = await CreateFailedResponse<string>(HttpStatusCode.NotFound, SyncUrl, null);
 
-        await apiResponse.ToSyncResultAsync();
+        apiResponse.ToSyncResult();
 
         apiResponse.Received(1).Dispose();
     }
@@ -214,20 +214,7 @@ public class RefitApiResponseExtensionsTests
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_Canceled_Throws()
-    {
-        // Refit captures handler-chain exceptions into Error instead of throwing. Cancellation must not
-        // be reported as a failed result, or Task.IsCanceled stays unset and cancellation handlers
-        // upstream never fire.
-        var apiResponse = CreateTransportFailure(new OperationCanceledException("caller went away"));
-
-        var act = async () => await apiResponse.ToSyncResultAsync();
-
-        await act.Should().ThrowAsync<OperationCanceledException>().WithMessage("caller went away");
-    }
-
-    [Fact]
-    public async Task ToSyncResultAsync_CanceledWhileReadingTheBody_Throws()
+    public void ToSyncResult_CanceledWhileReadingTheBody_Throws()
     {
         // Refit has the status by then, so the response is a 2xx with no content and the cancellation in
         // Error. That is the caller withdrawing the request, not an unreadable body.
@@ -238,31 +225,31 @@ public class RefitApiResponseExtensionsTests
         apiResponse.Error.Returns(new ApiRequestException(
             "deserialization failed", new HttpRequestMessage(), HttpMethod.Get, new RefitSettings(), new TaskCanceledException("caller went away")));
 
-        var act = async () => await apiResponse.ToSyncResultAsync();
+        Action act = () => apiResponse.ToSyncResult();
 
-        await act.Should().ThrowAsync<OperationCanceledException>().WithMessage("caller went away");
+        act.Should().Throw<OperationCanceledException>().WithMessage("caller went away");
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_TimedOut_ReturnsFailureRatherThanCancellation()
+    public void ToSyncResult_TimedOut_ReturnsFailureRatherThanCancellation()
     {
         // An expired HttpClient.Timeout arrives shaped like cancellation, but it is an outcome of the call,
         // not the caller withdrawing it - the result pattern owns it.
         var apiResponse = CreateTransportFailure(
             new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException()));
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         result.IsSuccess.Should().BeFalse();
         result.Error!.Exception.Should().BeOfType<ApiRequestException>();
     }
 
     [Fact]
-    public async Task ToSyncResultAsync_TransportFailure_ReturnsFailureCarryingTheRealMessage()
+    public void ToSyncResult_TransportFailure_ReturnsFailureCarryingTheRealMessage()
     {
         var apiResponse = CreateTransportFailure(new HttpRequestException("No such host is known."));
 
-        var result = await apiResponse.ToSyncResultAsync();
+        var result = apiResponse.ToSyncResult();
 
         result.IsSuccess.Should().BeFalse();
         result.StatusCode.Should().Be(default(HttpStatusCode));

@@ -32,7 +32,7 @@ internal sealed class TaxonomyQuery(
             async (options, token) =>
             {
                 var response = await api.GetTaxonomyInternalAsync(codename, policy.WaitHeader, options, token).ConfigureAwait(false);
-                var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+                var result = response.ToDeliveryResult(logger);
                 return result.WithDependencies(DependenciesOf);
             },
             cancellationToken).ConfigureAwait(false);
