@@ -30,6 +30,19 @@ public sealed class QueryParameterTests
         return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
     }
 
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task GetItem_DotSegmentCodename_ThrowsWithoutSendingARequest(string codename)
+    {
+        var mock = new MockHttpMessageHandler();
+        var anyRequest = mock.When("*").Respond("application/json", "{}");
+
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateClient(mock).GetItem(codename).ExecuteAsync());
+
+        Assert.Equal(0, mock.GetMatchCount(anyRequest));
+    }
+
     #region Depth Parameter Tests
 
     [Fact]

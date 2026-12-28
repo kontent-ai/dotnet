@@ -26,6 +26,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   If your application also uses `Kontent.Ai.Delivery` or `Kontent.Ai.Sync`, upgrade them together, each to a version that depends on Refit 18. An application gets one version of Refit, and a release built on Refit 15 fails on Refit 18, for example with `MissingMethodException`. NuGet does not warn about it.
 
+  This includes an SDK that another package brings in: `Kontent.Ai.AspNetCore` and `Kontent.Ai.ModelGenerator.Core` depend on Delivery. Reference the upgraded SDK directly in that case.
+
   An application that references Refit itself must move to 18 too.
 
 ## 9.2.1 (2026-12-22)
