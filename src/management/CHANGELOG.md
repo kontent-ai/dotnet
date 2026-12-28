@@ -12,7 +12,7 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   The SDK read the response body after its timeouts and retries had ended, so a body that stalled hung the call. For an error response, cancelling the token did not end it either. The body is now read as part of the attempt: `ManagementOptions.Timeout` and your `CancellationToken` cover it. When the body of a successful response is interrupted, only reads and other requests that are safe to repeat are retried.
 
-  When the body of a successful response never arrives in full, the result fails with status code `0`, as it does when no response arrives. An error response whose connection breaks mid-body keeps its status, without the error details, and is retried when that status is. Responses are held in memory before they are parsed.
+  When the body of a successful response never arrives in full, the result fails with status code `0`, as it does when no response arrives. An error response whose connection breaks mid-body keeps its status, without the error details, and is retried when that status is.
 
 ## 9.2.1 (2026-12-22)
 
