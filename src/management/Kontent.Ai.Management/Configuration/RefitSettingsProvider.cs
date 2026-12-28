@@ -1,5 +1,6 @@
 using Kontent.Ai.Management.Serialization.Converters;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Kontent.Ai.Management.Configuration;
 
@@ -12,6 +13,10 @@ internal static class RefitSettingsProvider
         => new()
         {
             ContentSerializer = new SystemTextJsonContentSerializer(CreateDefaultJsonSerializerOptions()),
+            // ResponseBufferingHandler has read the whole body by then, so a limit would only reject it.
+            MaxResponseContentLength = null,
+            // An error that lists many validation errors would be cut off and no longer parse.
+            MaxExceptionContentLength = null,
         };
 
     public static JsonSerializerOptions CreateDefaultJsonSerializerOptions()
@@ -27,6 +32,7 @@ internal static class RefitSettingsProvider
             // The Management API sends some numeric values as strings (e.g. a number element's default
             // `"value": "10"` bound to decimal), so tolerate string-encoded numbers on read.
             NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
         };
 
         options.Converters.Add(new BaseElementJsonConverter());

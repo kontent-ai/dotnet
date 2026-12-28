@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Kontent.Ai.Sync.Configuration;
 
@@ -7,6 +8,8 @@ internal static class RefitSettingsProvider
     public static RefitSettings CreateDefaultSettings() => new()
     {
         ContentSerializer = new SystemTextJsonContentSerializer(CreateDefaultJsonSerializerOptions()),
+        // ResponseBufferingHandler has read the whole body by then, so a limit would only reject it.
+        MaxResponseContentLength = null,
     };
 
     // Every wire model names its own properties and ChangeType names its own converter, so a naming policy
@@ -20,5 +23,6 @@ internal static class RefitSettingsProvider
     {
         PropertyNameCaseInsensitive = true,
         RespectNullableAnnotations = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
     };
 }

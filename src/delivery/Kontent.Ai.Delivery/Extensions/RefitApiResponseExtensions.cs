@@ -29,8 +29,6 @@ internal static class RefitApiResponseExtensions
     {
         using (apiResponse)
         {
-            RefitResponses.RethrowIfCanceled(apiResponse.Error);
-
             var url = RefitResponses.RequestUrl(apiResponse) ?? string.Empty;
             var status = RefitResponses.StatusOf(apiResponse);
             var headers = apiResponse.Headers;

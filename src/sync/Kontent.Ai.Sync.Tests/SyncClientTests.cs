@@ -2,6 +2,7 @@ using System.Net;
 using AwesomeAssertions;
 using Kontent.Ai.Common;
 using Kontent.Ai.Sync.Api;
+using Kontent.Ai.Sync.Configuration;
 using Kontent.Ai.Sync.Models;
 using NSubstitute;
 using Refit;
@@ -226,7 +227,7 @@ public class SyncClientTests
             Content = new StringContent($"{{\"message\":\"{message}\"}}")
         };
 
-        var apiException = await ApiException.Create(request, HttpMethod.Get, httpResponse, new RefitSettings());
+        var apiException = await ApiException.Create(request, HttpMethod.Get, httpResponse, RefitSettingsProvider.CreateDefaultSettings());
 
         var response = Substitute.For<IApiResponse<SyncDeltaResponse>>();
         response.IsSuccessStatusCode.Returns(false);

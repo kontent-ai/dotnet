@@ -1,5 +1,6 @@
 using System.Net;
 using Kontent.Ai.Delivery.Abstractions;
+using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.Extensions;
 using Refit;
 
@@ -38,13 +39,15 @@ public class RefitApiResponseExtensionsTests
         using var requestMessage = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/test");
         using var httpResponse = CreateHttpResponse(HttpStatusCode.NotFound, """{"message":"not found","error_code":100}""");
         httpResponse.RequestMessage = requestMessage;
-        var apiException = await ApiException.Create(requestMessage, HttpMethod.Get, httpResponse, new RefitSettings());
-        using var failedResponse = new ApiResponse<string>(httpResponse, null, new RefitSettings(), apiException);
+        var settings = new RefitSettings(new SystemTextJsonContentSerializer(RefitSettingsProvider.CreateDefaultJsonSerializerOptions()));
+        var apiException = await ApiException.Create(requestMessage, HttpMethod.Get, httpResponse, settings);
+        using var failedResponse = new ApiResponse<string>(httpResponse, null, settings, apiException);
 
         var result = failedResponse.ToDeliveryResult();
 
         Assert.False(result.IsSuccess);
-        Assert.NotNull(result.Error);
+        Assert.Equal("not found", result.Error?.Message);
+        Assert.Equal(100, result.Error?.ErrorCode);
     }
 
     [Fact]
@@ -109,18 +112,6 @@ public class RefitApiResponseExtensionsTests
         }
         response.RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/test");
         return response;
-    }
-
-    [Fact]
-    public void ToDeliveryResult_Canceled_Throws()
-    {
-        // Refit captures handler-chain exceptions into Error instead of throwing. Cancellation must not
-        // be reported as a failed result, or Task.IsCanceled stays unset and cancellation handlers
-        // upstream never fire.
-        using var apiResponse = CreateTransportFailure(new OperationCanceledException("caller went away"));
-
-        var ex = Assert.Throws<OperationCanceledException>(() => apiResponse.ToDeliveryResult());
-        Assert.Equal("caller went away", ex.Message);
     }
 
     [Fact]

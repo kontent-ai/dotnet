@@ -5,6 +5,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Changed
+
+- **A cancellation your own HTTP handler throws is a failed result.**
+
+  When a handler you add throws `OperationCanceledException` although the caller did not cancel, for its own timeout for example, the call now returns a failed result. It used to throw. Cancelling your `CancellationToken` still throws.
+
 ### Fixed
 
 - **A response body that stops arriving no longer hangs the call.**
@@ -14,6 +20,14 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
   When the body of a successful response never arrives in full, the result fails with status code `0`, as it does when no response arrives. An error response whose connection breaks mid-body keeps its status, without the error details, and is retried when that status is. A failed result has no `SyncToken`; continue from the token you sent.
 
   A body that takes longer than 30 seconds to arrive is now cut off and retried, so a slow download that used to succeed can fail. To allow more time per attempt, supply your own pipeline through `ConfigureResilience`.
+
+### Dependencies
+
+- **Refit moves to 18.2.1, and the `Microsoft.Extensions.*` 10.0 packages to 10.0.16.**
+
+  If your application also uses `Kontent.Ai.Delivery` or `Kontent.Ai.Management`, upgrade them together, each to a version that depends on Refit 18. An application gets one version of Refit, and a release built on Refit 15 fails on Refit 18, for example with `MissingMethodException`. NuGet does not warn about it.
+
+  An application that references Refit itself must move to 18 too.
 
 ## 2.1.0 (2026-11-09)
 

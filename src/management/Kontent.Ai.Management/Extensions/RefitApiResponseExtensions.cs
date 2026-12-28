@@ -30,8 +30,6 @@ internal static class RefitApiResponseExtensions
     {
         using (response)
         {
-            RefitResponses.RethrowIfCanceled(response.Error);
-
             var status = RefitResponses.StatusOf(response);
             var url = RefitResponses.RequestUrl(response);
 
@@ -48,8 +46,6 @@ internal static class RefitApiResponseExtensions
     {
         using (response)
         {
-            RefitResponses.RethrowIfCanceled(response.Error);
-
             var status = RefitResponses.StatusOf(response);
             var url = RefitResponses.RequestUrl(response);
 

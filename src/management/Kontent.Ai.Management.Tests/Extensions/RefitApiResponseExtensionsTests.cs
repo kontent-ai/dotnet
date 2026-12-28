@@ -8,19 +8,6 @@ namespace Kontent.Ai.Management.Tests.Extensions;
 public class RefitApiResponseExtensionsTests
 {
     [Fact]
-    public void ToManagementResult_Canceled_Throws()
-    {
-        // Refit captures handler-chain exceptions into Error instead of throwing. Cancellation must not
-        // be reported as a failed result, or Task.IsCanceled stays unset and cancellation handlers
-        // upstream never fire.
-        using var apiResponse = CreateTransportFailure(new OperationCanceledException("caller went away"));
-
-        Action act = () => apiResponse.ToManagementResult();
-
-        act.Should().Throw<OperationCanceledException>().WithMessage("caller went away");
-    }
-
-    [Fact]
     public void ToManagementResult_TimedOut_ReturnsFailureRatherThanCancellation()
     {
         // An expired HttpClient.Timeout arrives shaped like cancellation. On a write API, reporting it as

@@ -1,5 +1,6 @@
 using System.Net;
 using AwesomeAssertions;
+using Kontent.Ai.Sync.Configuration;
 using Kontent.Ai.Sync.Extensions;
 using NSubstitute;
 using Refit;
@@ -205,29 +206,12 @@ public class RefitApiResponseExtensionsTests
             requestMessage,
             HttpMethod.Get,
             httpResponse,
-            new RefitSettings());
+            RefitSettingsProvider.CreateDefaultSettings());
 
         apiResponse.Error.Returns(apiException);
         apiResponse.Headers.Returns(httpResponse.Headers);
 
         return apiResponse;
-    }
-
-    [Fact]
-    public void ToSyncResult_CanceledWhileReadingTheBody_Throws()
-    {
-        // Refit has the status by then, so the response is a 2xx with no content and the cancellation in
-        // Error. That is the caller withdrawing the request, not an unreadable body.
-        var apiResponse = Substitute.For<IApiResponse<string>>();
-        apiResponse.IsSuccessStatusCode.Returns(true);
-        apiResponse.StatusCode.Returns(HttpStatusCode.OK);
-        apiResponse.Content.Returns((string?)null);
-        apiResponse.Error.Returns(new ApiRequestException(
-            "deserialization failed", new HttpRequestMessage(), HttpMethod.Get, new RefitSettings(), new TaskCanceledException("caller went away")));
-
-        Action act = () => apiResponse.ToSyncResult();
-
-        act.Should().Throw<OperationCanceledException>().WithMessage("caller went away");
     }
 
     [Fact]
