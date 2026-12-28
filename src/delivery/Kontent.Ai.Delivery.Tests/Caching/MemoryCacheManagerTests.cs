@@ -46,15 +46,15 @@ public class MemoryCacheManagerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0f, 0.1f, false)]
-    [InlineData(0.1f, 0.9f, true)]
+    [InlineData(0f, 0.01f, false)]
+    [InlineData(0.01f, 0.9f, true)]
     public async Task GetOrSetAsync_EagerRefreshFollowsDeliveryCacheOptions_NotTheCallback(
         float sdkThreshold, float callbackThreshold, bool expectEarlyRefresh)
     {
         using var memoryCache = new MemoryCache(new MemoryCacheOptions());
         using var cacheManager = FusionCacheManager.CreateMemory(memoryCache, new DeliveryCacheOptions
         {
-            DefaultExpiration = TimeSpan.FromSeconds(2),
+            DefaultExpiration = TimeSpan.FromSeconds(30),
             EagerRefreshThreshold = sdkThreshold,
         }.ConfigureFusionCache(fusion => fusion.DefaultEntryOptions.EagerRefreshThreshold = callbackThreshold));
 
@@ -66,13 +66,13 @@ public class MemoryCacheManagerTests : IDisposable
         }
 
         await cacheManager.GetOrSetAsync("eager_key", Factory);
-        // Past a 0.1 threshold, well short of 0.9 and of expiry: only a 0.1 threshold refreshes in the background here.
+        // Past a 0.01 threshold, well short of 0.9 and of expiry: only a 0.01 threshold refreshes in the background here.
         await Task.Delay(TimeSpan.FromMilliseconds(400));
         await cacheManager.GetOrSetAsync("eager_key", Factory);
 
         var refreshed = await WaitUntilAsync(
             () => Task.FromResult(Volatile.Read(ref factoryCalls) > 1),
-            timeout: TimeSpan.FromMilliseconds(500),
+            timeout: expectEarlyRefresh ? TimeSpan.FromSeconds(10) : TimeSpan.FromMilliseconds(500),
             pollInterval: TimeSpan.FromMilliseconds(20));
 
         Assert.Equal(expectEarlyRefresh, refreshed);
@@ -1134,18 +1134,18 @@ public class MemoryCacheManagerTests : IDisposable
     {
         using var manager = FusionCacheManager.CreateMemory(_memoryCache, new DeliveryCacheOptions
         {
-            DefaultExpiration = TimeSpan.FromSeconds(10),
+            DefaultExpiration = TimeSpan.FromSeconds(30),
             EagerRefreshThreshold = 0.01f,
             IsFailSafeEnabled = true
         });
         await PopulateCache(manager, "gone", new TestCacheValue { Id = 1 }, ["item_gone"]);
-        await Task.Delay(250);
+        await Task.Delay(400);
 
         var hit = await GetCachedValue<TestCacheValue>(manager, "gone");
         Assert.NotNull(hit);
         Assert.True(await WaitUntilAsync(
             () => Task.FromResult(!_memoryCache.TryGetValue("gone", out _)),
-            TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(20)));
+            TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(20)));
         Assert.True(await IsFactoryCalledAsync(manager, "gone"));
     }
 

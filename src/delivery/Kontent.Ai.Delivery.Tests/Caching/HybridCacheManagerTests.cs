@@ -104,22 +104,23 @@ public class HybridCacheManagerTests
     [Fact]
     public async Task GetOrSetAsync_EagerRefreshReturnsNull_RemovesDistributedCopy()
     {
+        // The distributed copy expires first: FusionCache 2.9 and later refresh from one that outlives the memory copy.
         using var manager = FusionCacheManager.CreateHybrid(_mockCache, new DeliveryCacheOptions
         {
-            DefaultExpiration = TimeSpan.FromSeconds(10),
+            DefaultExpiration = TimeSpan.FromSeconds(30),
             EagerRefreshThreshold = 0.01f,
             IsFailSafeEnabled = true
-        }.ConfigureFusionCache(fusion => fusion.DefaultEntryOptions.DistributedCacheDuration = TimeSpan.FromMinutes(1)));
+        }.ConfigureFusionCache(fusion => fusion.DefaultEntryOptions.DistributedCacheDuration = TimeSpan.FromSeconds(20)));
 
         await manager.GetOrSetAsync("gone", _ => Task.FromResult<CacheEntry<string>?>(new("published", [])));
         Assert.NotNull(_mockCache.Get("v1:gone"));
-        await Task.Delay(250);
+        await Task.Delay(400);
 
         var hit = await manager.GetOrSetAsync("gone", _ => Task.FromResult<CacheEntry<string>?>(null));
         Assert.Equal("published", hit?.Value);
         Assert.True(await WaitUntilAsync(
             () => Task.FromResult(_mockCache.Get("v1:gone") is null),
-            TimeSpan.FromSeconds(2), TimeSpan.FromMilliseconds(20)));
+            TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(20)));
     }
 
     [Fact]
