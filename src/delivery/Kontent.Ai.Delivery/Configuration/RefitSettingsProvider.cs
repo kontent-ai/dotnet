@@ -4,26 +4,10 @@ using Kontent.Ai.Delivery.Serialization.Converters;
 namespace Kontent.Ai.Delivery.Configuration;
 
 /// <summary>
-/// Provides default Refit settings for the Kontent.ai Delivery SDK.
+/// Provides the JSON options for the Kontent.ai Delivery SDK.
 /// </summary>
 internal static class RefitSettingsProvider
 {
-    /// <summary>
-    /// Creates default Refit settings configured for Kontent.ai Delivery API.
-    /// </summary>
-    /// <returns>Configured RefitSettings instance.</returns>
-    public static RefitSettings CreateDefaultSettings()
-    {
-        var jsonSerializerOptions = CreateDefaultJsonSerializerOptions();
-
-        return new RefitSettings
-        {
-            ContentSerializer = new SystemTextJsonContentSerializer(jsonSerializerOptions),
-            CollectionFormat = CollectionFormat.Multi,
-            UrlParameterKeyFormatter = new CamelCaseUrlParameterKeyFormatter()
-        };
-    }
-
     /// <summary>
     /// Creates shared System.Text.Json options used across the SDK (Refit and internal mappers).
     /// </summary>

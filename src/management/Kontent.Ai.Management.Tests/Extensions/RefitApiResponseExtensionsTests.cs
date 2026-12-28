@@ -8,20 +8,20 @@ namespace Kontent.Ai.Management.Tests.Extensions;
 public class RefitApiResponseExtensionsTests
 {
     [Fact]
-    public async Task ToManagementResultAsync_Canceled_Throws()
+    public void ToManagementResult_Canceled_Throws()
     {
         // Refit captures handler-chain exceptions into Error instead of throwing. Cancellation must not
         // be reported as a failed result, or Task.IsCanceled stays unset and cancellation handlers
         // upstream never fire.
         using var apiResponse = CreateTransportFailure(new OperationCanceledException("caller went away"));
 
-        var act = async () => await apiResponse.ToManagementResultAsync();
+        Action act = () => apiResponse.ToManagementResult();
 
-        await act.Should().ThrowAsync<OperationCanceledException>().WithMessage("caller went away");
+        act.Should().Throw<OperationCanceledException>().WithMessage("caller went away");
     }
 
     [Fact]
-    public async Task ToManagementResultAsync_TimedOut_ReturnsFailureRatherThanCancellation()
+    public void ToManagementResult_TimedOut_ReturnsFailureRatherThanCancellation()
     {
         // An expired HttpClient.Timeout arrives shaped like cancellation. On a write API, reporting it as
         // the caller's own cancellation invites the conclusion that nothing was sent - but the request went
@@ -29,18 +29,18 @@ public class RefitApiResponseExtensionsTests
         using var apiResponse = CreateTransportFailure(
             new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException()));
 
-        var result = await apiResponse.ToManagementResultAsync();
+        var result = apiResponse.ToManagementResult();
 
         result.IsSuccess.Should().BeFalse();
         result.Error!.Exception!.InnerException.Should().BeOfType<TaskCanceledException>();
     }
 
     [Fact]
-    public async Task ToManagementResultAsync_TransportFailure_ReturnsFailure()
+    public void ToManagementResult_TransportFailure_ReturnsFailure()
     {
         using var apiResponse = CreateTransportFailure(new HttpRequestException("No such host is known."));
 
-        var result = await apiResponse.ToManagementResultAsync();
+        var result = apiResponse.ToManagementResult();
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().NotBeNull();
@@ -49,7 +49,7 @@ public class RefitApiResponseExtensionsTests
     }
 
     [Fact]
-    public async Task ToManagementResultAsync_SuccessStatusWithoutBody_ReturnsFailure()
+    public void ToManagementResult_SuccessStatusWithoutBody_ReturnsFailure()
     {
         // A 2xx that carries nothing readable is not a success with a null value.
         using var apiResponse = new ApiResponse<string>(
@@ -60,7 +60,7 @@ public class RefitApiResponseExtensionsTests
             null,
             new RefitSettings());
 
-        var result = await apiResponse.ToManagementResultAsync();
+        var result = apiResponse.ToManagementResult();
 
         result.IsSuccess.Should().BeFalse();
         result.StatusCode.Should().Be(HttpStatusCode.OK);

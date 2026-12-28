@@ -150,7 +150,7 @@ internal sealed class UsedInQueryCore(
             continuationToken,
             cancellationToken).ConfigureAwait(false);
 
-        var deliveryResult = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+        var deliveryResult = response.ToDeliveryResult(logger);
         if (!deliveryResult.IsSuccess)
         {
             _log.LogQueryFailed(started, deliveryResult.StatusCode, deliveryResult.Error);

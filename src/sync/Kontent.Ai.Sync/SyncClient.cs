@@ -76,8 +76,7 @@ public sealed class SyncClient : ISyncClient, IDisposable, IAsyncDisposable
         var rawResponse = await _syncApi.InitializeSyncAsync(EnvironmentId, cancellationToken)
             .ConfigureAwait(false);
 
-        return await rawResponse.ToSyncResultAsync()
-            .ConfigureAwait(false);
+        return rawResponse.ToSyncResult();
     }
 
     /// <inheritdoc/>
@@ -88,8 +87,7 @@ public sealed class SyncClient : ISyncClient, IDisposable, IAsyncDisposable
         var rawResponse = await _syncApi.GetDeltaAsync(EnvironmentId, syncToken, cancellationToken)
             .ConfigureAwait(false);
 
-        return await rawResponse.ToSyncResultAsync()
-            .ConfigureAwait(false);
+        return rawResponse.ToSyncResult();
     }
 
     /// <inheritdoc/>

@@ -43,7 +43,6 @@ public static partial class ServiceCollectionExtensions
         new()
         {
             ContentSerializer = new SystemTextJsonContentSerializer(sharedJsonOptions),
-            CollectionFormat = CollectionFormat.Multi,
             UrlParameterKeyFormatter = new CamelCaseUrlParameterKeyFormatter(),
             UrlResolution = UrlResolutionMode.Rfc3986
         };

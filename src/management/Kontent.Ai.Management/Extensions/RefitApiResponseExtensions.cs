@@ -1,3 +1,4 @@
+using System.Net;
 using Kontent.Ai.Common.Http;
 
 namespace Kontent.Ai.Management.Extensions;
@@ -7,24 +8,23 @@ namespace Kontent.Ai.Management.Extensions;
 /// </summary>
 internal static class RefitApiResponseExtensions
 {
-    public static Task<IManagementResult<T>> ToManagementResultAsync<T>(this IApiResponse<T> response) =>
-        response.ToManagementResultAsync(static value => value);
-
     public static async Task<IManagementResult<T>> ToManagementResultAsync<T>(this Task<IApiResponse<T>> responseTask) =>
-        await (await responseTask.ConfigureAwait(false)).ToManagementResultAsync().ConfigureAwait(false);
+        (await responseTask.ConfigureAwait(false)).ToManagementResult();
 
     public static async Task<IManagementResult<TValue>> ToManagementResultAsync<TResponse, TValue>(
         this Task<IApiResponse<TResponse>> responseTask,
         Func<TResponse, TValue> selector) =>
-        await (await responseTask.ConfigureAwait(false)).ToManagementResultAsync(selector).ConfigureAwait(false);
+        (await responseTask.ConfigureAwait(false)).ToManagementResult(selector);
 
     public static async Task<IManagementResult> ToManagementResultAsync(this Task<IApiResponse> responseTask) =>
-        await (await responseTask.ConfigureAwait(false)).ToManagementResultAsync().ConfigureAwait(false);
+        (await responseTask.ConfigureAwait(false)).ToManagementResult();
 
-    // Disposing after mapping is safe on both paths: Refit fully buffers the response (the deserialized Content and
-    // the ApiException's body-as-string outlive the HttpResponseMessage), and without it every response message
-    // lingers until finalization.
-    public static async Task<IManagementResult<TValue>> ToManagementResultAsync<TResponse, TValue>(
+    public static IManagementResult<T> ToManagementResult<T>(this IApiResponse<T> response) =>
+        response.ToManagementResult(static value => value);
+
+    // Disposing here is safe: Refit has already buffered everything the result keeps, the deserialized content
+    // and the error body.
+    public static IManagementResult<TValue> ToManagementResult<TResponse, TValue>(
         this IApiResponse<TResponse> response,
         Func<TResponse, TValue> selector)
     {
@@ -32,65 +32,44 @@ internal static class RefitApiResponseExtensions
         {
             RefitResponses.RethrowIfCanceled(response.Error);
 
-            if (response.IsSuccessStatusCode)
-            {
-                if (response.Content is null)
-                {
-                    var status = RefitResponses.StatusOf(response);
-                    return ManagementResult<TValue>.Failure(
-                        new Error
-                        {
-                            Message = response.Error is { } error
-                                ? $"The request succeeded ({(int)status}), but its response could not be read: {error.InnerException?.Message ?? error.Message}"
-                                : $"The request succeeded ({(int)status}), but the response carried no value.",
-                            Exception = response.Error,
-                        },
-                        status,
-                        RefitResponses.RequestUrl(response));
-                }
+            var status = RefitResponses.StatusOf(response);
+            var url = RefitResponses.RequestUrl(response);
 
-                return ManagementResult<TValue>.Success(
-                    selector(response.Content),
-                    RefitResponses.StatusOf(response),
-                    RefitResponses.RequestUrl(response));
-            }
+            if (!response.IsSuccessStatusCode)
+                return ManagementResult<TValue>.Failure(BuildError(response.Error), status, url);
 
-            return await MapFailureAsync<TValue>(response).ConfigureAwait(false);
+            return response.Content is { } content
+                ? ManagementResult<TValue>.Success(selector(content), status, url)
+                : ManagementResult<TValue>.Failure(UnreadableBody(status, response.Error), status, url);
         }
     }
 
-    public static async Task<IManagementResult> ToManagementResultAsync(this IApiResponse response)
+    public static IManagementResult ToManagementResult(this IApiResponse response)
     {
         using (response)
         {
             RefitResponses.RethrowIfCanceled(response.Error);
 
-            if (response.IsSuccessStatusCode)
-            {
-                return ManagementResult.Success(
-                    RefitResponses.StatusOf(response),
-                    RefitResponses.RequestUrl(response));
-            }
+            var status = RefitResponses.StatusOf(response);
+            var url = RefitResponses.RequestUrl(response);
 
-            return await MapFailureAsync(response).ConfigureAwait(false);
+            return response.IsSuccessStatusCode
+                ? ManagementResult.Success(status, url)
+                : ManagementResult.Failure(BuildError(response.Error), status, url);
         }
     }
 
-    private static async Task<IManagementResult<TValue>> MapFailureAsync<TValue>(IApiResponse response)
+    private static Error UnreadableBody(HttpStatusCode status, ApiExceptionBase? error) => new()
     {
-        var error = await BuildErrorAsync(response).ConfigureAwait(false);
-        return ManagementResult<TValue>.Failure(error, RefitResponses.StatusOf(response), RefitResponses.RequestUrl(response));
-    }
+        Message = error is null
+            ? $"The request succeeded ({(int)status}), but the response carried no value."
+            : $"The request succeeded ({(int)status}), but its response could not be read: {error.InnerException?.Message ?? error.Message}",
+        Exception = error,
+    };
 
-    private static async Task<IManagementResult> MapFailureAsync(IApiResponse response)
+    private static Error BuildError(ApiExceptionBase? error)
     {
-        var error = await BuildErrorAsync(response).ConfigureAwait(false);
-        return ManagementResult.Failure(error, RefitResponses.StatusOf(response), RefitResponses.RequestUrl(response));
-    }
-
-    private static async Task<IError> BuildErrorAsync(IApiResponse response)
-    {
-        var parsed = await RefitErrorParsing.ParseAsync<Error>(response.Error).ConfigureAwait(false);
+        var parsed = RefitErrorParsing.Parse<Error>(error);
 
         return parsed switch
         {

@@ -93,7 +93,7 @@ internal sealed class ItemQuery<TModel>(
     {
         var response = await api.GetItemInternalAsync<TModel>(
             codename, parameters, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
-        var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+        var result = response.ToDeliveryResult(logger);
         return result.WithDependencies(static r => ResponseDependencyExtractor.Extract([r.Item], r.ModularContent));
     }
 

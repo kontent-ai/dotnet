@@ -187,7 +187,7 @@ internal sealed class ItemsQuery<TModel>(
     {
         var response = await api.GetItemsInternalAsync<TModel>(
             parameters, filters, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
-        var result = await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+        var result = response.ToDeliveryResult(logger);
         return result.WithDependencies(static page =>
             [.. ResponseDependencyExtractor.Extract(page.Items, page.ModularContent), DeliveryCacheDependencies.ItemsListScope]);
     }

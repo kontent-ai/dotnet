@@ -28,7 +28,7 @@ internal sealed class TypeElementQuery(
             {
                 var response = await api.GetContentElementInternalAsync(
                     contentTypeCodename, elementCodename, policy.WaitHeader, token).ConfigureAwait(false);
-                return await response.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+                return response.ToDeliveryResult(logger);
             },
             cancellationToken).ConfigureAwait(false);
     }

@@ -195,7 +195,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
                 cancellationToken)
             .ConfigureAwait(false);
 
-        var deliveryResult = await resp.ToDeliveryResultAsync(logger).ConfigureAwait(false);
+        var deliveryResult = resp.ToDeliveryResult(logger);
         return (deliveryResult, resp.Continuation());
     }
 

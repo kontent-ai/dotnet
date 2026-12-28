@@ -22,28 +22,20 @@ internal static class PageEnumerator
 
         while (true)
         {
-            var response = await fetchPage(continuationToken, cancellationToken).ConfigureAwait(false);
-
-            // Read the token first: mapping the response disposes it.
-            var nextToken = response.Content is null ? null : selectContinuationToken(response.Content);
-
-            var page = await response
-                .ToManagementResultAsync<TPage, IReadOnlyList<TItem>>(content => selectItems(content).ToList())
-                .ConfigureAwait(false);
+            var page = await fetchPage(continuationToken, cancellationToken).ToManagementResultAsync().ConfigureAwait(false);
 
             if (!page.IsSuccess)
             {
-                return page;
+                return page.AsFailure<IReadOnlyList<TItem>>();
             }
 
-            items.AddRange(page.Value);
+            items.AddRange(selectItems(page.Value));
+            continuationToken = selectContinuationToken(page.Value);
 
-            if (nextToken is null)
+            if (continuationToken is null)
             {
                 return ManagementResult<IReadOnlyList<TItem>>.Success(items, page.StatusCode, page.RequestUrl);
             }
-
-            continuationToken = nextToken;
         }
     }
 }

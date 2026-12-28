@@ -20,7 +20,7 @@ internal static class RefitErrorParsing
 
     /// <param name="error">The transport error Refit captured, if any.</param>
     /// <param name="onParseFailure">Invoked when the body was not the error envelope, for diagnostics.</param>
-    internal static async Task<ParsedError<TError>> ParseAsync<TError>(
+    internal static ParsedError<TError> Parse<TError>(
         ApiExceptionBase? error,
         Action<Exception>? onParseFailure = null)
         where TError : class
@@ -39,7 +39,7 @@ internal static class RefitErrorParsing
 
         try
         {
-            var envelope = await apiException.GetContentAsAsync<TError>().ConfigureAwait(false);
+            var envelope = apiException.GetContentAs<TError>();
 
             return new ParsedError<TError>(envelope, apiException.Message, apiException);
         }

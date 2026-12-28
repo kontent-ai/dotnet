@@ -38,13 +38,4 @@ public class RefitSettingsProviderTests
 
         settings.ContentSerializer.Should().BeOfType<SystemTextJsonContentSerializer>();
     }
-
-    [Fact]
-    public void CreateDefaultSettings_SetsMultiCollectionAndCamelCaseKeyFormat()
-    {
-        var settings = RefitSettingsProvider.CreateDefaultSettings();
-
-        settings.CollectionFormat.Should().Be(CollectionFormat.Multi);
-        settings.UrlParameterKeyFormatter.Should().BeOfType<CamelCaseUrlParameterKeyFormatter>();
-    }
 }
