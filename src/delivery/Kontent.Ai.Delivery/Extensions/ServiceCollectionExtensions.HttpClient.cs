@@ -44,6 +44,8 @@ public static partial class ServiceCollectionExtensions
         {
             ContentSerializer = new SystemTextJsonContentSerializer(sharedJsonOptions),
             UrlParameterKeyFormatter = new CamelCaseUrlParameterKeyFormatter(),
-            UrlResolution = UrlResolutionMode.Rfc3986
+            UrlResolution = UrlResolutionMode.Rfc3986,
+            // ResponseBufferingHandler has read the whole body by then, so a limit would only reject it.
+            MaxResponseContentLength = null
         };
 }

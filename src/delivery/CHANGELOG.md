@@ -8,7 +8,17 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Security
+
+- **A codename of `.` or `..` is rejected.**
+
+  The request went to a different path of the Delivery API, with the same credentials: `GetItem(".")` requested the list of items. The call now throws `ArgumentException`. This is the Refit advisory [GHSA-9j67-h845-c745](https://github.com/reactiveui/refit/security/advisories/GHSA-9j67-h845-c745).
+
 ### Changed
+
+- **A cancellation your own HTTP handler throws is a failed result.**
+
+  When a handler you add throws `OperationCanceledException` although the caller did not cancel, for its own timeout for example, the call now returns a failed result. It used to throw. Cancelling your `CancellationToken` still throws.
 
 - **A 404 for missing content logs `QueryFailed` at Information.**
 
@@ -114,6 +124,14 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 - **An empty linked items element no longer fails a `List<IEmbeddedContent>` property.**
 
   The property worked when the element had items and threw `InvalidCastException` when it had none. It is now an empty list.
+
+### Dependencies
+
+- **Refit moves to 18.2.1, and the `Microsoft.Extensions.*` 10.0 packages to 10.0.16.**
+
+  If your application also uses `Kontent.Ai.Management` or `Kontent.Ai.Sync`, upgrade them together, each to a version that depends on Refit 18. An application gets one version of Refit, and a release built on Refit 15 fails on Refit 18, for example with `MissingMethodException`. NuGet does not warn about it.
+
+  An application that references Refit itself must move to 18 too.
 
 ## 20.1.1 (2026-12-22)
 

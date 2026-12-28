@@ -46,6 +46,20 @@ public class FailureShapeTests
     }
 
     [Fact]
+    public async Task LargeValidationError_IsParsedInFull()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        var errors = string.Join(',', Enumerable.Repeat($$"""{"message":"{{new string('x', 100)}}"}""", 1000));
+        mock.When($"{MockClientFactory.BaseUrl}/items/codename/x")
+            .Respond(HttpStatusCode.BadRequest, "application/json", $$"""{"message":"invalid","error_code":5,"validation_errors":[{{errors}}]}""");
+
+        var result = await client.GetContentItemAsync(Reference.ByCodename("x"));
+
+        result.Error!.ErrorCode.Should().Be(5);
+        result.Error.ValidationErrors.Should().HaveCount(1000);
+    }
+
+    [Fact]
     public async Task RateLimitError_KeepsItsMessageDespiteTheCasing()
     {
         // The API's 429 body names the property "Message", unlike its other errors.

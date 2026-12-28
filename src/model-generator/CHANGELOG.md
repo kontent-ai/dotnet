@@ -9,6 +9,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Dependencies
+
+- **`Microsoft.Extensions.Options` moves to 10.0.16.**
+
+  It is a shipped floor of `Kontent.Ai.ModelGenerator.Core`.
+
 ## 11.0.3 (2026-11-05)
 
 ### Fixed

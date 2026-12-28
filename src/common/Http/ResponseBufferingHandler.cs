@@ -10,7 +10,7 @@ namespace Kontent.Ai.Common.Http;
 /// <remarks>
 /// Refit completes the request at the response headers and reads the body afterwards, when neither
 /// <see cref="HttpClient.Timeout"/> nor the resilience pipeline applies any more. A body that stops arriving
-/// would then hang the call, and Refit 15 reads an error body without the caller's token too.
+/// would then hold the call until Refit's own 100-second limit, without a retry.
 /// </remarks>
 /// <param name="refitInterface">
 /// The SDK's own API. An application can send requests of its own through this HTTP client, and may stream those.

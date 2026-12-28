@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Kontent.Ai.Delivery.Serialization.Converters;
 
 namespace Kontent.Ai.Delivery.Configuration;
@@ -19,7 +20,8 @@ internal static class RefitSettingsProvider
             PropertyNameCaseInsensitive = true,
             // Above the serializer's default of 64. The number is the GraphQL API's query depth limit;
             // the Delivery API has no documented limit on JSON nesting.
-            MaxDepth = 124
+            MaxDepth = 124,
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver()
         };
 
         // Register converters

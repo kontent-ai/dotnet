@@ -70,6 +70,22 @@ public sealed class SyncTransportTests : IDisposable
         _http.VerifyNoOutstandingExpectation();
     }
 
+    [Fact]
+    public async Task GetDeltaAsync_Canceled_Throws()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _http.When(HttpMethod.Get, SyncUrl)
+            .Respond(_ =>
+            {
+                cancellation.Cancel();
+                return EmptyDelta();
+            });
+
+        var act = () => CreateClient().GetDeltaAsync("my-token", cancellation.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+    }
+
     // Pins the wire contract against the configured serializer: snake_case property names and the
     // change_type enum token, neither of which is exercised when ISyncApi is stubbed. The payloads
     // are the documented examples verbatim, so a drift between this SDK and the published schema
