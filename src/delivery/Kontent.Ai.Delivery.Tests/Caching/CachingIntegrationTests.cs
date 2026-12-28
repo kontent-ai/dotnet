@@ -1,3 +1,4 @@
+using System.IO.Pipelines;
 using System.Net;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Generated;
@@ -265,9 +266,11 @@ public partial class CachingIntegrationTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FailSafe_AnAnswerAfterInvalidation_IsNotServedStale(bool hybrid)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FailSafe_AnAnswerAfterInvalidation_IsNotServedStale(bool hybrid, bool bodyInterrupted)
     {
         // A webhook evicts the item and the API then says it is gone. Fail-safe is for an origin that
         // cannot be reached; an answer, however unwelcome, is not an outage, so the stale copy is dropped
@@ -284,8 +287,12 @@ public partial class CachingIntegrationTests
 
         await cacheManager.InvalidateAsync([$"item_{itemCodename}"]);
 
+        // The status is the answer, whether or not the body that explains it arrives.
+        var body = new Pipe();
+        await body.Writer.WriteAsync("""{"message":"The requested content item was not found.","error_code":100}"""u8.ToArray());
+        await body.Writer.CompleteAsync(bodyInterrupted ? new IOException("The connection was closed.") : null);
         mock.Expect($"{BaseUrl}/items/{itemCodename}")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"The requested content item was not found.","error_code":100}""");
+            .Respond(_ => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StreamContent(body.Reader.AsStream()) });
         var gone = await client.GetItem<Article>(itemCodename).ExecuteAsync();
 
         Assert.False(gone.IsSuccess);
