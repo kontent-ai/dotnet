@@ -188,6 +188,29 @@ public class HybridCacheManagerTests
         Assert.True(await IsFactoryCalledAsync("k", a));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PurgeAsync_WithoutFailSafe_ExpiredEntryIsNotServedDuringAnOutage(bool readOnAnotherNode)
+    {
+        var shared = new MockDistributedCache();
+        var options = new DeliveryCacheOptions
+        {
+            DefaultExpiration = TimeSpan.FromMilliseconds(1),
+            IsFailSafeEnabled = true,
+            FailSafeThrottleDuration = TimeSpan.Zero
+        };
+        using var manager = FusionCacheManager.CreateHybrid(shared, options);
+        using var otherNode = FusionCacheManager.CreateHybrid(shared, options);
+        await PopulateCache("k", new TestCacheValue { Id = 1, Name = "Purged" }, ["dep"], manager);
+        await Task.Delay(50);
+
+        Assert.True(await manager.PurgeAsync(allowFailSafe: false));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            (readOnAnotherNode ? otherNode : manager).GetOrSetAsync<TestCacheValue>("k", _ => throw new InvalidOperationException("Simulated API failure")));
+    }
+
     [Fact]
     public async Task GetOrSetAsync_OverwritesCachedValue_OnNextMiss()
     {

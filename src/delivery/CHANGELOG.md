@@ -8,6 +8,20 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Fixed
+
+- **A purged hybrid cache no longer serves old content during an outage.**
+
+  With fail-safe on, `PurgeAsync()` returned `true`, but an entry that had already expired could still be served from before the purge when the API was unavailable. `PurgeAsync(allowFailSafe: true)` still keeps those copies, as intended. The memory cache was not affected.
+
+### Dependencies
+
+- **FusionCache moves to 2.10.0.**
+
+  An early refresh in a hybrid cache now checks the distributed cache first. If the copy there is newer or expires later than the one in memory, the refresh takes that copy and does not call the API.
+
+  It matters if you set `EagerRefreshThreshold` and also, through `ConfigureFusionCache`, a `DistributedCacheDuration` longer than `DefaultExpiration`: the first early refresh then renews the same content, and the API is called at a later one, so a change can show up later than before. Without a longer `DistributedCacheDuration`, an early refresh still calls the API, unless another instance has already refreshed the entry.
+
 ## 20.2.0 (2026-12-28)
 
 ### Security
