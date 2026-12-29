@@ -11,7 +11,7 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Dependencies
 
-- **`Kontent.Ai.ModelGenerator.Core` requires Delivery 20.2.0 and Management 9.3.0.**
+- **`Kontent.Ai.ModelGenerator.Core` requires Delivery 20.2.1 and Management 9.3.0.**
 
   The minimums were 20.0.0 and 9.0.0, which are built on Refit 15. The new ones are built on Refit 18; the Delivery [changelog](https://github.com/kontent-ai/dotnet/blob/main/src/delivery/CHANGELOG.md) and the Management [changelog](https://github.com/kontent-ai/dotnet/blob/main/src/management/CHANGELOG.md) list what else changed.
 

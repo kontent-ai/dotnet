@@ -8,9 +8,9 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Dependencies
 
-- **`Kontent.Ai.Delivery` 20.2.0 or later is required.**
+- **`Kontent.Ai.Delivery` 20.2.1 or later is required.**
 
-  The minimum was 20.0.0, which is built on Refit 15. Delivery 20.2.0 is built on Refit 18; its [changelog](https://github.com/kontent-ai/dotnet/blob/main/src/delivery/CHANGELOG.md) lists what else changed since 20.0.0.
+  The minimum was 20.0.0, which is built on Refit 15. Delivery 20.2.1 is built on Refit 18; its [changelog](https://github.com/kontent-ai/dotnet/blob/main/src/delivery/CHANGELOG.md) lists what else changed since 20.0.0.
 
   If your application also uses `Kontent.Ai.Management` or `Kontent.Ai.Sync`, upgrade them together, each to a version that depends on Refit 18: Management 9.3.0 or Sync 2.2.0. An application gets one version of Refit, and a release built on Refit 15 fails on Refit 18, for example with `MissingMethodException`. NuGet does not warn about it.
 
