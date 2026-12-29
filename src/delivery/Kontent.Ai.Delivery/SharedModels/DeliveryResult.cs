@@ -11,96 +11,34 @@ namespace Kontent.Ai.Delivery.SharedModels;
 internal sealed class DeliveryResult<T> : IDeliveryResult<T>
 {
     /// <inheritdoc/>
-    public T Value { get; }
+    public T Value { get; init; } = default!;
 
     /// <inheritdoc/>
-    public bool IsSuccess { get; }
+    public bool IsSuccess { get; init; }
 
     /// <inheritdoc/>
-    public IError? Error { get; }
+    public IError? Error { get; init; }
 
     /// <inheritdoc/>
-    public HttpStatusCode StatusCode { get; }
+    public HttpStatusCode StatusCode { get; init; }
 
     /// <inheritdoc/>
-    public bool HasStaleContent { get; }
+    public bool HasStaleContent { get; init; }
 
     /// <inheritdoc/>
-    public string? RequestUrl { get; }
+    public string? RequestUrl { get; init; }
 
     /// <inheritdoc/>
-    public HttpResponseHeaders? ResponseHeaders { get; }
+    public HttpResponseHeaders? ResponseHeaders { get; init; }
 
     /// <inheritdoc/>
-    public ResponseSource ResponseSource { get; }
+    public ResponseSource ResponseSource { get; init; }
 
     /// <inheritdoc/>
     public bool IsCacheHit => ResponseSource is ResponseSource.Cache or ResponseSource.FailSafe;
 
     /// <inheritdoc/>
-    public IReadOnlyList<string>? DependencyKeys { get; }
-
-    /// <summary>
-    /// Creates a successful result from an API response.
-    /// </summary>
-    internal DeliveryResult(
-        T value,
-        string? requestUrl,
-        HttpStatusCode statusCode,
-        bool hasStaleContent,
-        HttpResponseHeaders? responseHeaders,
-        ResponseSource responseSource,
-        IReadOnlyList<string>? dependencyKeys = null)
-    {
-        Value = value;
-        IsSuccess = true;
-        StatusCode = statusCode;
-        HasStaleContent = hasStaleContent;
-        RequestUrl = requestUrl;
-        ResponseHeaders = responseHeaders;
-        ResponseSource = responseSource;
-        DependencyKeys = dependencyKeys;
-    }
-
-    /// <summary>
-    /// Creates a successful result from SDK cache.
-    /// </summary>
-    internal DeliveryResult(
-        T value,
-        ResponseSource responseSource,
-        IReadOnlyList<string>? dependencyKeys = null)
-    {
-        Value = value;
-        IsSuccess = true;
-        StatusCode = HttpStatusCode.OK;
-        HasStaleContent = false;
-        RequestUrl = null;
-        ResponseHeaders = null;
-        ResponseSource = responseSource;
-        DependencyKeys = dependencyKeys;
-    }
-
-    /// <summary>
-    /// Creates a failed result.
-    /// </summary>
-    internal DeliveryResult(
-        string requestUrl,
-        HttpStatusCode statusCode,
-        IError? error,
-        HttpResponseHeaders? responseHeaders,
-        ResponseSource responseSource = ResponseSource.Origin,
-        IReadOnlyList<string>? dependencyKeys = null)
-    {
-        Value = default!;
-        IsSuccess = false;
-        Error = error;
-        StatusCode = statusCode;
-        HasStaleContent = false;
-        RequestUrl = requestUrl;
-        ResponseHeaders = responseHeaders;
-        ResponseSource = responseSource;
-        DependencyKeys = dependencyKeys;
-    }
+    public IReadOnlyList<string>? DependencyKeys { get; init; }
 }
 
 /// <summary>
@@ -113,54 +51,29 @@ internal static class DeliveryResult
     /// </summary>
     public static IDeliveryResult<T> Success<T>(
         T value,
-        string requestUrl,
+        string? requestUrl,
         HttpStatusCode statusCode,
         bool hasStaleContent,
         HttpResponseHeaders? responseHeaders,
         ResponseSource responseSource,
         IReadOnlyList<string>? dependencyKeys = null)
-    => new DeliveryResult<T>(
-        value,
-        requestUrl,
-        statusCode,
-        hasStaleContent,
-        responseHeaders,
-        responseSource,
-        dependencyKeys);
+        => new DeliveryResult<T>
+        {
+            Value = value,
+            IsSuccess = true,
+            RequestUrl = requestUrl,
+            StatusCode = statusCode,
+            HasStaleContent = hasStaleContent,
+            ResponseHeaders = responseHeaders,
+            ResponseSource = responseSource,
+            DependencyKeys = dependencyKeys,
+        };
 
     /// <summary>
-    /// Creates a successful result by projecting metadata from another delivery result.
+    /// Creates a successful result from the SDK cache.
     /// </summary>
-    public static IDeliveryResult<TOut> SuccessFrom<TOut, TIn>(
-        TOut value,
-        IDeliveryResult<TIn> source,
-        IReadOnlyList<string>? dependencyKeys = null)
-    {
-        return Success(
-            value,
-            source.RequestUrl ?? string.Empty,
-            source.StatusCode,
-            source.HasStaleContent,
-            source.ResponseHeaders,
-            source.ResponseSource,
-            dependencyKeys);
-    }
-
-    /// <summary>
-    /// Creates a successful result from SDK cache.
-    /// </summary>
-    public static IDeliveryResult<T> CacheHit<T>(
-        T value,
-        IReadOnlyList<string>? dependencyKeys = null)
-    => new DeliveryResult<T>(value, ResponseSource.Cache, dependencyKeys);
-
-    /// <summary>
-    /// Creates a successful result from SDK cache fail-safe (stale data served after factory failure).
-    /// </summary>
-    public static IDeliveryResult<T> FailSafeHit<T>(
-        T value,
-        IReadOnlyList<string>? dependencyKeys = null)
-    => new DeliveryResult<T>(value, ResponseSource.FailSafe, dependencyKeys);
+    public static IDeliveryResult<T> Cached<T>(T value, ResponseSource responseSource, IReadOnlyList<string>? dependencyKeys)
+        => Success(value, null, HttpStatusCode.OK, false, null, responseSource, dependencyKeys);
 
     /// <summary>
     /// Creates a failed result.
@@ -171,34 +84,37 @@ internal static class DeliveryResult
         IError? error,
         HttpResponseHeaders? responseHeaders = null,
         ResponseSource responseSource = ResponseSource.Origin)
-    => new DeliveryResult<T>(requestUrl, statusCode, error, responseHeaders, responseSource);
+        => new DeliveryResult<T>
+        {
+            RequestUrl = requestUrl,
+            StatusCode = statusCode,
+            Error = error,
+            ResponseHeaders = responseHeaders,
+            ResponseSource = responseSource,
+        };
 
     /// <summary>
-    /// Creates a failed result by projecting failure metadata from another delivery result.
+    /// Creates a failed result with the response metadata of another result, and its error unless
+    /// <paramref name="error"/> replaces it.
     /// </summary>
-    public static IDeliveryResult<TOut> FailureFrom<TOut, TIn>(IDeliveryResult<TIn> source)
-    {
-        return Failure<TOut>(
+    public static IDeliveryResult<TOut> FailureFrom<TOut, TIn>(IDeliveryResult<TIn> source, IError? error = null)
+        => Failure<TOut>(
             source.RequestUrl ?? string.Empty,
             source.StatusCode,
-            source.Error,
+            error ?? source.Error,
             source.ResponseHeaders,
             source.ResponseSource);
-    }
 
     /// <summary>
-    /// Projects the value of a successful result and carries everything else across. The source's dependency keys
-    /// are kept unless <paramref name="dependencyKeys"/> replaces them.
+    /// Projects the value of a successful result and carries everything else across.
     /// </summary>
-    public static IDeliveryResult<TOut> Map<TIn, TOut>(
-        this IDeliveryResult<TIn> source,
-        Func<TIn, TOut> select,
-        IReadOnlyList<string>? dependencyKeys = null)
-        => source.IsSuccess ? With(source, select(source.Value), dependencyKeys ?? source.DependencyKeys) : FailureFrom<TOut, TIn>(source);
+    public static IDeliveryResult<TOut> Map<TIn, TOut>(this IDeliveryResult<TIn> source, Func<TIn, TOut> select)
+        => source.IsSuccess ? SuccessFrom(source, select(source.Value), source.DependencyKeys) : FailureFrom<TOut, TIn>(source);
 
     /// <summary>
     /// <see cref="Map"/> for hydration, which runs the application's models. What it throws becomes a failed result that
     /// keeps the status and headers of the response, as for a body that cannot be deserialized. Cancellation is still thrown.
+    /// The source's dependency keys are kept unless <paramref name="dependencyKeys"/> replaces them.
     /// </summary>
     public static IDeliveryResult<TOut> Hydrate<TIn, TOut>(
         this IDeliveryResult<TIn> source,
@@ -211,17 +127,13 @@ internal static class DeliveryResult
 
         try
         {
-            var value = hydrate(source.Value, cancellationToken);
-            return With(source, value, dependencyKeys ?? source.DependencyKeys);
+            return SuccessFrom(source, hydrate(source.Value, cancellationToken), dependencyKeys ?? source.DependencyKeys);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && !FatalExceptions.IsFatal(ex))
         {
-            return Failure<TOut>(
-                source.RequestUrl ?? string.Empty,
-                source.StatusCode,
-                new Error { Message = $"The content could not be mapped to its model. {ex.Message}", Exception = ex },
-                source.ResponseHeaders,
-                source.ResponseSource);
+            return FailureFrom<TOut, TIn>(
+                source,
+                new Error { Message = $"The content could not be mapped to its model. {ex.Message}", Exception = ex });
         }
     }
 
@@ -229,8 +141,8 @@ internal static class DeliveryResult
     /// Sets the dependency keys of a successful result.
     /// </summary>
     public static IDeliveryResult<T> WithDependencies<T>(this IDeliveryResult<T> source, Func<T, IReadOnlyList<string>> dependencies)
-        => source.IsSuccess ? With(source, source.Value, dependencies(source.Value)) : source;
+        => source.IsSuccess ? SuccessFrom(source, source.Value, dependencies(source.Value)) : source;
 
-    private static DeliveryResult<TOut> With<TIn, TOut>(IDeliveryResult<TIn> source, TOut value, IReadOnlyList<string>? dependencyKeys)
-        => new(value, source.RequestUrl, source.StatusCode, source.HasStaleContent, source.ResponseHeaders, source.ResponseSource, dependencyKeys);
+    private static IDeliveryResult<TOut> SuccessFrom<TIn, TOut>(IDeliveryResult<TIn> source, TOut value, IReadOnlyList<string>? dependencyKeys)
+        => Success(value, source.RequestUrl, source.StatusCode, source.HasStaleContent, source.ResponseHeaders, source.ResponseSource, dependencyKeys);
 }

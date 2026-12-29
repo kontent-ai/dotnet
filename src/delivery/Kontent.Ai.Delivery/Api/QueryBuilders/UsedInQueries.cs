@@ -149,17 +149,12 @@ internal sealed class UsedInQueryCore(
 
         var deliveryResult = response.ToDeliveryResult(logger);
         if (!deliveryResult.IsSuccess)
-        {
             _log.LogQueryFailed(started, deliveryResult.StatusCode, deliveryResult.Error);
-            return DeliveryResult.FailureFrom<DeliveryPage<IUsedInItem>, DeliveryUsedInResponse>(deliveryResult);
-        }
 
-        var page = new DeliveryPage<IUsedInItem>
+        return deliveryResult.Map(body => new DeliveryPage<IUsedInItem>
         {
-            Items = deliveryResult.Value.Items,
+            Items = body.Items,
             ContinuationToken = response.Continuation(),
-        };
-
-        return DeliveryResult.SuccessFrom(page, deliveryResult);
+        });
     }
 }

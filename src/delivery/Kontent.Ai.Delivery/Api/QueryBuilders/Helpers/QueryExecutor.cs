@@ -125,10 +125,8 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         // `fetched` may be set on a cache hit and says nothing about the value being served.
         if (cached is { FromFactory: false })
         {
-            var hit = cached.IsStale
-                ? DeliveryResult.FailSafeHit(cached.Value, cached.DependencyKeys)
-                : DeliveryResult.CacheHit(cached.Value, cached.DependencyKeys);
-            return hit.Hydrate(restore, cancellationToken);
+            var source = cached.IsStale ? ResponseSource.FailSafe : ResponseSource.Cache;
+            return DeliveryResult.Cached(cached.Value, source, cached.DependencyKeys).Hydrate(restore, cancellationToken);
         }
 
         return (fetched ?? MissingApiResult<TFetched>()).Hydrate(hydrate, cancellationToken, cached?.DependencyKeys);

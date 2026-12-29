@@ -129,13 +129,10 @@ internal sealed class ItemsQuery<TModel>(
                     payload, contentDeserializer, contentItemMapper, IsDynamicModel, defaultRenditionPreset, customAssetDomain, logger, token)),
             cancellationToken).ConfigureAwait(false);
 
-        if (!result.IsSuccess || !result.Value.HasNextPage)
-            return result;
-
-        var nextSkip = result.Value.Pagination.Skip + result.Value.Pagination.Count;
-        return result.Map(page => page with
+        return result.Map(page => !page.HasNextPage ? page : page with
         {
-            NextPageFetcher = token => ExecuteAsync(parameters with { Skip = nextSkip }, filters, policy, token),
+            NextPageFetcher = token => ExecuteAsync(
+                parameters with { Skip = page.Pagination.Skip + page.Pagination.Count }, filters, policy, token),
         });
     }
 

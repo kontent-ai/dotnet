@@ -50,8 +50,7 @@ public sealed class DeliveryEnumeration<T> : IAsyncEnumerable<T>
     /// start at the first page.
     /// </param>
     // An empty token means the same as none, matching what a finished walk hands back. None, not the captured token:
-    // EnumeratePagesAsync resolves that itself, so a token arriving later through WithCancellation is combined rather
-    // than ignored.
+    // EnumeratePagesAsync combines the two itself.
     public IAsyncEnumerable<DeliveryPage<T>> AsPages(string? continuationToken = null) =>
         EnumeratePagesAsync(string.IsNullOrEmpty(continuationToken) ? null : continuationToken, CancellationToken.None);
 
@@ -88,20 +87,7 @@ public sealed class DeliveryEnumeration<T> : IAsyncEnumerable<T>
     /// <param name="fetchPage">Fetches one page for a given token.</param>
     /// <param name="selectPage">Projects a fetched response onto the page shape.</param>
     /// <param name="cancellationToken">The effective token for the walk.</param>
-    internal static IAsyncEnumerable<DeliveryPage<T>> Walk<TResponse>(
-        string? continuationToken,
-        Func<string?, CancellationToken, Task<IDeliveryResult<TResponse>>> fetchPage,
-        Func<TResponse, DeliveryPage<T>> selectPage,
-        CancellationToken cancellationToken)
-    {
-        // Guarded here rather than in the iterator, so a null argument throws at the call rather than on first pull.
-        ArgumentNullException.ThrowIfNull(fetchPage);
-        ArgumentNullException.ThrowIfNull(selectPage);
-
-        return WalkCoreAsync(continuationToken, fetchPage, selectPage, cancellationToken);
-    }
-
-    private static async IAsyncEnumerable<DeliveryPage<T>> WalkCoreAsync<TResponse>(
+    internal static async IAsyncEnumerable<DeliveryPage<T>> Walk<TResponse>(
         string? continuationToken,
         Func<string?, CancellationToken, Task<IDeliveryResult<TResponse>>> fetchPage,
         Func<TResponse, DeliveryPage<T>> selectPage,
@@ -148,39 +134,17 @@ public sealed class DeliveryEnumeration<T> : IAsyncEnumerable<T>
         }
     }
 
+    // Linked by hand: passing both tokens to [EnumeratorCancellation] keeps the linked source on the shared enumerable,
+    // so overlapping walks of one AsPages() result would dispose each other's.
     private async IAsyncEnumerable<DeliveryPage<T>> EnumeratePagesAsync(
         string? continuationToken,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        // Linking allocates a registration on both tokens, so only do it when both can actually fire and differ.
-        CancellationTokenSource? linked = null;
-        CancellationToken effectiveToken;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_requestCancellationToken, cancellationToken);
 
-        if (!cancellationToken.CanBeCanceled)
+        await foreach (var page in _pages(continuationToken, linked.Token).ConfigureAwait(false))
         {
-            effectiveToken = _requestCancellationToken;
-        }
-        else if (!_requestCancellationToken.CanBeCanceled || _requestCancellationToken == cancellationToken)
-        {
-            effectiveToken = cancellationToken;
-        }
-        else
-        {
-            linked = CancellationTokenSource.CreateLinkedTokenSource(_requestCancellationToken, cancellationToken);
-            effectiveToken = linked.Token;
-        }
-
-        try
-        {
-            await foreach (var page in _pages(continuationToken, effectiveToken).ConfigureAwait(false))
-            {
-                yield return page;
-            }
-        }
-        finally
-        {
-            // Runs when the enumerator is disposed, including when the consumer breaks out early.
-            linked?.Dispose();
+            yield return page;
         }
     }
 }
