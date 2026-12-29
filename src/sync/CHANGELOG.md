@@ -5,6 +5,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Fixed
+
+- **A .NET 11 application can install the package again.**
+
+  Restoring 2.2.0 in a project that targets `net11.0` failed with a package downgrade error (`NU1605`). The package no longer references `Microsoft.Extensions.DependencyInjection` and `Microsoft.Extensions.Options.ConfigurationExtensions` directly; both are still installed through its other dependencies. If you added a direct reference to work around the error, you can remove it.
+
 ## 2.2.0 (2026-12-28)
 
 ### Changed

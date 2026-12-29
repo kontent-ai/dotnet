@@ -10,6 +10,10 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Fixed
 
+- **A .NET 11 application can install the package again.**
+
+  Restoring 20.2.0 in a project that targets `net11.0` failed with a package downgrade error (`NU1605`). The package no longer references `Microsoft.Extensions.Options.ConfigurationExtensions` directly; it is still installed through its other dependencies. If you added a direct reference to work around the error, you can remove it.
+
 - **A purged hybrid cache no longer serves old content during an outage.**
 
   With fail-safe on, `PurgeAsync()` returned `true`, but an entry that had already expired could still be served from before the purge when the API was unavailable. `PurgeAsync(allowFailSafe: true)` still keeps those copies, as intended. The memory cache was not affected.
