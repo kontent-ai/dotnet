@@ -6,6 +6,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+## 9.4.0 (2026-12-29)
+
 ### Added
 
 - **Subscription project endpoints: get, create, rename, archive, restore and delete.**

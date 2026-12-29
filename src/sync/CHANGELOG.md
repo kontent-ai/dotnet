@@ -5,6 +5,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+## 2.2.1 (2026-12-29)
+
 ### Fixed
 
 - **Every .NET 11 application can install the package again.**
