@@ -10,9 +10,9 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Changed
 
-- **Ten log events are removed.**
+- **Eleven log events are removed.**
 
-  Eight reported steps of a normal request at Debug or Trace: `QueryStarting` (`1000`), `PaginationStarted` (`1050`), `PaginationCompleted` (`1052`), `HttpAuthSet` (`1200`), `HttpAuthCleared` (`1201`), `HttpEndpointRewritten` (`1210`), `HttpEnvironmentIdInjected` (`1211`) and `HttpTrackingHeadersAdded` (`1220`). `CacheDeserializationFailed` (`1141`) and `CachePartialItemsWarning` (`1150`) were never logged.
+  Eight reported steps of a normal request at Debug or Trace: `QueryStarting` (`1000`), `PaginationStarted` (`1050`), `PaginationCompleted` (`1052`), `HttpAuthSet` (`1200`), `HttpAuthCleared` (`1201`), `HttpEndpointRewritten` (`1210`), `HttpEnvironmentIdInjected` (`1211`) and `HttpTrackingHeadersAdded` (`1220`). `CacheDeserializationFailed` (`1141`), `CachePartialItemsWarning` (`1150`) and `RichTextParsingFailed` (`1403`) were never logged.
 
   `QueryCompleted` (`1001`) and `QueryFailed` (`1002`) are unchanged. Enumerating with `EnumerateAsync()` no longer logs its start or end; a page that fails still logs `QueryFailed`. To see each request, use the `System.Net.Http.HttpClient` log category.
 
@@ -21,6 +21,10 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 - **`DisplayTimezone` is `null` when no time zone is set.**
 
   A date and time element without a time zone returned an empty string, although the property is documented as `null` when unset. Code that checked for `null` and then called `TimeZoneInfo.FindSystemTimeZoneById` threw `TimeZoneNotFoundException`. If you compare the value with an empty string, check for `null` instead.
+
+### Dependencies
+
+- **`Kontent.Ai.Urls` no longer depends on `Microsoft.Extensions.Primitives`.**
 
 ## 20.2.1 (2026-12-29)
 

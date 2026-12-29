@@ -233,14 +233,10 @@ public static class RichTextExtensions
             return null;
         }
 
-        var codename = richTextElement.TryGetProperty("codename", out var codenameElement)
-            ? codenameElement.GetString() ?? string.Empty
-            : string.Empty;
-
         RichTextElementData elementData;
         try
         {
-            elementData = RichTextElementEnvelopeReader.Read(richTextElement, codename);
+            elementData = RichTextElementEnvelopeReader.Read(richTextElement);
         }
         catch (JsonException)
         {

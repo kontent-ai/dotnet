@@ -73,7 +73,7 @@ internal sealed class TaxonomiesQuery(
         if (!result.IsSuccess || !result.Value.HasNextPage)
             return result;
 
-        var nextSkip = OffsetPaginationHelper.GetNextSkip(result.Value.Pagination);
+        var nextSkip = result.Value.Pagination.Skip + result.Value.Pagination.Count;
         return result.Map(page => page with
         {
             NextPageFetcher = token => ExecuteAsync(parameters with { Skip = nextSkip }, filters, policy, token),

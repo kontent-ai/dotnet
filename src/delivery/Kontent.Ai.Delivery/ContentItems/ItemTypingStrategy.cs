@@ -30,7 +30,7 @@ internal sealed class ItemTypingStrategy(ITypeProvider typeProvider, ILogger<Ite
     {
         if (string.IsNullOrEmpty(contentTypeCodename))
         {
-            LoggerMessages.ContentTypeFallbackToDynamic(logger, FallbackLevel, contentTypeCodename ?? "(null)");
+            LoggerMessages.ContentTypeFallbackToDynamic(logger, FallbackLevel, contentTypeCodename);
             return typeof(DynamicElements);
         }
 

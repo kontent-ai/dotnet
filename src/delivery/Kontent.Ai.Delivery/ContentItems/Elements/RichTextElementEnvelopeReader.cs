@@ -20,8 +20,7 @@ internal static class RichTextElementEnvelopeReader
         PropertyNameCaseInsensitive = true
     };
 
-    public static RichTextElementData Read(JsonElement envelope, string codename) => new(
-        codename,
+    public static RichTextElementData Read(JsonElement envelope) => new(
         envelope.TryGetProperty("value", out var value) ? value.GetString() ?? string.Empty : string.Empty,
         DeserializeInlineImages(envelope),
         DeserializeContentLinks(envelope));

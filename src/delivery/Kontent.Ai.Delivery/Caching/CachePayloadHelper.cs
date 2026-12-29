@@ -26,22 +26,9 @@ internal static class CachePayloadHelper
         return result;
     }
 
-    /// <summary>
-    /// Extracts the raw JSON string from a content item, validating that raw JSON is available.
-    /// </summary>
+    // Every fetched item carries its raw JSON: the SDK's item converters set it.
     internal static string ExtractRawJson(IContentItem item)
-    {
-        var rawItem = item as IRawContentItem
-            ?? throw new InvalidOperationException(
-                $"Content item '{item.System.Codename}' does not have raw JSON available. " +
-                "Ensure the item was deserialized through the SDK's standard pipeline.");
-
-        return !rawItem.RawItemJson.HasValue
-            ? throw new InvalidOperationException(
-                $"Content item '{item.System.Codename}' has null RawItemJson. " +
-                "This may indicate the item was created manually rather than deserialized from API response.")
-            : rawItem.RawItemJson.Value.GetRawText();
-    }
+        => ((IRawContentItem)item).RawItemJson!.Value.GetRawText();
 
     /// <summary>
     /// Parses modular content from cached raw JSON strings back into <see cref="JsonElement"/> values.

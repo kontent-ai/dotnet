@@ -132,7 +132,7 @@ internal sealed class ItemsQuery<TModel>(
         if (!result.IsSuccess || !result.Value.HasNextPage)
             return result;
 
-        var nextSkip = OffsetPaginationHelper.GetNextSkip(result.Value.Pagination);
+        var nextSkip = result.Value.Pagination.Skip + result.Value.Pagination.Count;
         return result.Map(page => page with
         {
             NextPageFetcher = token => ExecuteAsync(parameters with { Skip = nextSkip }, filters, policy, token),
@@ -173,7 +173,7 @@ internal sealed class ItemsQuery<TModel>(
             if (!page.HasNextPage)
                 return null;
 
-            var nextSkip = OffsetPaginationHelper.GetNextSkip(page.Pagination);
+            var nextSkip = page.Pagination.Skip + page.Pagination.Count;
             return token => ExecuteUncachedAsync(parameters with { Skip = nextSkip }, filters, policy, hydrate, token);
         }
     }

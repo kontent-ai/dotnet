@@ -1,7 +1,7 @@
 namespace Kontent.Ai.Delivery.Api.Filtering;
 
-internal readonly struct ItemFieldFilter<TBuilder>(TBuilder builder, string path, Action<KeyValuePair<string, string>> add)
-    : IItemFieldFilter<TBuilder>
+internal sealed class FieldFilter<TBuilder>(TBuilder builder, string path, Action<KeyValuePair<string, string>> add)
+    : IItemFieldFilter<TBuilder>, ITypeFieldFilter<TBuilder>, ITaxonomyFieldFilter<TBuilder>
 {
     public TBuilder IsEqualTo(string value) => AddValue(FilterSuffix.Eq, FilterValueSerializer.Serialize(value));
     public TBuilder IsEqualTo(double value) => AddValue(FilterSuffix.Eq, FilterValueSerializer.Serialize(value));
@@ -45,17 +45,8 @@ internal readonly struct ItemFieldFilter<TBuilder>(TBuilder builder, string path
     public TBuilder ContainsAny(params string[] values) => AddValue(FilterSuffix.Any, FilterValueSerializer.SerializeArray(values));
     public TBuilder ContainsAll(params string[] values) => AddValue(FilterSuffix.All, FilterValueSerializer.SerializeArray(values));
 
-    public TBuilder IsEmpty()
-    {
-        add(new KeyValuePair<string, string>(path + FilterSuffix.Empty, string.Empty));
-        return builder;
-    }
-
-    public TBuilder IsNotEmpty()
-    {
-        add(new KeyValuePair<string, string>(path + FilterSuffix.Nempty, string.Empty));
-        return builder;
-    }
+    public TBuilder IsEmpty() => AddValue(FilterSuffix.Empty, string.Empty);
+    public TBuilder IsNotEmpty() => AddValue(FilterSuffix.Nempty, string.Empty);
 
     private TBuilder AddValue(string suffix, string value)
     {

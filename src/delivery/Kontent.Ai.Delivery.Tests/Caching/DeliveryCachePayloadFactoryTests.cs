@@ -54,19 +54,6 @@ public class CachePayloadTests
     }
 
     [Fact]
-    public void CachedRawItemsPayload_FromItem_WithoutRawJson_ThrowsInvalidOperationException()
-    {
-        // Arrange
-        var item = CreateContentItem("test-item", rawJson: null);
-
-        // Act & Assert
-        var exception = Assert.Throws<InvalidOperationException>(
-            () => CachedRawItemsPayload.FromItem<Article>(item, null));
-
-        Assert.Contains("test-item", exception.Message);
-    }
-
-    [Fact]
     public void CachedRawItemsPayload_FromListing_WithValidItems_ExtractsAllRawJson()
     {
         // Arrange

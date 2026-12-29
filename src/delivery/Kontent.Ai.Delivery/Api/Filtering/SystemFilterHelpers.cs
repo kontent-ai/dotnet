@@ -32,9 +32,6 @@ internal static class SystemFilterHelpers
         ITypeProvider typeProvider,
         ILogger logger)
     {
-        ArgumentNullException.ThrowIfNull(filters);
-        ArgumentNullException.ThrowIfNull(typeProvider);
-
         if (ModelTypeHelper.IsDynamic<TModel>())
             return;
 

@@ -144,10 +144,10 @@ public class ItemFieldFilterTests
         AssertSingle(filters, "system.last_modified[nin]", DateString);
     }
 
-    private static (List<KeyValuePair<string, string>> filters, ItemFieldFilter<string> sut) Create(string path)
+    private static (List<KeyValuePair<string, string>> filters, FieldFilter<string> sut) Create(string path)
     {
         var filters = new List<KeyValuePair<string, string>>();
-        var sut = new ItemFieldFilter<string>("builder", path, filters.Add);
+        var sut = new FieldFilter<string>("builder", path, filters.Add);
         return (filters, sut);
     }
 

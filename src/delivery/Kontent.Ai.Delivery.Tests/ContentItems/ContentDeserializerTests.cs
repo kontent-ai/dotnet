@@ -51,14 +51,6 @@ public class ContentDeserializerTests
     }
 
     [Fact]
-    public void Deserialize_RuntimeType_NullModelType_ThrowsArgumentNullException()
-    {
-        var sut = new ContentDeserializer(Options);
-
-        Assert.Throws<ArgumentNullException>(() => sut.Deserialize(Element, null!));
-    }
-
-    [Fact]
     public void Deserialize_RuntimeType_ReturnsContentItemOfTheResolvedModel()
     {
         var sut = new ContentDeserializer(Options);

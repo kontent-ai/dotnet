@@ -7,8 +7,6 @@ internal sealed class TrackingHandler : DelegatingHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
-
         request.Headers.AddSdkTrackingHeader();
         request.Headers.AddSourceTrackingHeader();
 

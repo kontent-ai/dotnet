@@ -42,10 +42,10 @@ public class TaxonomyFieldFilterTests
         Assert.Equal("2024-01-01T00:00:00Z", filters[0].Value);
     }
 
-    private static (List<KeyValuePair<string, string>> filters, TaxonomyFieldFilter<string> sut) CreateFilter(string path)
+    private static (List<KeyValuePair<string, string>> filters, FieldFilter<string> sut) CreateFilter(string path)
     {
         var filters = new List<KeyValuePair<string, string>>();
-        var sut = new TaxonomyFieldFilter<string>("builder", path, filters.Add);
+        var sut = new FieldFilter<string>("builder", path, filters.Add);
         return (filters, sut);
     }
 }

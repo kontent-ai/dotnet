@@ -14,7 +14,6 @@ internal sealed class LinkedItemResolver(
     /// </summary>
     public object? Resolve(string codename, MappingContext context)
     {
-        ArgumentNullException.ThrowIfNull(context);
         context.CancellationToken.ThrowIfCancellationRequested();
 
         if (context.ModularContent is null ||

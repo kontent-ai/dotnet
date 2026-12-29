@@ -31,9 +31,8 @@ public sealed class RichTextElementEnvelopeReaderTests
             }
             """);
 
-        var richText = RichTextElementEnvelopeReader.Read(doc.RootElement, "body_copy");
+        var richText = RichTextElementEnvelopeReader.Read(doc.RootElement);
 
-        Assert.Equal("body_copy", richText.Codename);
         Assert.Equal("<p>Hello world</p>", richText.Value);
 
         Assert.Single(richText.Images);
@@ -120,7 +119,7 @@ public sealed class RichTextElementEnvelopeReaderTests
             }
             """);
 
-        var richText = RichTextElementEnvelopeReader.Read(doc.RootElement, "body_copy");
+        var richText = RichTextElementEnvelopeReader.Read(doc.RootElement);
 
         var image = richText.Images.Values.Single();
         Assert.Equal("https://example.com/image.jpg", image.Url);
