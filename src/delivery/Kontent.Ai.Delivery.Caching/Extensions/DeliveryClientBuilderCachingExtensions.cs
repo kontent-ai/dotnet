@@ -114,7 +114,7 @@ public static class DeliveryClientBuilderCachingExtensions
 
     private static IDeliveryClientBuilder RegisterCacheManager(IDeliveryClientBuilder builder, Func<IServiceProvider, IDeliveryCacheManager> createCacheManager)
     {
-        RemoveExistingCacheManagerRegistration(builder.Services, builder.Name);
+        builder.Services.RemoveAllKeyed<IDeliveryCacheManager>(builder.Name);
         builder.Services.AddKeyedSingleton<IDeliveryCacheManager>(builder.Name, (sp, _) => createCacheManager(sp));
 
         // The default client's manager resolves unkeyed as well, the way the client itself does, so a
@@ -125,19 +125,6 @@ public static class DeliveryClientBuilderCachingExtensions
         }
 
         return builder;
-    }
-
-    private static void RemoveExistingCacheManagerRegistration(IServiceCollection services, string clientName)
-    {
-        for (var i = services.Count - 1; i >= 0; i--)
-        {
-            var descriptor = services[i];
-            if (descriptor.ServiceType == typeof(IDeliveryCacheManager) &&
-                Equals(descriptor.ServiceKey, clientName))
-            {
-                services.RemoveAt(i);
-            }
-        }
     }
 
     private static DeliveryCacheOptions CreateCacheOptions(string clientName, Action<DeliveryCacheOptions>? configure)

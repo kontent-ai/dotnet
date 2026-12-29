@@ -20,7 +20,6 @@ namespace Kontent.Ai.Delivery.Caching;
 internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCachePurger, IDisposable
 {
     private readonly IFusionCache _cache;
-    private readonly CacheStorageMode _storageMode;
     private readonly TimeSpan _maxExpiration;
     private readonly string _keyPrefix;
     private readonly ILogger _logger;
@@ -50,15 +49,10 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     /// <summary>
     /// The <see cref="GetOrSetAsync{T}"/> call in flight on the current async context. FusionCache raises
     /// its events inline (<see cref="FusionCacheOptions.EnableSyncEventHandlersExecution"/>), so a stale
-    /// hit or a fail-safe activation it reports while a call awaits it belongs to that call, and the
-    /// handlers record it there. Nothing outlives the call: no shared state, nothing to cap or evict.
+    /// hit it reports while a call awaits it belongs to that call, and <see cref="HandleHit"/> records it
+    /// there. Nothing outlives the call: no shared state, nothing to cap or evict.
     /// </summary>
     private static readonly AsyncLocal<StaleObservation?> CurrentCall = new();
-
-    private readonly EventHandler<FusionCacheEntryEventArgs> _failSafeActivateHandler;
-    private readonly EventHandler<FusionCacheEntryHitEventArgs> _hitHandler;
-    private readonly EventHandler<FusionCacheCircuitBreakerChangeEventArgs> _distributedBreakerHandler;
-    private readonly EventHandler<FusionCacheCircuitBreakerChangeEventArgs> _backplaneBreakerHandler;
 
     // Open breakers skip operations without throwing. Closure is reported lazily on the next operation.
     private volatile bool _distributedCircuitOpen;
@@ -74,21 +68,17 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         FusionCacheEntryOptions invalidationOptions)
     {
         _cache = cache;
-        _storageMode = storageMode;
+        StorageMode = storageMode;
         _maxExpiration = invalidationOptions.Duration - baseWriteOptions.JitterMaxDuration;
         _keyPrefix = keyPrefix;
         _logger = logger ?? NullLogger.Instance;
         _baseWriteOptions = baseWriteOptions;
         _invalidationOptions = invalidationOptions;
 
-        _failSafeActivateHandler = HandleFailSafeActivate;
-        _hitHandler = HandleHit;
-        _distributedBreakerHandler = (_, e) => _distributedCircuitOpen = !e.IsClosed;
-        _backplaneBreakerHandler = (_, e) => _backplaneCircuitOpen = !e.IsClosed;
-        _cache.Events.FailSafeActivate += _failSafeActivateHandler;
-        _cache.Events.Hit += _hitHandler;
-        _cache.Events.Distributed.CircuitBreakerChange += _distributedBreakerHandler;
-        _cache.Events.Backplane.CircuitBreakerChange += _backplaneBreakerHandler;
+        // Never unsubscribed: the cache is private to this instance and disposed with it.
+        _cache.Events.Hit += HandleHit;
+        _cache.Events.Distributed.CircuitBreakerChange += (_, e) => _distributedCircuitOpen = !e.IsClosed;
+        _cache.Events.Backplane.CircuitBreakerChange += (_, e) => _backplaneCircuitOpen = !e.IsClosed;
     }
 
     /// <summary>
@@ -134,9 +124,9 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
             CacheName = ComposeCacheName("Memory", keyPrefix),
             CacheKeyPrefix = keyPrefix,
             DistributedCacheKeyModifierMode = CacheKeyModifierMode.None,
-            DefaultEntryOptions = EntryDefaults(cacheOptions, memoryOnly: true)
+            DefaultEntryOptions = EntryDefaults(cacheOptions)
         };
-        ConfigureTagEntries(fusionCacheOptions.TagsDefaultEntryOptions, memoryOnly: true);
+        ConfigureTagEntries(fusionCacheOptions.TagsDefaultEntryOptions);
 
         ApplyConsumerOptions(fusionCacheOptions, cacheOptions);
 
@@ -150,7 +140,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
             CacheStorageMode.HydratedObject,
             fusionCacheOptions.CacheKeyPrefix ?? string.Empty,
             logger,
-            WriteOptions(fusionCacheOptions, cacheOptions, memoryOnly: true),
+            WriteOptions(fusionCacheOptions, cacheOptions),
             InvalidationOptions(fusionCacheOptions));
     }
 
@@ -190,9 +180,9 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
             // breaker is open the memory tier and the origin carry the load, and FusionCache re-syncs the
             // distributed tier when it comes back.
             DistributedCacheCircuitBreakerDuration = TimeSpan.FromSeconds(2),
-            DefaultEntryOptions = EntryDefaults(cacheOptions, memoryOnly: false)
+            DefaultEntryOptions = EntryDefaults(cacheOptions)
         };
-        ConfigureTagEntries(fusionCacheOptions.TagsDefaultEntryOptions, memoryOnly: false);
+        ConfigureTagEntries(fusionCacheOptions.TagsDefaultEntryOptions);
 
         ApplyConsumerOptions(fusionCacheOptions, cacheOptions);
 
@@ -219,7 +209,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
             CacheStorageMode.RawJson,
             fusionCacheOptions.CacheKeyPrefix ?? string.Empty,
             logger,
-            WriteOptions(fusionCacheOptions, cacheOptions, memoryOnly: false),
+            WriteOptions(fusionCacheOptions, cacheOptions),
             InvalidationOptions(fusionCacheOptions));
     }
 
@@ -227,7 +217,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     /// Runs the consumer's callback, then re-applies the cache-wide settings the SDK depends on.
     /// </summary>
     /// <remarks>
-    /// Stale detection reads <c>FailSafeActivate</c> inline (see <see cref="CurrentCall"/>). Run on another thread,
+    /// Stale detection reads <c>Hit</c> inline (see <see cref="CurrentCall"/>). Run on another thread,
     /// the handler fires after the result is built and a fail-safe hit is reported as a fresh one. Only the SDK's
     /// own handlers subscribe to this cache, so nothing is lost by pinning it.
     /// </remarks>
@@ -260,7 +250,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     /// <see cref="FusionCacheOptions.DefaultEntryOptions"/>, and every write starts from whatever the
     /// callback leaves there.
     /// </summary>
-    private static FusionCacheEntryOptions EntryDefaults(DeliveryCacheOptions cacheOptions, bool memoryOnly)
+    private static FusionCacheEntryOptions EntryDefaults(DeliveryCacheOptions cacheOptions)
     {
         var options = new FusionCacheEntryOptions
         {
@@ -269,7 +259,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
             AllowBackgroundBackplaneOperations = false
         };
 
-        return Pin(options, cacheOptions, memoryOnly);
+        return Pin(options, cacheOptions);
     }
 
     /// <summary>
@@ -278,11 +268,11 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     /// <see cref="FusionCacheEntryOptions.Size"/>, background backplane operations, a distributed-cache
     /// timeout - reaches the SDK's reads and writes.
     /// </summary>
-    private static FusionCacheEntryOptions WriteOptions(FusionCacheOptions fusionCacheOptions, DeliveryCacheOptions cacheOptions, bool memoryOnly)
-        => Pin(fusionCacheOptions.DefaultEntryOptions.Duplicate(), cacheOptions, memoryOnly);
+    private static FusionCacheEntryOptions WriteOptions(FusionCacheOptions fusionCacheOptions, DeliveryCacheOptions cacheOptions)
+        => Pin(fusionCacheOptions.DefaultEntryOptions.Duplicate(), cacheOptions);
 
     /// <summary>
-    /// What the SDK decides regardless of the consumer's entry options: the tier skips in memory mode,
+    /// What the SDK decides regardless of the consumer's entry options: that no cache tier is skipped,
     /// which failures are thrown, and the timing and fail-safe policy that
     /// <see cref="DeliveryCacheOptions"/> owns.
     /// </summary>
@@ -291,10 +281,10 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     /// FusionCache logs it - rather than thrown out of every cached query. A serialization failure is
     /// still thrown: that is a defect in the SDK's own payloads, and hiding it would hide the defect.
     /// </remarks>
-    private static FusionCacheEntryOptions Pin(FusionCacheEntryOptions options, DeliveryCacheOptions cacheOptions, bool memoryOnly)
+    private static FusionCacheEntryOptions Pin(FusionCacheEntryOptions options, DeliveryCacheOptions cacheOptions)
     {
-        options.SkipDistributedCacheRead = memoryOnly;
-        options.SkipDistributedCacheWrite = memoryOnly;
+        options.SkipDistributedCacheRead = false;
+        options.SkipDistributedCacheWrite = false;
         options.ReThrowDistributedCacheExceptions = false;
         options.ReThrowSerializationExceptions = true;
         options.ReThrowBackplaneExceptions = false;
@@ -323,12 +313,10 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     /// Tag reads fail open. <see cref="InvalidationOptions"/> creates a strict copy after consumer configuration.
     /// </para>
     /// </remarks>
-    private static void ConfigureTagEntries(FusionCacheEntryOptions tagOptions, bool memoryOnly)
+    private static void ConfigureTagEntries(FusionCacheEntryOptions tagOptions)
     {
         tagOptions.Duration = TagDuration;
         tagOptions.IsFailSafeEnabled = false;
-        tagOptions.SkipDistributedCacheRead = memoryOnly;
-        tagOptions.SkipDistributedCacheWrite = memoryOnly;
         tagOptions.ReThrowDistributedCacheExceptions = false;
         tagOptions.ReThrowSerializationExceptions = false;
         tagOptions.ReThrowBackplaneExceptions = false;
@@ -350,7 +338,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         return options;
     }
 
-    public CacheStorageMode StorageMode => _storageMode;
+    public CacheStorageMode StorageMode { get; }
 
     public async Task<CacheResult<T>?> GetOrSetAsync<T>(
         string cacheKey,
@@ -368,7 +356,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         // stale value immediately, so a flag set inside the factory says nothing about which call it
         // belongs to. The envelope instance does - it comes back only if this invocation produced it.
         CacheEnvelope<T>? producedHere = null;
-        var observation = new StaleObservation(cacheKey, _keyPrefix + cacheKey);
+        var observation = new StaleObservation(_keyPrefix + cacheKey);
         CurrentCall.Value = observation;
 
         try
@@ -422,21 +410,12 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         }
     }
 
-    /// <summary>
-    /// What the event handlers record for the call in flight: whether FusionCache served it a stale
-    /// value. The key is compared in both the form the SDK passed and the form FusionCache stores.
-    /// </summary>
-    private sealed class StaleObservation(string key, string prefixedKey)
+    /// <summary>Whether FusionCache served the call in flight a stale value, and the key it reports it under.</summary>
+    private sealed class StaleObservation(string key)
     {
-        public bool Stale { get; private set; }
+        public string Key { get; } = key;
 
-        public void Observe(string eventKey)
-        {
-            if (eventKey == key || eventKey == prefixedKey)
-            {
-                Stale = true;
-            }
-        }
+        public bool Stale { get; set; }
     }
 
     public async Task<bool> InvalidateAsync(string[] dependencyKeys, CancellationToken cancellationToken = default)
@@ -535,24 +514,17 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         if (Interlocked.Exchange(ref _disposeState, 1) != 0)
             return;
 
-        _cache.Events.FailSafeActivate -= _failSafeActivateHandler;
-        _cache.Events.Hit -= _hitHandler;
-        _cache.Events.Distributed.CircuitBreakerChange -= _distributedBreakerHandler;
-        _cache.Events.Backplane.CircuitBreakerChange -= _backplaneBreakerHandler;
         _cache.Dispose();
     }
 
     private void ThrowIfDisposed() =>
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeState) != 0, this);
 
-    private static void HandleFailSafeActivate(object? sender, FusionCacheEntryEventArgs eventArgs)
-        => CurrentCall.Value?.Observe(eventArgs.Key);
-
     private static void HandleHit(object? sender, FusionCacheEntryHitEventArgs eventArgs)
     {
-        if (eventArgs.IsStale)
+        if (eventArgs.IsStale && CurrentCall.Value is { } call && call.Key == eventArgs.Key)
         {
-            CurrentCall.Value?.Observe(eventArgs.Key);
+            call.Stale = true;
         }
     }
 }

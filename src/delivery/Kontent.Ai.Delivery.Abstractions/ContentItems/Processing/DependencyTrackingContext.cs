@@ -1,151 +1,38 @@
 namespace Kontent.Ai.Delivery.Abstractions;
 
 /// <summary>
-/// Tracks cache dependencies discovered during content item processing.
-/// Used internally to build the set of dependency keys that should invalidate
-/// a cached API response when the referenced content changes.
+/// Collects the dependency keys of one API response. A null or blank codename is ignored, and keys that
+/// differ only in casing count once.
 /// </summary>
-/// <remarks>
-/// <para>
-/// One instance covers one API response. The keys are read from the response's wire JSON - the items,
-/// their modular content and the elements of both - by calling <see cref="TrackItem"/>,
-/// <see cref="TrackAsset"/> or <see cref="TrackTaxonomy"/>, independently of which model, if any, reads it.
-/// </para>
-/// <para>
-/// Thread-safety: This class is thread-safe and can be safely accessed from multiple
-/// concurrent operations during async processing. However, it's typically used within
-/// a single request context where such concurrency is unlikely.
-/// </para>
-/// <para>
-/// Dependency key formats:
-/// <list type="bullet">
-/// <item><description>Content items: <c>item_{codename}</c></description></item>
-/// <item><description>Content types: <c>type_{codename}</c></description></item>
-/// <item><description>Assets: <c>asset_{guid}</c></description></item>
-/// <item><description>Taxonomies: <c>taxonomy_{group_codename}</c></description></item>
-/// </list>
-/// These formats align with the cache invalidation strategy in <see cref="IDeliveryCacheManager"/>.
-/// </para>
-/// </remarks>
 internal sealed class DependencyTrackingContext
 {
     private readonly HashSet<string> _dependencies = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Lock _lock = new();
 
-    /// <summary>
-    /// Gets a snapshot of the collected dependency keys.
-    /// </summary>
-    /// <remarks>
-    /// Returns a point-in-time snapshot of the current dependencies.
-    /// The snapshot is safe to enumerate without holding any locks.
-    /// </remarks>
-    public IEnumerable<string> GetDependencies()
-    {
-        lock (_lock)
-        {
-            return [.. _dependencies];
-        }
-    }
+    public IEnumerable<string> GetDependencies() => _dependencies;
 
-    /// <summary>
-    /// Tracks a dependency on a content item by its codename.
-    /// </summary>
-    /// <param name="codename">
-    /// The codename of the content item. If <c>null</c> or empty, the call is ignored.
-    /// </param>
-    /// <remarks>
-    /// Call this method for:
-    /// <list type="bullet">
-    /// <item><description>The primary content item(s) in the response</description></item>
-    /// <item><description>Linked content items (modular content)</description></item>
-    /// <item><description>Rich text inline content items</description></item>
-    /// </list>
-    /// Codenames are case-insensitive and duplicate calls with the same codename are ignored.
-    /// <para>
-    /// Every codename given here is tracked, components included. A component cannot be invalidated on its
-    /// own - a webhook names the item that owns it - so its key is never matched, and the caller filters
-    /// components out where the response identifies them. Anything unfiltered is tracked deliberately: a
-    /// stray component key costs one entry nobody looks up, while a missing item key means a webhook
-    /// evicts nothing and the response keeps being served stale.
-    /// </para>
-    /// </remarks>
     public void TrackItem(string? codename)
     {
         if (!string.IsNullOrWhiteSpace(codename))
         {
-            Add(DeliveryCacheDependencies.ForItem(codename));
+            _dependencies.Add(DeliveryCacheDependencies.ForItem(codename));
         }
     }
 
-    /// <summary>
-    /// Tracks a dependency on a content type by its codename.
-    /// </summary>
-    /// <param name="typeCodename">
-    /// The codename of the content type. If <c>null</c> or empty, the call is ignored.
-    /// </param>
-    /// <remarks>
-    /// Call this method for the content type of every item that contributes to the response
-    /// (primary items plus every item in the modular-content graph). Invalidating the resulting
-    /// <c>type_{codename}</c> dependency key evicts any cached entry whose payload references
-    /// at least one item of that type — the key signal for content-type webhooks.
-    /// </remarks>
     public void TrackItemType(string? typeCodename)
     {
         if (!string.IsNullOrWhiteSpace(typeCodename))
         {
-            Add(DeliveryCacheDependencies.ForType(typeCodename));
+            _dependencies.Add(DeliveryCacheDependencies.ForType(typeCodename));
         }
     }
 
-    /// <summary>
-    /// Tracks a dependency on an asset by its ID.
-    /// </summary>
-    /// <param name="assetId">The unique identifier of the asset.</param>
-    /// <remarks>
-    /// <para>
-    /// Call this method for the assets rich text refers to - inline images and asset links - which are
-    /// the places a response carries an asset's id. An asset element value carries only a URL, whose GUID
-    /// is the file's reference id rather than the asset's, so it is not tracked.
-    /// </para>
-    /// <para>
-    /// Asset IDs are globally unique, so Guid.Empty is a valid value and will be tracked.
-    /// Duplicate calls with the same asset ID are ignored.
-    /// </para>
-    /// </remarks>
-    public void TrackAsset(Guid assetId) => Add(DeliveryCacheDependencies.ForAsset(assetId));
+    public void TrackAsset(Guid assetId) => _dependencies.Add(DeliveryCacheDependencies.ForAsset(assetId));
 
-    /// <summary>
-    /// Tracks a dependency on a taxonomy group by its codename.
-    /// </summary>
-    /// <param name="taxonomyGroup">
-    /// The codename of the taxonomy group. If <c>null</c> or empty, the call is ignored.
-    /// </param>
-    /// <remarks>
-    /// <para>
-    /// Call this method when processing taxonomy elements to track dependencies on the
-    /// taxonomy group structure itself, not individual terms.
-    /// </para>
-    /// <para>
-    /// Taxonomy group codenames are case-insensitive and duplicate calls are ignored.
-    /// </para>
-    /// <para>
-    /// Note: This tracks the taxonomy group definition. Changes to individual term names
-    /// or the term hierarchy will invalidate caches depending on this group.
-    /// </para>
-    /// </remarks>
     public void TrackTaxonomy(string? taxonomyGroup)
     {
         if (!string.IsNullOrWhiteSpace(taxonomyGroup))
         {
-            Add(DeliveryCacheDependencies.ForTaxonomy(taxonomyGroup));
-        }
-    }
-
-    private void Add(string dependencyKey)
-    {
-        lock (_lock)
-        {
-            _dependencies.Add(dependencyKey);
+            _dependencies.Add(DeliveryCacheDependencies.ForTaxonomy(taxonomyGroup));
         }
     }
 }

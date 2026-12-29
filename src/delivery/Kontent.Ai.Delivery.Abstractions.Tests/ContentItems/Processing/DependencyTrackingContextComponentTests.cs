@@ -146,28 +146,6 @@ public class DependencyTrackingContextComponentTests
     }
 
     [Fact]
-    public void Dependencies_ReturnsSnapshotNotLiveReference()
-    {
-        var ctx = new DependencyTrackingContext();
-        ctx.TrackItem("first_item");
-
-        // Take a snapshot
-        var snapshot = ctx.GetDependencies().ToList();
-
-        // Mutate the context after taking the snapshot
-        ctx.TrackItem("second_item");
-
-        // The snapshot should not include the second item
-        Assert.Single(snapshot);
-        Assert.Contains("item_first_item", snapshot);
-        Assert.DoesNotContain("item_second_item", snapshot);
-
-        // But the live dependencies should have both
-        var liveSnapshot = ctx.GetDependencies().ToList();
-        Assert.Equal(2, liveSnapshot.Count);
-    }
-
-    [Fact]
     public void Dependencies_EmptyContext_ReturnsEmptyCollection()
     {
         var ctx = new DependencyTrackingContext();
