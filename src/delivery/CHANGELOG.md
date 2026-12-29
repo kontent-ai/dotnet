@@ -14,7 +14,7 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   Eight reported steps of a normal request at Debug or Trace: `QueryStarting` (`1000`), `PaginationStarted` (`1050`), `PaginationCompleted` (`1052`), `HttpAuthSet` (`1200`), `HttpAuthCleared` (`1201`), `HttpEndpointRewritten` (`1210`), `HttpEnvironmentIdInjected` (`1211`) and `HttpTrackingHeadersAdded` (`1220`). `CacheDeserializationFailed` (`1141`) and `CachePartialItemsWarning` (`1150`) were never logged.
 
-  `QueryCompleted` (`1001`) and `QueryFailed` (`1002`) still report the outcome of every query. Enumerating with `EnumerateAsync()` now logs only a page that fails. To see each request, use the `System.Net.Http.HttpClient` log category.
+  `QueryCompleted` (`1001`) and `QueryFailed` (`1002`) are unchanged. Enumerating with `EnumerateAsync()` no longer logs its start or end; a page that fails still logs `QueryFailed`. To see each request, use the `System.Net.Http.HttpClient` log category.
 
 ## 20.2.1 (2026-12-29)
 
