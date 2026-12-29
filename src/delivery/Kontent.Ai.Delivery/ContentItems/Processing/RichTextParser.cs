@@ -1,5 +1,6 @@
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
+using Kontent.Ai.Delivery.ContentItems.Elements;
 using Kontent.Ai.Delivery.ContentItems.RichText;
 using Kontent.Ai.Delivery.ContentItems.RichText.Blocks;
 using Kontent.Ai.Delivery.Logging;
@@ -21,7 +22,7 @@ internal sealed class RichTextParser(
     /// Converts a rich text element to structured content.
     /// </summary>
     internal IRichTextContent Convert(
-        IRichTextElementValue element,
+        RichTextElementData element,
         Func<string, object?> getLinkedItem,
         CancellationToken cancellationToken = default)
     {
@@ -35,21 +36,30 @@ internal sealed class RichTextParser(
             throw new InvalidOperationException("Failed to parse rich text HTML: document body is null.");
         }
 
+        return new RichTextContent(ParseChildren(document.Body, element, getLinkedItem, depth: 0, cancellationToken));
+    }
+
+    private List<IRichTextBlock> ParseChildren(
+        INode parent,
+        RichTextElementData element,
+        Func<string, object?> getLinkedItem,
+        int depth,
+        CancellationToken cancellationToken)
+    {
         List<IRichTextBlock> blocks = [];
-        foreach (var childNode in document.Body.ChildNodes)
+        foreach (var childNode in parent.ChildNodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var block = ParseNode(childNode, element, getLinkedItem, currentDepth: 0, cancellationToken);
-            if (block is not null)
+            if (ParseNode(childNode, element, getLinkedItem, depth, cancellationToken) is { } block)
                 blocks.Add(block);
         }
 
-        return new RichTextContent(blocks);
+        return blocks;
     }
 
     private IRichTextBlock? ParseNode(
         INode node,
-        IRichTextElementValue element,
+        RichTextElementData element,
         Func<string, object?> getLinkedItem,
         int currentDepth,
         CancellationToken cancellationToken)
@@ -67,7 +77,7 @@ internal sealed class RichTextParser(
             IElement { TagName: "OBJECT" } el
                 => ParseEmbeddedContent(el, getLinkedItem),
 
-            IElement { TagName: "FIGURE" } el when TryGetInlineImage(el, element, out var image)
+            IElement { TagName: "FIGURE" } el when FindInlineImage(el, element) is { } image
                 => image,
 
             IElement { TagName: "A" } el when TryGetItemId(el, out var itemId)
@@ -84,7 +94,6 @@ internal sealed class RichTextParser(
             _ => null
         };
     }
-
 
     private IRichTextBlock? ParseEmbeddedContent(IElement element, Func<string, object?> getLinkedItem)
     {
@@ -114,49 +123,32 @@ internal sealed class RichTextParser(
     private ContentItemLink ParseContentItemLink(
         IElement anchorElement,
         Guid itemId,
-        IRichTextElementValue elementValue,
+        RichTextElementData element,
         Func<string, object?> getLinkedItem,
         int currentDepth,
         CancellationToken cancellationToken)
     {
-        var metadata = elementValue.Links?.TryGetValue(itemId, out var link) == true ? link : null;
-
-        List<IRichTextBlock> children = [];
-        foreach (var childNode in anchorElement.ChildNodes)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var childBlock = ParseNode(childNode, elementValue, getLinkedItem, currentDepth + 1, cancellationToken);
-            if (childBlock is not null)
-                children.Add(childBlock);
-        }
+        var children = ParseChildren(anchorElement, element, getLinkedItem, currentDepth + 1, cancellationToken);
 
         // Extract other attributes (excluding data-item-id)
         var attributes = anchorElement.Attributes
             .Where(a => a.Name != "data-item-id")
             .ToDictionary(a => a.Name, a => a.Value);
 
-        return new ContentItemLink(itemId, metadata, children, attributes);
+        return new ContentItemLink(itemId, element.Links.GetValueOrDefault(itemId), children, attributes);
     }
 
     private HtmlNode ParseHtmlElement(
-        IElement element,
-        IRichTextElementValue elementValue,
+        IElement htmlElement,
+        RichTextElementData element,
         Func<string, object?> getLinkedItem,
         int currentDepth,
         CancellationToken cancellationToken)
     {
-        List<IRichTextBlock> children = [];
-        foreach (var childNode in element.ChildNodes)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var childBlock = ParseNode(childNode, elementValue, getLinkedItem, currentDepth + 1, cancellationToken);
-            if (childBlock is not null)
-                children.Add(childBlock);
-        }
+        var children = ParseChildren(htmlElement, element, getLinkedItem, currentDepth + 1, cancellationToken);
+        var attributes = htmlElement.Attributes.ToDictionary(a => a.Name, a => a.Value);
 
-        var attributes = element.Attributes.ToDictionary(a => a.Name, a => a.Value);
-
-        return new HtmlNode(element.TagName.ToLowerInvariant(), attributes, children);
+        return new HtmlNode(htmlElement.TagName.ToLowerInvariant(), attributes, children);
     }
 
     private bool TryGetItemId(IElement element, out Guid itemId)
@@ -174,35 +166,19 @@ internal sealed class RichTextParser(
         return false;
     }
 
-    private bool TryGetInlineImage(
-        IElement figureBlock,
-        IRichTextElementValue element,
-        out IInlineImage image)
+    private InlineImage? FindInlineImage(IElement figure, RichTextElementData element)
     {
-        var img = figureBlock.Children
-            .FirstOrDefault(child => child.TagName?.Equals("img", StringComparison.OrdinalIgnoreCase) == true);
-
-        if (img is null)
+        var img = figure.Children.FirstOrDefault(child => child.TagName == "IMG");
+        if (!Guid.TryParse(img?.GetAttribute("data-asset-id"), out var assetId))
         {
-            image = null!;
-            return false;
+            return null;
         }
 
-        var dataAssetId = img.GetAttribute("data-asset-id");
-        if (!Guid.TryParse(dataAssetId, out var assetId))
+        if (!element.Images.TryGetValue(assetId, out var image))
         {
-            image = null!;
-            return false;
+            LoggerMessages.InlineImageNotFound(logger, assetId);
         }
 
-        if (element.Images?.TryGetValue(assetId, out var inlineImage) == true)
-        {
-            image = inlineImage;
-            return true;
-        }
-
-        LoggerMessages.InlineImageNotFound(logger, assetId);
-        image = null!;
-        return false;
+        return image;
     }
 }

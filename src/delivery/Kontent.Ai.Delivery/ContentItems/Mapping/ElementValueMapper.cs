@@ -2,7 +2,6 @@ using System.Text.Json;
 using AngleSharp.Html.Parser;
 using Kontent.Ai.Delivery.ContentItems.Elements;
 using Kontent.Ai.Delivery.ContentItems.Processing;
-using Kontent.Ai.Delivery.ContentItems.RichText.Blocks;
 using Kontent.Ai.Delivery.Logging;
 using Microsoft.Extensions.Logging;
 
@@ -88,16 +87,14 @@ internal sealed class ElementValueMapper(
 
         var richTextData = RichTextElementEnvelopeReader.Read(envelope, elementCodename);
 
-        if (context.CustomAssetDomain is not null && richTextData.Images.Count > 0)
+        if (context.CustomAssetDomain is not null)
         {
-            var rewritten = new Dictionary<Guid, IInlineImage>(richTextData.Images.Count);
-            foreach (var (id, image) in richTextData.Images)
+            richTextData = richTextData with
             {
-                rewritten[id] = image is InlineImage img
-                    ? img with { Url = AssetUrlRewriter.RewriteUrl(img.Url, context.CustomAssetDomain) }
-                    : image;
-            }
-            richTextData = richTextData with { Images = rewritten };
+                Images = richTextData.Images.ToDictionary(
+                    entry => entry.Key,
+                    entry => entry.Value with { Url = AssetUrlRewriter.RewriteUrl(entry.Value.Url, context.CustomAssetDomain) })
+            };
         }
 
         return _richTextParser.Convert(richTextData, getLinkedItem, context.CancellationToken);
