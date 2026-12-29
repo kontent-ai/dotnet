@@ -32,8 +32,7 @@ internal static partial class LoggerMessages
         string identifier,
         long elapsedMs,
         HttpStatusCode statusCode,
-        string? errorMessage,
-        Exception? exception);
+        string? errorMessage);
 
     [LoggerMessage(
         EventId = LogEventIds.QueryStaleContent,

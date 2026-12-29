@@ -15,10 +15,10 @@ internal sealed class QueryLoggingHelper(ILogger logger, string queryType, strin
     {
         var level = IsMissingContent(statusCode, error) ? LogLevel.Information : LogLevel.Error;
         var elapsedMs = ElapsedMs(startTimestamp);
-        LoggerMessages.QueryFailed(logger, level, queryType, identifier, elapsedMs, statusCode, error?.Message, exception: null);
+        LoggerMessages.QueryFailed(logger, level, queryType, identifier, elapsedMs, statusCode, error?.Message);
     }
 
-    public void LogQueryCompleted(long startTimestamp, HttpStatusCode statusCode, bool cacheHit, bool hasStaleContent = false)
+    public void LogQueryCompleted(long startTimestamp, HttpStatusCode statusCode, bool cacheHit, bool hasStaleContent)
     {
         if (hasStaleContent)
             LoggerMessages.QueryStaleContent(logger, identifier);
