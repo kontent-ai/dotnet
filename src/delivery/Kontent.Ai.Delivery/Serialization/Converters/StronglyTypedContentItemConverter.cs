@@ -41,8 +41,7 @@ internal sealed class StronglyTypedContentItemConverter<TModel> : JsonConverter<
         var rawItemJson = root.Clone();
 
         // 3. Create empty instance - ContentItemMapper will populate ALL properties
-        var elements = Activator.CreateInstance<TModel>()
-            ?? throw new JsonException($"Failed to create instance of '{typeof(TModel).Name}'.");
+        var elements = Activator.CreateInstance<TModel>();
 
         return new ContentItem<TModel>
         {

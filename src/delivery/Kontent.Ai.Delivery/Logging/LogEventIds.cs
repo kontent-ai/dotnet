@@ -51,9 +51,6 @@ internal static class LogEventIds
     /// <summary>Embedded content item not found in modular_content (possibly due to depth limit).</summary>
     public const int EmbeddedContentNotFound = 1401;
 
-    /// <summary>Rich text HTML parsing failed.</summary>
-    public const int RichTextParsingFailed = 1403;
-
     /// <summary>Embedded content element missing required codename attribute.</summary>
     public const int EmbeddedContentMissingCodename = 1404;
 

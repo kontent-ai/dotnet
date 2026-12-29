@@ -12,9 +12,7 @@ internal sealed class ElementValueMapper(
     IHtmlParser htmlParser,
     ILogger<ElementValueMapper> logger)
 {
-    private readonly RichTextParser _richTextParser = new RichTextParser(
-            htmlParser ?? throw new ArgumentNullException(nameof(htmlParser)),
-            logger);
+    private readonly RichTextParser _richTextParser = new(htmlParser, logger);
 
     public object? MapElement(
         PropertyMappingInfo prop,
@@ -22,14 +20,10 @@ internal sealed class ElementValueMapper(
         Func<string, object?> getLinkedItem,
         MappingContext context)
     {
-        ArgumentNullException.ThrowIfNull(prop);
-        ArgumentNullException.ThrowIfNull(getLinkedItem);
-        ArgumentNullException.ThrowIfNull(context);
-
         switch (prop.MapKind)
         {
             case ElementMappingKind.RichText:
-                return MapRichText(prop.ElementCodename, envelope, getLinkedItem, context);
+                return MapRichText(envelope, getLinkedItem, context);
             case ElementMappingKind.Assets:
                 return MapAssets(envelope, context.DefaultRenditionPreset, context.CustomAssetDomain);
             case ElementMappingKind.Taxonomy:
@@ -75,7 +69,6 @@ internal sealed class ElementValueMapper(
     }
 
     private IRichTextContent? MapRichText(
-        string elementCodename,
         JsonElement envelope,
         Func<string, object?> getLinkedItem,
         MappingContext context)
@@ -85,7 +78,7 @@ internal sealed class ElementValueMapper(
             return null;
         }
 
-        var richTextData = RichTextElementEnvelopeReader.Read(envelope, elementCodename);
+        var richTextData = RichTextElementEnvelopeReader.Read(envelope);
 
         if (context.CustomAssetDomain is not null)
         {

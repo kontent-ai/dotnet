@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.Extensions.Primitives;
 
 namespace Kontent.Ai.Urls.ImageTransformation;
 
@@ -23,7 +22,7 @@ public sealed class ImageUrlBuilder(Uri assetUrl)
         { IsAbsoluteUri: true } when assetUrl.Scheme is "http" or "https" => assetUrl,
         _ => throw new ArgumentException("The asset URL must be an absolute http or https URL.", nameof(assetUrl)),
     };
-    private readonly Dictionary<string, StringValues> _queryParameters = [];
+    private readonly Dictionary<string, string> _queryParameters = [];
 
     /// <summary>
     /// The asset URL's own query merged with the transformations, the latter winning on a shared key.
@@ -38,12 +37,12 @@ public sealed class ImageUrlBuilder(Uri assetUrl)
     {
         get
         {
-            var merged = new Dictionary<string, StringValues>(StringComparer.OrdinalIgnoreCase);
+            var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var pair in _assetUrl.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
             {
                 var separator = pair.IndexOf('=');
-                merged[separator < 0 ? pair : pair[..separator]] = separator < 0 ? StringValues.Empty : pair[(separator + 1)..];
+                merged[separator < 0 ? pair : pair[..separator]] = separator < 0 ? "" : pair[(separator + 1)..];
             }
 
             foreach (var (key, value) in _queryParameters)

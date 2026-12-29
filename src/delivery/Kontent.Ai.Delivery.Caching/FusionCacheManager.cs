@@ -114,9 +114,6 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         string? environmentId = null,
         ILogger<FusionCache>? fusionCacheLogger = null)
     {
-        ArgumentNullException.ThrowIfNull(memoryCache);
-        ArgumentNullException.ThrowIfNull(cacheOptions);
-
         var keyPrefix = ComposeKeyPrefix(cacheOptions.KeyPrefix, environmentId);
 
         var fusionCacheOptions = new FusionCacheOptions
@@ -163,9 +160,6 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         string? environmentId = null,
         ILogger<FusionCache>? fusionCacheLogger = null)
     {
-        ArgumentNullException.ThrowIfNull(distributedCache);
-        ArgumentNullException.ThrowIfNull(cacheOptions);
-
         var keyPrefix = ComposeKeyPrefix(cacheOptions.KeyPrefix, environmentId);
 
         var fusionCacheOptions = new FusionCacheOptions

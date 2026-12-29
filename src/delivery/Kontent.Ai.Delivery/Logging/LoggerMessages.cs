@@ -105,12 +105,6 @@ internal static partial class LoggerMessages
     public static partial void EmbeddedContentNotFound(ILogger logger, string codename);
 
     [LoggerMessage(
-        EventId = LogEventIds.RichTextParsingFailed,
-        Level = LogLevel.Error,
-        Message = "Rich text parsing failed: HTML document body is null for element '{ElementCodename}'")]
-    public static partial void RichTextParsingFailed(ILogger logger, string elementCodename);
-
-    [LoggerMessage(
         EventId = LogEventIds.EmbeddedContentMissingCodename,
         Level = LogLevel.Error,
         Message = "Embedded content element missing 'data-codename' attribute in rich text")]

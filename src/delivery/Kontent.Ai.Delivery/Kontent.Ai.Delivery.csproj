@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Company>Kontent s.r.o.</Company>
     <Description>Kontent.ai Delivery SDK</Description>
-    <PackageTags>kontent-ai;mvc;aspnet;aspnetmvc</PackageTags>
+    <PackageTags>kontent-ai;kontent;sdk;delivery-api;cms;headless-cms</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

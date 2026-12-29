@@ -21,11 +21,6 @@ internal sealed record EnumItemsParams
     public string? ExcludeElements { get; init; }
 
     /// <summary>
-    /// The depth of linked items to retrieve. If not specified, the default depth is 1.
-    /// </summary>
-    public int? Depth { get; init; }
-
-    /// <summary>
     /// Orders the items by the specified field in ascending or descending order.
     /// By default, the items are ordered alphabetically by codename.
     /// </summary>

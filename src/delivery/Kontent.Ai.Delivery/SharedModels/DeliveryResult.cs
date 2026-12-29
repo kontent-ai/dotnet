@@ -136,8 +136,6 @@ internal static class DeliveryResult
         IDeliveryResult<TIn> source,
         IReadOnlyList<string>? dependencyKeys = null)
     {
-        ArgumentNullException.ThrowIfNull(source);
-
         return Success(
             value,
             source.RequestUrl ?? string.Empty,
@@ -180,8 +178,6 @@ internal static class DeliveryResult
     /// </summary>
     public static IDeliveryResult<TOut> FailureFrom<TOut, TIn>(IDeliveryResult<TIn> source)
     {
-        ArgumentNullException.ThrowIfNull(source);
-
         return Failure<TOut>(
             source.RequestUrl ?? string.Empty,
             source.StatusCode,

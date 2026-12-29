@@ -27,8 +27,6 @@ internal sealed class ContentDeserializer(JsonSerializerOptions options)
     /// <param name="modelType">The model type (any POCO or <see cref="IDynamicElements"/>).</param>
     public IContentItem Deserialize(JsonElement json, Type modelType)
     {
-        ArgumentNullException.ThrowIfNull(modelType);
-
         var contentItemType = _contentItemTypes.GetOrAdd(modelType,
             static t => typeof(ContentItem<>).MakeGenericType(t));
 

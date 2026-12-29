@@ -90,5 +90,5 @@ public class RichTextParserTests
     }
 
     private static RichTextElementData CreateElement(string value) =>
-        new("body", value, new Dictionary<Guid, InlineImage>(), new Dictionary<Guid, IContentLink>());
+        new(value, new Dictionary<Guid, InlineImage>(), new Dictionary<Guid, IContentLink>());
 }

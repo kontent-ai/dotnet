@@ -65,7 +65,6 @@
     <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Primitives" Version="10.0.16" />
     <PackageVersion Include="NodaTime" Version="3.3.7" />
     <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache" Version="2.10.0" />

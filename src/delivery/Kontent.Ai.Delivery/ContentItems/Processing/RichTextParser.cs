@@ -30,13 +30,8 @@ internal sealed class RichTextParser(
 
         using var document = parser.ParseDocument(element.Value);
 
-        if (document.Body is null)
-        {
-            LoggerMessages.RichTextParsingFailed(logger, element.Codename);
-            throw new InvalidOperationException("Failed to parse rich text HTML: document body is null.");
-        }
-
-        return new RichTextContent(ParseChildren(document.Body, element, getLinkedItem, depth: 0, cancellationToken));
+        // Body is never null for a parsed document, an empty one included.
+        return new RichTextContent(ParseChildren(document.Body!, element, getLinkedItem, depth: 0, cancellationToken));
     }
 
     private List<IRichTextBlock> ParseChildren(
