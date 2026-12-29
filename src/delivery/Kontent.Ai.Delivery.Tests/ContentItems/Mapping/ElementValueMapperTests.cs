@@ -6,6 +6,7 @@ using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
 using Kontent.Ai.Delivery.Logging;
+using Kontent.Ai.Delivery.SharedModels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -13,6 +14,21 @@ namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 
 public sealed class ElementValueMapperTests
 {
+    [Theory]
+    [InlineData("""{ "value": "2024-01-01T00:00:00Z", "display_timezone": null }""", null)]
+    [InlineData("""{ "value": "2024-01-01T00:00:00Z" }""", null)]
+    [InlineData("""{ "value": "2024-01-01T00:00:00Z", "display_timezone": "Europe/Prague" }""", "Europe/Prague")]
+    public void ElementValueMapper_MapDateTime_DisplayTimezoneIsNullWhenUnset(string envelope, string? expected)
+    {
+        var property = Assert.Single(PropertyMappingInfo.CreateMappings(typeof(DateTimeModel)));
+        using var doc = JsonDocument.Parse(envelope);
+
+        var value = CreateMapper(new CollectingLogger<ElementValueMapper>())
+            .MapElement(property, doc.RootElement, _ => null, new MappingContext());
+
+        Assert.Equal(expected, Assert.IsType<DateTimeContent>(value).DisplayTimezone);
+    }
+
     [Fact]
     public void ElementValueMapper_MapSimpleValue_DeserializationFailure_SkipsValue()
     {
@@ -84,6 +100,12 @@ public sealed class ElementValueMapperTests
             jsonOptions,
             new HtmlParser(),
             logger ?? NullLogger<ElementValueMapper>.Instance);
+    }
+
+    private sealed class DateTimeModel
+    {
+        [JsonPropertyName("date")]
+        public IDateTimeContent? Date { get; set; }
     }
 
     private sealed class SimpleModel
