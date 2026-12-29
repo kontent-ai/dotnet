@@ -23,7 +23,7 @@
     {
       "ruleId": "SW004",
       "pattern": "**/Caching/HybridCacheManagerTests.cs",
-      "justification": "One test waits once past the eager-refresh threshold, then polls for the background refresh to remove the distributed copy. FusionCache reads the system clock and the manager exposes no clock to replace."
+      "justification": "One test waits once past the eager-refresh threshold, then polls for the background refresh to remove the distributed copy. The purge test waits once past an entry's lifetime, because only an expired entry shows the defect it covers. FusionCache reads the system clock and the manager exposes no clock to replace."
     },
     {
       "ruleId": "SW004",
