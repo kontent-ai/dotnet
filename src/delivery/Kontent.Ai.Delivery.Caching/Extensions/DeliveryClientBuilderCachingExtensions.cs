@@ -94,23 +94,23 @@ public static class DeliveryClientBuilderCachingExtensions
         return RegisterCacheManager(builder, sp => FusionCacheManager.CreateMemory(
             sp.GetRequiredService<IMemoryCache>(),
             cacheOptionsFactory(sp),
-            sp.GetService<ILogger<FusionCacheManager>>(),
+            sp.GetRequiredService<ILogger<FusionCacheManager>>(),
             EnvironmentIdOf(sp, builder.Name),
-            sp.GetService<ILogger<FusionCache>>()));
+            sp.GetRequiredService<ILogger<FusionCache>>()));
     }
 
     private static IDeliveryClientBuilder UseHybridCacheCore(IDeliveryClientBuilder builder, Func<IServiceProvider, DeliveryCacheOptions> cacheOptionsFactory)
         => RegisterCacheManager(builder, sp => FusionCacheManager.CreateHybrid(
             sp.GetRequiredService<IDistributedCache>(),
             cacheOptionsFactory(sp),
-            logger: sp.GetService<ILogger<FusionCacheManager>>(),
+            logger: sp.GetRequiredService<ILogger<FusionCacheManager>>(),
             // Registered by the consumer the usual FusionCache way, e.g.
             // services.AddFusionCacheStackExchangeRedisBackplane(...).
             backplane: sp.GetService<IFusionCacheBackplane>(),
             environmentId: EnvironmentIdOf(sp, builder.Name),
             // FusionCache's own diagnostics: a distributed cache it worked around, a backplane publish
             // that failed, a background refresh that threw. Without it those are silent.
-            fusionCacheLogger: sp.GetService<ILogger<FusionCache>>()));
+            fusionCacheLogger: sp.GetRequiredService<ILogger<FusionCache>>()));
 
     private static IDeliveryClientBuilder RegisterCacheManager(IDeliveryClientBuilder builder, Func<IServiceProvider, IDeliveryCacheManager> createCacheManager)
     {

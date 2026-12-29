@@ -15,9 +15,9 @@ internal sealed class ItemsQuery<TModel>(
     ContentDeserializer contentDeserializer,
     ITypeProvider typeProvider,
     QueryCache? cache,
-    string? defaultRenditionPreset = null,
-    Uri? customAssetDomain = null,
-    ILogger? logger = null) : IItemsQuery<TModel>, ICacheExpirationConfigurable
+    string? defaultRenditionPreset,
+    Uri? customAssetDomain,
+    ILogger logger) : IItemsQuery<TModel>, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Items", "list", logger, cache);
     private readonly List<KeyValuePair<string, string>> _serializedFilters = [];

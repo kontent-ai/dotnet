@@ -191,8 +191,7 @@ includes the environment ID to isolate environments sharing one Redis instance.
 `LogEventIds.cs` grouped by area. Some failures the SDK works around rather than surfaces - an embedded
 item the response does not carry, an error body it could not parse - are logged at Debug under
 `Kontent.Ai.Delivery`, so a production investigation can turn them on without a code change.
-FusionCache's own diagnostics go under its category when the application's logger factory is
-registered.
+FusionCache's own diagnostics go under its category.
 
 ## Tests
 

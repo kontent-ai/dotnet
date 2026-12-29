@@ -14,9 +14,9 @@ internal sealed class ItemQuery<TModel>(
     ContentItemMapper contentItemMapper,
     ContentDeserializer contentDeserializer,
     QueryCache? cache,
-    string? defaultRenditionPreset = null,
-    Uri? customAssetDomain = null,
-    ILogger? logger = null) : IItemQuery<TModel>, ICacheExpirationConfigurable
+    string? defaultRenditionPreset,
+    Uri? customAssetDomain,
+    ILogger logger) : IItemQuery<TModel>, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Item", codename, logger, cache);
     private SingleItemParams _params = new();

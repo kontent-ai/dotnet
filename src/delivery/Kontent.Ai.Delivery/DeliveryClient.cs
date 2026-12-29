@@ -19,7 +19,7 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     private readonly ContentDeserializer _contentDeserializer;
     private readonly ITypeProvider _typeProvider;
     private readonly QueryCache? _cache;
-    private readonly ILogger<DeliveryClient>? _logger;
+    private readonly ILogger<DeliveryClient> _logger;
     private readonly IOptionsAccessor<DeliveryOptions>? _optionsAccessor;
     private readonly OwnedResources _ownedResources;
 
@@ -30,8 +30,8 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     /// <param name="contentItemMapper">The content item mapper for element hydration.</param>
     /// <param name="contentDeserializer">The content deserializer for JSON to object conversion.</param>
     /// <param name="typeProvider">The type provider for content type to CLR type mapping.</param>
-    /// <param name="cache">Optional cache for this client.</param>
-    /// <param name="logger">Optional logger for diagnostic output.</param>
+    /// <param name="cache">Cache for this client, or <c>null</c> when it caches nothing.</param>
+    /// <param name="logger">Logger for diagnostic output.</param>
     /// <param name="optionsAccessor">Provides the effective <see cref="DeliveryOptions"/> at runtime (monitor- or snapshot-backed).</param>
     /// <param name="ownedResources">
     /// Resources whose lifetime this client is responsible for, or <c>null</c> when something else owns them.
@@ -44,8 +44,8 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
         ContentItemMapper contentItemMapper,
         ContentDeserializer contentDeserializer,
         ITypeProvider typeProvider,
-        QueryCache? cache = null,
-        ILogger<DeliveryClient>? logger = null,
+        QueryCache? cache,
+        ILogger<DeliveryClient> logger,
         IOptionsAccessor<DeliveryOptions>? optionsAccessor = null,
         IDisposable? ownedResources = null)
     {

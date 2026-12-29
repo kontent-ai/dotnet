@@ -8,7 +8,7 @@ internal sealed class TypeElementQuery(
     IDeliveryApi api,
     string contentTypeCodename,
     string elementCodename,
-    ILogger? logger = null) : ITypeElementQuery
+    ILogger logger) : ITypeElementQuery
 {
     private readonly QueryExecutor _executor = new("TypeElement", $"{contentTypeCodename}/{elementCodename}", logger);
     private bool _waitForLoadingNewContent;

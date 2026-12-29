@@ -144,8 +144,7 @@ public static partial class ServiceCollectionExtensions
         // Resolve keyed cache manager for this client (registered via the caching package's Use… methods)
         var cacheManager = sp.GetKeyedService<IDeliveryCacheManager>(clientName);
 
-        // Resolve logger (optional - will be null if no logging is configured)
-        var logger = sp.GetService<ILogger<DeliveryClient>>();
+        var logger = sp.GetRequiredService<ILogger<DeliveryClient>>();
 
         return new DeliveryClient(
             deliveryApi,

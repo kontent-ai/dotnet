@@ -2,6 +2,7 @@ using System.Net;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Refit;
 
 namespace Kontent.Ai.Delivery.Tests.Extensions;
@@ -14,7 +15,7 @@ public class RefitApiResponseExtensionsTests
         using var httpResponse = CreateHttpResponse(HttpStatusCode.OK, "test content");
         using var apiResponse = new ApiResponse<string>(httpResponse, "test content", new RefitSettings());
 
-        var result = apiResponse.ToDeliveryResult();
+        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.True(result.IsSuccess);
         Assert.Equal("test content", result.Value);
@@ -27,7 +28,7 @@ public class RefitApiResponseExtensionsTests
         // Successful status but null content triggers the failure path with no ApiException
         using var apiResponse = new ApiResponse<string>(httpResponse, null, new RefitSettings());
 
-        var result = apiResponse.ToDeliveryResult();
+        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.False(result.IsSuccess);
         Assert.NotNull(result.Error);
@@ -43,7 +44,7 @@ public class RefitApiResponseExtensionsTests
         var apiException = await ApiException.Create(requestMessage, HttpMethod.Get, httpResponse, settings);
         using var failedResponse = new ApiResponse<string>(httpResponse, null, settings, apiException);
 
-        var result = failedResponse.ToDeliveryResult();
+        var result = failedResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.False(result.IsSuccess);
         Assert.Equal("not found", result.Error?.Message);
@@ -57,7 +58,7 @@ public class RefitApiResponseExtensionsTests
         httpResponse.Headers.TryAddWithoutValidation("X-Stale-Content", "1");
         using var apiResponse = new ApiResponse<string>(httpResponse, "content", new RefitSettings());
 
-        var result = apiResponse.ToDeliveryResult();
+        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.True(result.HasStaleContent);
     }
@@ -69,7 +70,7 @@ public class RefitApiResponseExtensionsTests
         httpResponse.Headers.TryAddWithoutValidation("X-Cache", "HIT");
         using var apiResponse = new ApiResponse<string>(httpResponse, "content", new RefitSettings());
 
-        var result = apiResponse.ToDeliveryResult();
+        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.Equal(ResponseSource.Cdn, result.ResponseSource);
     }
@@ -80,7 +81,7 @@ public class RefitApiResponseExtensionsTests
         using var httpResponse = CreateHttpResponse(HttpStatusCode.OK, "content");
         using var apiResponse = new ApiResponse<string>(httpResponse, "content", new RefitSettings());
 
-        var result = apiResponse.ToDeliveryResult();
+        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.Equal(ResponseSource.Origin, result.ResponseSource);
     }
@@ -96,7 +97,7 @@ public class RefitApiResponseExtensionsTests
         var apiException = await ApiException.Create(requestMessage, HttpMethod.Get, httpResponse, new RefitSettings());
         using var failedResponse = new ApiResponse<string>(httpResponse, null, new RefitSettings(), apiException);
 
-        var result = failedResponse.ToDeliveryResult();
+        var result = failedResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.False(result.IsSuccess);
         Assert.NotNull(result.Error);
@@ -122,7 +123,7 @@ public class RefitApiResponseExtensionsTests
         using var apiResponse = CreateTransportFailure(
             new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException()));
 
-        var result = apiResponse.ToDeliveryResult();
+        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.False(result.IsSuccess);
         Assert.IsType<TaskCanceledException>(result.Error?.Exception?.InnerException);
@@ -133,7 +134,7 @@ public class RefitApiResponseExtensionsTests
     {
         using var apiResponse = CreateTransportFailure(new HttpRequestException("No such host is known."));
 
-        var result = apiResponse.ToDeliveryResult();
+        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.False(result.IsSuccess);
         Assert.NotNull(result.Error);
@@ -150,7 +151,7 @@ public class RefitApiResponseExtensionsTests
         httpResponse.Headers.TryAddWithoutValidation("X-Stale-Content", "1");
         var apiResponse = new ApiResponse<string>(httpResponse, "payload", new RefitSettings());
 
-        var result = apiResponse.ToDeliveryResult();
+        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.True(content.Disposed);
         // Headers survive disposal, which is what lets the result keep carrying them.
@@ -174,7 +175,7 @@ public class RefitApiResponseExtensionsTests
             new ApiRequestException("request failed", new HttpRequestMessage(), HttpMethod.Get, settings,
                 new HttpRequestException("No such host is known.")));
 
-        apiResponse.ToDeliveryResult();
+        apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.True(content.Disposed);
     }

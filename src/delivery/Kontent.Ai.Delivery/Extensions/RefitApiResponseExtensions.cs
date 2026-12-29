@@ -23,9 +23,9 @@ internal static class RefitApiResponseExtensions
     /// </summary>
     /// <typeparam name="T">The type of the response content.</typeparam>
     /// <param name="apiResponse">The Refit API response.</param>
-    /// <param name="logger">Optional logger for diagnostic messages.</param>
+    /// <param name="logger">Logger for diagnostic messages.</param>
     /// <returns>A delivery result containing the response data or errors.</returns>
-    public static IDeliveryResult<T> ToDeliveryResult<T>(this IApiResponse<T> apiResponse, ILogger? logger = null)
+    public static IDeliveryResult<T> ToDeliveryResult<T>(this IApiResponse<T> apiResponse, ILogger logger)
     {
         using (apiResponse)
         {
@@ -52,14 +52,12 @@ internal static class RefitApiResponseExtensions
         Exception = exception,
     };
 
-    private static Error BuildError(ApiExceptionBase? error, string url, HttpStatusCode status, ILogger? logger)
+    private static Error BuildError(ApiExceptionBase? error, string url, HttpStatusCode status, ILogger logger)
     {
         var parsed = RefitErrorParsing.Parse<Error>(
             error,
-            logger is null
-                ? null
-                : parseException => LoggerMessages.ApiErrorParsingFailed(
-                    logger, url, status, (error as ApiException)?.Content?.Length ?? 0, parseException));
+            parseException => LoggerMessages.ApiErrorParsingFailed(
+                logger, url, status, (error as ApiException)?.Content?.Length ?? 0, parseException));
 
         return parsed switch
         {

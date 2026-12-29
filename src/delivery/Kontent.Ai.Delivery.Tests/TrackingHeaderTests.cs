@@ -107,18 +107,12 @@ public class TrackingHeaderTests
     }
 
     [Fact]
-    public void GetSdkVersion_ReturnsNonEmptyString()
+    public void AddSdkTrackingHeader_DoesNotContainBuildMetadata()
     {
-        var version = HttpRequestHeadersExtensions.GetSdkVersion();
+        using var request = new HttpRequestMessage();
 
-        Assert.False(string.IsNullOrEmpty(version));
-    }
+        request.Headers.AddSdkTrackingHeader();
 
-    [Fact]
-    public void GetSdkVersion_DoesNotContainBuildMetadata()
-    {
-        var header = HttpRequestHeadersExtensions.GetSdkVersion();
-
-        Assert.DoesNotContain('+', header);
+        Assert.DoesNotContain('+', Assert.Single(request.Headers.GetValues("X-KC-SDKID")));
     }
 }

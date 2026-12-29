@@ -9,9 +9,9 @@ internal sealed class DynamicEnumerateItemsQuery(
     IDeliveryApi api,
     ContentItemMapper contentItemMapper,
     ITypeProvider typeProvider,
-    string? defaultRenditionPreset = null,
-    Uri? customAssetDomain = null,
-    ILogger? logger = null) : IDynamicEnumerateItemsQuery
+    string? defaultRenditionPreset,
+    Uri? customAssetDomain,
+    ILogger logger) : IDynamicEnumerateItemsQuery
 {
     private readonly EnumerateItemsQuery<IDynamicElements> _inner = new(
         api,
@@ -101,14 +101,15 @@ internal sealed class DynamicEnumerateItemsQuery(
     }
 
     public DeliveryEnumeration<IContentItem> EnumerateAsync(CancellationToken cancellationToken = default) =>
-        LoggedDeliveryEnumeration.Create<IContentItem, IDeliveryItemsFeedResponse>(
-            "ItemsFeed",
-            logger,
-            () => _inner.StartWalk<IDeliveryItemsFeedResponse>(ConvertPage),
-            static response => new DeliveryPage<IContentItem>
-            {
-                Items = response.Items,
-                ContinuationToken = response.ContinuationToken,
-            },
+        new(
+            (continuationToken, walkToken) => DeliveryEnumeration<IContentItem>.Walk(
+                continuationToken,
+                _inner.StartWalk<IDeliveryItemsFeedResponse>(ConvertPage),
+                static response => new DeliveryPage<IContentItem>
+                {
+                    Items = response.Items,
+                    ContinuationToken = response.ContinuationToken,
+                },
+                walkToken),
             cancellationToken);
 }

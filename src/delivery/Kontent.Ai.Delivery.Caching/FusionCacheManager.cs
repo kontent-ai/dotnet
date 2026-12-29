@@ -4,6 +4,7 @@ using Kontent.Ai.Delivery.Logging;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ZiggyCreatures.Caching.Fusion;
 using ZiggyCreatures.Caching.Fusion.Events;
@@ -22,7 +23,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
     private readonly CacheStorageMode _storageMode;
     private readonly TimeSpan _maxExpiration;
     private readonly string _keyPrefix;
-    private readonly ILogger? _logger;
+    private readonly ILogger _logger;
     private readonly FusionCacheEntryOptions _baseWriteOptions;
     private readonly FusionCacheEntryOptions _invalidationOptions;
 
@@ -76,7 +77,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         _storageMode = storageMode;
         _maxExpiration = invalidationOptions.Duration - baseWriteOptions.JitterMaxDuration;
         _keyPrefix = keyPrefix;
-        _logger = logger;
+        _logger = logger ?? NullLogger.Instance;
         _baseWriteOptions = baseWriteOptions;
         _invalidationOptions = invalidationOptions;
 
@@ -454,7 +455,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
             .Select(k => k.Trim().ToLowerInvariant())
             .ToArray();
 
-        if (_logger is not null && validKeys.Length > 0)
+        if (validKeys.Length > 0)
             LoggerMessages.CacheInvalidateStarting(_logger, validKeys.Length);
 
         var failed = false;
@@ -474,7 +475,7 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
                 {
                     skipped = true;
                 }
-                else if (_logger is not null)
+                else
                 {
                     LoggerMessages.CacheInvalidateCompleted(_logger, dependencyKey);
                 }
@@ -486,12 +487,11 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
             catch (Exception ex)
             {
                 failed = true;
-                if (_logger is not null)
-                    LoggerMessages.CacheInvalidationFailed(_logger, ex);
+                LoggerMessages.CacheInvalidationFailed(_logger, ex);
             }
         }
 
-        if (skipped && _logger is not null)
+        if (skipped)
             LoggerMessages.CacheInvalidationNotDistributed(_logger, validKeys.Length);
 
         return !failed && !skipped;
@@ -516,16 +516,14 @@ internal sealed class FusionCacheManager : IDeliveryCacheManager, IDeliveryCache
         }
         catch (Exception ex)
         {
-            if (_logger is not null)
-                LoggerMessages.CachePurgeFailed(_logger, ex);
+            LoggerMessages.CachePurgeFailed(_logger, ex);
             return false;
         }
 
         // An open breaker skips the write without throwing, even with strict entry options.
         if (_distributedCircuitOpen || _backplaneCircuitOpen)
         {
-            if (_logger is not null)
-                LoggerMessages.CachePurgeNotDistributed(_logger);
+            LoggerMessages.CachePurgeNotDistributed(_logger);
             return false;
         }
 

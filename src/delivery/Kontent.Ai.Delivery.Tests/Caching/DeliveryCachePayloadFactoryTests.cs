@@ -3,6 +3,7 @@ using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.SharedModels;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kontent.Ai.Delivery.Tests.Caching;
 
@@ -162,7 +163,7 @@ public class CachePayloadTests
         };
 
         var exception = Assert.Throws<InvalidOperationException>(
-            () => CachePayloadHelper.ParseModularContent(modularContentJson));
+            () => CachePayloadHelper.ParseModularContent(modularContentJson, NullLogger.Instance));
         Assert.Contains("malformed", exception.Message, StringComparison.Ordinal);
     }
 

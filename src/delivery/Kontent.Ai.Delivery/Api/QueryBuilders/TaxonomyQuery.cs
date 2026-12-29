@@ -10,7 +10,7 @@ internal sealed class TaxonomyQuery(
     IDeliveryApi api,
     string codename,
     QueryCache? cache,
-    ILogger? logger = null) : ITaxonomyQuery, ICacheExpirationConfigurable
+    ILogger logger) : ITaxonomyQuery, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Taxonomy", codename, logger, cache);
     private bool _waitForLoadingNewContent;

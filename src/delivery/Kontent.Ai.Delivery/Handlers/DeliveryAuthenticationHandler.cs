@@ -1,16 +1,12 @@
 using System.Net.Http.Headers;
 using Kontent.Ai.Common;
-using Kontent.Ai.Delivery.Logging;
-using Microsoft.Extensions.Logging;
 
 namespace Kontent.Ai.Delivery.Handlers;
 
 /// <summary>
 /// Sends the SDK's own requests to the configured endpoint and environment, with the API key.
 /// </summary>
-internal sealed class DeliveryAuthenticationHandler(
-    IOptionsAccessor<DeliveryOptions> optionsAccessor,
-    ILogger<DeliveryAuthenticationHandler>? logger = null) : DelegatingHandler
+internal sealed class DeliveryAuthenticationHandler(IOptionsAccessor<DeliveryOptions> optionsAccessor) : DelegatingHandler
 {
     internal const string CachedOptionsName = "Kontent.Ai.Delivery.CachedOptions";
     private static readonly HttpRequestOptionsKey<DeliveryOptions> CachedOptions = new(CachedOptionsName);
@@ -29,30 +25,18 @@ internal sealed class DeliveryAuthenticationHandler(
         }
 
         var apiKey = options?.GetApiKey();
-        if (options is null || string.IsNullOrWhiteSpace(apiKey))
-        {
-            request.Headers.Authorization = null;
-            if (logger is not null)
-                LoggerMessages.HttpAuthCleared(logger);
-        }
-        else
-        {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            if (logger is not null)
-                LoggerMessages.HttpAuthSet(logger, options.UsePreviewApi ? "Preview" : "SecureAccess", options.EnvironmentId);
-        }
+        request.Headers.Authorization = string.IsNullOrWhiteSpace(apiKey) ? null : new AuthenticationHeaderValue("Bearer", apiKey);
 
         return base.SendAsync(request, cancellationToken);
     }
 
-    private void SetTarget(HttpRequestMessage request, DeliveryOptions options)
+    private static void SetTarget(HttpRequestMessage request, DeliveryOptions options)
     {
         // Every attempt starts from the URI Refit built. The request's own URI holds the previous attempt's
         // endpoint and environment, or the target of a redirect.
-        var previousUri = request.RequestUri!;
         if (!request.Options.TryGetValue(RefitUri, out var refitUri))
         {
-            refitUri = previousUri;
+            refitUri = request.RequestUri!;
             request.Options.Set(RefitUri, refitUri);
         }
 
@@ -68,13 +52,5 @@ internal sealed class DeliveryAuthenticationHandler(
             Path = injectEnvironment ? environmentPrefix + path : path,
             Query = refitUri.Query
         }.Uri;
-
-        if (logger is null || request.RequestUri == previousUri)
-            return;
-
-        if (!previousUri.Host.Equals(endpoint.Host, StringComparison.OrdinalIgnoreCase))
-            LoggerMessages.HttpEndpointRewritten(logger, previousUri.Host, endpoint.Host);
-        if (injectEnvironment)
-            LoggerMessages.HttpEnvironmentIdInjected(logger, options.EnvironmentId);
     }
 }

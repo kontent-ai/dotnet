@@ -9,7 +9,7 @@ namespace Kontent.Ai.Delivery.ContentItems.Processing;
 
 internal sealed class RichTextParser(
     IHtmlParser parser,
-    ILogger? logger = null)
+    ILogger logger)
 {
     /// <summary>
     /// Maximum depth for recursive rich text parsing to prevent stack overflow on deeply nested content.
@@ -31,10 +31,7 @@ internal sealed class RichTextParser(
 
         if (document.Body is null)
         {
-            if (logger is not null)
-            {
-                LoggerMessages.RichTextParsingFailed(logger, element.Codename);
-            }
+            LoggerMessages.RichTextParsingFailed(logger, element.Codename);
             throw new InvalidOperationException("Failed to parse rich text HTML: document body is null.");
         }
 
@@ -60,10 +57,7 @@ internal sealed class RichTextParser(
         // Guard against excessive recursion depth to prevent stack overflow
         if (currentDepth > MaxParsingDepth)
         {
-            if (logger is not null)
-            {
-                LoggerMessages.RichTextMaxDepthExceeded(logger, MaxParsingDepth);
-            }
+            LoggerMessages.RichTextMaxDepthExceeded(logger, MaxParsingDepth);
             return null;
         }
 
@@ -97,10 +91,7 @@ internal sealed class RichTextParser(
         var codename = element.GetAttribute("data-codename");
         if (string.IsNullOrEmpty(codename))
         {
-            if (logger is not null)
-            {
-                LoggerMessages.EmbeddedContentMissingCodename(logger);
-            }
+            LoggerMessages.EmbeddedContentMissingCodename(logger);
             throw new InvalidOperationException(
                 "Embedded item/component is missing required 'data-codename' attribute. " +
                 $"Element HTML: {element.OuterHtml}");
@@ -113,10 +104,7 @@ internal sealed class RichTextParser(
         // Null blocks are filtered out by the caller
         if (contentItem is not IEmbeddedContent embeddedContent)
         {
-            if (logger is not null)
-            {
-                LoggerMessages.EmbeddedContentNotFound(logger, codename);
-            }
+            LoggerMessages.EmbeddedContentNotFound(logger, codename);
             return null;
         }
 
@@ -179,7 +167,7 @@ internal sealed class RichTextParser(
             return true;
         }
 
-        if (!string.IsNullOrEmpty(dataItemId) && logger is not null)
+        if (!string.IsNullOrEmpty(dataItemId))
         {
             LoggerMessages.RichTextLinkIdParsingFailed(logger, dataItemId);
         }
@@ -213,10 +201,7 @@ internal sealed class RichTextParser(
             return true;
         }
 
-        if (logger is not null)
-        {
-            LoggerMessages.InlineImageNotFound(logger, assetId);
-        }
+        LoggerMessages.InlineImageNotFound(logger, assetId);
         image = null!;
         return false;
     }

@@ -9,19 +9,10 @@ namespace Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
 /// Eliminates logging boilerplate across query builders by capturing
 /// the two parameters that vary (queryType, identifier).
 /// </summary>
-internal sealed class QueryLoggingHelper(ILogger? logger, string queryType, string identifier)
+internal sealed class QueryLoggingHelper(ILogger logger, string queryType, string identifier)
 {
-    public void LogQueryStarting()
-    {
-        if (logger is not null)
-            LoggerMessages.QueryStarting(logger, queryType, identifier);
-    }
-
     public void LogQueryFailed(long startTimestamp, HttpStatusCode statusCode, IError? error)
     {
-        if (logger is null)
-            return;
-
         var level = IsMissingContent(statusCode, error) ? LogLevel.Information : LogLevel.Error;
         var elapsedMs = ElapsedMs(startTimestamp);
         LoggerMessages.QueryFailed(logger, level, queryType, identifier, elapsedMs, statusCode, error?.Message, exception: null);
@@ -29,8 +20,6 @@ internal sealed class QueryLoggingHelper(ILogger? logger, string queryType, stri
 
     public void LogQueryCompleted(long startTimestamp, HttpStatusCode statusCode, bool cacheHit, bool hasStaleContent = false)
     {
-        if (logger is null)
-            return;
         if (hasStaleContent)
             LoggerMessages.QueryStaleContent(logger, identifier);
         var elapsedMs = ElapsedMs(startTimestamp);

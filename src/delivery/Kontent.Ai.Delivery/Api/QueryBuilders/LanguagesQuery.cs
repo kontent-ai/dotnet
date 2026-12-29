@@ -7,7 +7,7 @@ namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 /// <inheritdoc cref="ILanguagesQuery"/>
 internal sealed class LanguagesQuery(
     IDeliveryApi api,
-    ILogger? logger = null) : ILanguagesQuery
+    ILogger logger) : ILanguagesQuery
 {
     private readonly QueryExecutor _executor = new("Languages", "list", logger);
     private LanguagesParams _params = new();

@@ -11,7 +11,7 @@ namespace Kontent.Ai.Delivery.ContentItems.Mapping;
 internal sealed class ElementValueMapper(
     JsonSerializerOptions jsonOptions,
     IHtmlParser htmlParser,
-    ILogger<ElementValueMapper>? logger = null)
+    ILogger<ElementValueMapper> logger)
 {
     private readonly RichTextParser _richTextParser = new RichTextParser(
             htmlParser ?? throw new ArgumentNullException(nameof(htmlParser)),
@@ -49,10 +49,7 @@ internal sealed class ElementValueMapper(
     {
         if (!envelope.TryGetProperty("value", out var valueElement))
         {
-            if (logger is not null)
-            {
-                LoggerMessages.ElementMappingSkipped(logger, prop.ElementCodename, "value");
-            }
+            LoggerMessages.ElementMappingSkipped(logger, prop.ElementCodename, "value");
             return null;
         }
 
@@ -69,14 +66,11 @@ internal sealed class ElementValueMapper(
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
-            if (logger is not null)
-            {
-                LoggerMessages.PropertyDeserializationFailed(
-                    logger,
-                    prop.ElementCodename,
-                    prop.PropertyType.Name,
-                    ex);
-            }
+            LoggerMessages.PropertyDeserializationFailed(
+                logger,
+                prop.ElementCodename,
+                prop.PropertyType.Name,
+                ex);
             return null;
         }
     }

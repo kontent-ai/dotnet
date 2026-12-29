@@ -17,9 +17,9 @@ internal sealed class DynamicItemsQuery(
     ContentItemMapper contentItemMapper,
     ContentDeserializer contentDeserializer,
     ITypeProvider typeProvider,
-    string? defaultRenditionPreset = null,
-    Uri? customAssetDomain = null,
-    ILogger? logger = null) : IDynamicItemsQuery
+    string? defaultRenditionPreset,
+    Uri? customAssetDomain,
+    ILogger logger) : IDynamicItemsQuery
 {
     private readonly ItemsQuery<IDynamicElements> _inner = new(
         api,

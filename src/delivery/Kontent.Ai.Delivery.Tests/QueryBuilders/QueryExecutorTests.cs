@@ -6,6 +6,7 @@ using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.SharedModels;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests.QueryBuilders;
@@ -119,7 +120,7 @@ public class QueryExecutorTests
         Func<Func<Task<CacheEntry<string>?>>, Task<CacheResult<string>?>> manager)
     {
         var cache = new QueryCache(new FakeManager(manager), new CacheEnvironment("env"), new FixedOptions(new DeliveryOptions { EnvironmentId = "env" }));
-        return new QueryExecutor("Test", "test", logger: null, cache).ExecuteCachedAsync(
+        return new QueryExecutor("Test", "test", NullLogger.Instance, cache).ExecuteCachedAsync(
             default, () => "key", (_, _) => Task.FromResult(origin), CancellationToken.None);
     }
 

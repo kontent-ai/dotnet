@@ -4,6 +4,7 @@ using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Elements;
 using Kontent.Ai.Delivery.ContentItems.Processing;
 using Kontent.Ai.Delivery.ContentItems.RichText.Resolution;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kontent.Ai.Delivery;
 
@@ -16,7 +17,7 @@ public static class RichTextExtensions
     // (AngleSharp issue 1151); a stress test of 1.4 million concurrent parses on shared parsers found no
     // wrong tree and no exception.
     private static readonly Lazy<RichTextParser> DefaultRichTextParser = new(
-        () => new RichTextParser(new AngleSharp.Html.Parser.HtmlParser()),
+        () => new RichTextParser(new AngleSharp.Html.Parser.HtmlParser(), NullLogger.Instance),
         LazyThreadSafetyMode.ExecutionAndPublication);
 
     private static readonly Lazy<JsonSerializerOptions> ContentItemDeserializerOptions = new(

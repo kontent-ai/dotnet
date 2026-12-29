@@ -30,7 +30,7 @@ internal static class SystemFilterHelpers
     internal static void AddGenericTypeFilter<TModel>(
         ICollection<KeyValuePair<string, string>> filters,
         ITypeProvider typeProvider,
-        ILogger? logger)
+        ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(filters);
         ArgumentNullException.ThrowIfNull(typeProvider);
@@ -43,10 +43,7 @@ internal static class SystemFilterHelpers
         if (string.IsNullOrWhiteSpace(codename))
         {
             var modelName = typeof(TModel).FullName ?? typeof(TModel).Name;
-            if (logger is not null)
-            {
-                LoggerMessages.GenericQueryTypeCodenameNotFound(logger, modelName);
-            }
+            LoggerMessages.GenericQueryTypeCodenameNotFound(logger, modelName);
 
             throw new InvalidOperationException(
                 $"Cannot resolve a content type codename for model '{modelName}'. " +
@@ -58,7 +55,7 @@ internal static class SystemFilterHelpers
         var typeFilterKeyPrefix = FilterPath.System("type") + "[";
         var hasTypeFilter = filters.Any(kvp =>
             kvp.Key.StartsWith(typeFilterKeyPrefix, StringComparison.OrdinalIgnoreCase));
-        if (hasTypeFilter && logger is not null)
+        if (hasTypeFilter)
         {
             LoggerMessages.GenericQueryTypeFilterConflict(logger, typeof(TModel).Name, codename);
         }

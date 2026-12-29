@@ -2,6 +2,7 @@ using System.Text.Json;
 using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 
@@ -53,9 +54,9 @@ public sealed class LinkedItemResolverTests
     private static LinkedItemResolver CreateResolver()
     {
         var jsonOptions = RefitSettingsProvider.CreateDefaultJsonSerializerOptions();
-        var typingStrategy = new ItemTypingStrategy(new TypeProvider());
+        var typingStrategy = new ItemTypingStrategy(new TypeProvider(), NullLogger<ItemTypingStrategy>.Instance);
         var deserializer = new ContentDeserializer(jsonOptions);
-        return new LinkedItemResolver(typingStrategy, deserializer);
+        return new LinkedItemResolver(typingStrategy, deserializer, NullLogger<LinkedItemResolver>.Instance);
     }
 
     private static JsonElement ParseJsonElement(string json)

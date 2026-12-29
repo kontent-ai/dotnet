@@ -12,9 +12,9 @@ internal sealed class EnumerateItemsQuery<TModel>(
     IDeliveryApi api,
     ContentItemMapper contentItemMapper,
     ITypeProvider typeProvider,
-    string? defaultRenditionPreset = null,
-    Uri? customAssetDomain = null,
-    ILogger? logger = null) : IEnumerateItemsQuery<TModel>
+    string? defaultRenditionPreset,
+    Uri? customAssetDomain,
+    ILogger logger) : IEnumerateItemsQuery<TModel>
 {
     private readonly QueryLoggingHelper _log = new(logger, "ItemsFeed", "feed");
     private EnumItemsParams _params = new();
@@ -105,22 +105,21 @@ internal sealed class EnumerateItemsQuery<TModel>(
         return new(_params, _serializedFilters.ToArray(), _waitForLoadingNewContent ? true : null);
     }
 
-    // Internal, not private: the dynamic wrapper passes its own conversion, so that it runs inside this query's bracket.
+    // Internal, not private: the dynamic wrapper passes its own conversion, so that this query logs a failed conversion.
     internal async Task<IDeliveryResult<TPage>> ExecuteAsync<TPage>(
         string? continuationToken,
         PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate,
         CancellationToken cancellationToken) =>
         await ExecuteLoggedAsync(CaptureRequest(), continuationToken, hydrate, cancellationToken).ConfigureAwait(false);
 
-    // Wraps one request in the same starting/completed bracket every other query builder emits. A walk goes straight
-    // to ExecutePageAsync instead: it has its own Pagination bracket, and per-page timings would drown it.
+    // Logs one request like every other query does. A walk goes straight to ExecutePageAsync instead, so it logs only a
+    // failed page: a completed entry for every page would drown the rest.
     private async Task<IDeliveryResult<TPage>> ExecuteLoggedAsync<TPage>(
         FeedRequest request,
         string? continuationToken,
         PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate,
         CancellationToken cancellationToken)
     {
-        _log.LogQueryStarting();
         var started = Stopwatch.GetTimestamp();
 
         var result = await ExecutePageAsync(request, continuationToken, hydrate, cancellationToken).ConfigureAwait(false);
@@ -132,7 +131,8 @@ internal sealed class EnumerateItemsQuery<TModel>(
         return result;
     }
 
-    // Internal, not private: the dynamic wrapper's walk needs this unlogged path too.
+    // Runs once per walk, as it starts, so a query changed mid-walk cannot pair a continuation token with a different
+    // request. Internal, not private: the dynamic wrapper's walk needs it too.
     internal Func<string?, CancellationToken, Task<IDeliveryResult<TPage>>> StartWalk<TPage>(
         PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate)
     {
@@ -153,8 +153,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
             cancellationToken).ConfigureAwait(false);
 
         // The logged path for the next page: FetchNextPageAsync is one caller-issued request, exactly like
-        // ExecuteAsync(token), and gets the same bracket. Only the walk skips it, because it brackets itself once
-        // with Pagination*.
+        // ExecuteAsync(token), and logs the same.
         Func<CancellationToken, Task<IDeliveryResult<TPage>>>? nextPage = string.IsNullOrEmpty(nextContinuationToken)
             ? null
             : token => ExecuteLoggedAsync(request, nextContinuationToken, hydrate, token);
@@ -170,15 +169,16 @@ internal sealed class EnumerateItemsQuery<TModel>(
     }
 
     public DeliveryEnumeration<IContentItem<TModel>> EnumerateAsync(CancellationToken cancellationToken = default) =>
-        LoggedDeliveryEnumeration.Create<IContentItem<TModel>, IDeliveryItemsFeedResponse<TModel>>(
-            "ItemsFeed",
-            logger,
-            () => StartWalk<IDeliveryItemsFeedResponse<TModel>>(PreparePage),
-            static response => new DeliveryPage<IContentItem<TModel>>
-            {
-                Items = response.Items,
-                ContinuationToken = response.ContinuationToken,
-            },
+        new(
+            (continuationToken, walkToken) => DeliveryEnumeration<IContentItem<TModel>>.Walk(
+                continuationToken,
+                StartWalk<IDeliveryItemsFeedResponse<TModel>>(PreparePage),
+                static response => new DeliveryPage<IContentItem<TModel>>
+                {
+                    Items = response.Items,
+                    ContinuationToken = response.ContinuationToken,
+                },
+                walkToken),
             cancellationToken);
 
     private async Task<(IDeliveryResult<DeliveryItemsFeedResponse<TModel>> DeliveryResult, string? ContinuationToken)> FetchFeedPageAsync(

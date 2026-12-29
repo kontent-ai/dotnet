@@ -7,6 +7,7 @@ using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
 using Kontent.Ai.Delivery.Logging;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 
@@ -82,7 +83,7 @@ public sealed class ElementValueMapperTests
         return new ElementValueMapper(
             jsonOptions,
             new HtmlParser(),
-            logger);
+            logger ?? NullLogger<ElementValueMapper>.Instance);
     }
 
     private sealed class SimpleModel
