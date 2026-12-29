@@ -25,7 +25,7 @@ public static partial class ServiceCollectionExtensions
         services.TryAddSingleton(sp => new ElementValueMapper(
             sp.GetRequiredService<DeliveryJsonOptions>().Value,
             sp.GetRequiredService<IHtmlParser>(),
-            sp.GetService<ILogger<ElementValueMapper>>()));
+            sp.GetRequiredService<ILogger<ElementValueMapper>>()));
         services.TryAddSingleton<LinkedItemResolver>();
         services.TryAddSingleton<ContentItemMapper>();
         services.TryAddSingleton<IHtmlParser, HtmlParser>();

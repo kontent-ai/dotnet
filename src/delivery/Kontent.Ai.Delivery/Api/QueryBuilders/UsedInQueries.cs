@@ -10,7 +10,7 @@ namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 internal sealed class ItemUsedInQuery(
     IDeliveryApi api,
     string codename,
-    ILogger? logger = null) : IItemUsedInQuery
+    ILogger logger) : IItemUsedInQuery
 {
     private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private readonly UsedInQueryCore _core = new(
@@ -51,7 +51,7 @@ internal sealed class ItemUsedInQuery(
 internal sealed class AssetUsedInQuery(
     IDeliveryApi api,
     string codename,
-    ILogger? logger = null) : IAssetUsedInQuery
+    ILogger logger) : IAssetUsedInQuery
 {
     private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private readonly UsedInQueryCore _core = new(
@@ -93,7 +93,7 @@ internal sealed class UsedInQueryCore(
     string queryType,
     string codename,
     Func<string, IReadOnlyList<KeyValuePair<string, string>>?, bool?, string?, CancellationToken, Task<IApiResponse<DeliveryUsedInResponse>>> fetchPage,
-    ILogger? logger)
+    ILogger logger)
 {
     private readonly QueryLoggingHelper _log = new(logger, queryType, codename);
     private bool _waitForLoadingNewContent;
@@ -106,14 +106,13 @@ internal sealed class UsedInQueryCore(
     private UsedInRequest CaptureRequest(List<KeyValuePair<string, string>> filters) =>
         new(filters.ToArray(), _waitForLoadingNewContent ? true : null);
 
-    // Wraps one request in the same starting/completed bracket every other query builder emits. A walk goes straight
-    // to ExecutePageAsync instead: it has its own Pagination bracket, and per-page timings would drown it.
+    // Logs one request like every other query does. A walk goes straight to ExecutePageAsync instead, so it logs only a
+    // failed page: a completed entry for every page would drown the rest.
     public async Task<IDeliveryResult<DeliveryPage<IUsedInItem>>> ExecuteLoggedAsync(
         List<KeyValuePair<string, string>> filters,
         string? continuationToken,
         CancellationToken cancellationToken)
     {
-        _log.LogQueryStarting();
         var started = Stopwatch.GetTimestamp();
 
         var result = await ExecutePageAsync(CaptureRequest(filters), continuationToken, cancellationToken).ConfigureAwait(false);
@@ -126,15 +125,13 @@ internal sealed class UsedInQueryCore(
     }
 
     public DeliveryEnumeration<IUsedInItem> CreateEnumeration(List<KeyValuePair<string, string>> filters, CancellationToken cancellationToken) =>
-        LoggedDeliveryEnumeration.Create<IUsedInItem, DeliveryPage<IUsedInItem>>(
-            queryType,
-            logger,
-            () =>
+        new(
+            (continuationToken, walkToken) =>
             {
                 var request = CaptureRequest(filters);
-                return (token, ct) => ExecutePageAsync(request, token, ct);
+                return DeliveryEnumeration<IUsedInItem>.Walk(
+                    continuationToken, (token, ct) => ExecutePageAsync(request, token, ct), static page => page, walkToken);
             },
-            static page => page,
             cancellationToken);
 
     private async Task<IDeliveryResult<DeliveryPage<IUsedInItem>>> ExecutePageAsync(

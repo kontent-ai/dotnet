@@ -7,6 +7,7 @@ using Kontent.Ai.Delivery.ContentItems.Mapping;
 using Kontent.Ai.Delivery.ContentItems.Processing;
 using Kontent.Ai.Delivery.Generated;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 
@@ -20,13 +21,14 @@ public sealed class ContentItemMapperTests
         _jsonOptions = RefitSettingsProvider.CreateDefaultJsonSerializerOptions();
 
         var typeProvider = new GeneratedTypeProvider();
-        var typingStrategy = new ItemTypingStrategy(typeProvider);
+        var typingStrategy = new ItemTypingStrategy(typeProvider, NullLogger<ItemTypingStrategy>.Instance);
         var deserializer = new ContentDeserializer(_jsonOptions);
         var htmlParser = new HtmlParser();
         var elementValueMapper = new ElementValueMapper(
             _jsonOptions,
-            htmlParser);
-        var linkedItemResolver = new LinkedItemResolver(typingStrategy, deserializer);
+            htmlParser,
+            NullLogger<ElementValueMapper>.Instance);
+        var linkedItemResolver = new LinkedItemResolver(typingStrategy, deserializer, NullLogger<LinkedItemResolver>.Instance);
 
         _mapper = new ContentItemMapper(
             typingStrategy,

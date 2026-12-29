@@ -2,8 +2,6 @@ using Kontent.Ai.Common;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Api;
 using Kontent.Ai.Delivery.Handlers;
-using Kontent.Ai.Delivery.Logging;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Refit;
 
@@ -328,7 +326,7 @@ public class DeliveryAuthenticationHandlerTests
     }
 
     [Fact]
-    public async Task SendAsync_WithLogger_ExternalUrl_LogsAuthCleared()
+    public async Task SendAsync_WithPreviewApi_ReplacesTheProductionHost()
     {
         var options = new DeliveryOptions
         {
@@ -337,93 +335,13 @@ public class DeliveryAuthenticationHandlerTests
             PreviewApiKey = TestPreviewApiKey
         };
 
-        var logger = new TestLogger<DeliveryAuthenticationHandler>();
-        var handler = CreateHandlerWithLogger(options, logger);
-        var request = new HttpRequestMessage(HttpMethod.Get, "https://external-service.com/api");
-
-        await InvokeSendAsync(handler, request);
-
-        Assert.Null(request.Headers.Authorization);
-        Assert.Contains(logger.Entries, e => e.EventId == LogEventIds.HttpAuthCleared);
-    }
-
-    [Fact]
-    public async Task SendAsync_WithLogger_EndpointRewrite_LogsRewrite()
-    {
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = TestEnvironmentId,
-            UsePreviewApi = true,
-            PreviewApiKey = TestPreviewApiKey
-        };
-
-        var logger = new TestLogger<DeliveryAuthenticationHandler>();
-        var handler = CreateHandlerWithLogger(options, logger);
+        var handler = CreateHandler(options);
         var request = CreateSdkRequest("https://deliver.kontent.ai/items");
 
         await InvokeSendAsync(handler, request);
 
         Assert.NotNull(request.RequestUri);
         Assert.Equal("preview-deliver.kontent.ai", request.RequestUri.Host);
-        Assert.Contains(logger.Entries, e => e.EventId == LogEventIds.HttpEndpointRewritten);
-    }
-
-    [Fact]
-    public async Task SendAsync_WithLogger_ApiKey_LogsAuthSet()
-    {
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = TestEnvironmentId,
-            UsePreviewApi = true,
-            PreviewApiKey = TestPreviewApiKey
-        };
-
-        var logger = new TestLogger<DeliveryAuthenticationHandler>();
-        var handler = CreateHandlerWithLogger(options, logger);
-        var request = CreateSdkRequest("https://preview-deliver.kontent.ai/items");
-
-        await InvokeSendAsync(handler, request);
-
-        Assert.NotNull(request.Headers.Authorization);
-        Assert.Equal(TestPreviewApiKey, request.Headers.Authorization.Parameter);
-        Assert.Contains(logger.Entries, e => e.EventId == LogEventIds.HttpAuthSet);
-    }
-
-    [Fact]
-    public async Task SendAsync_WithLogger_NoApiKey_LogsAuthCleared()
-    {
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = TestEnvironmentId
-        };
-
-        var logger = new TestLogger<DeliveryAuthenticationHandler>();
-        var handler = CreateHandlerWithLogger(options, logger);
-        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
-
-        await InvokeSendAsync(handler, request);
-
-        Assert.Null(request.Headers.Authorization);
-        Assert.Contains(logger.Entries, e => e.EventId == LogEventIds.HttpAuthCleared);
-    }
-
-    [Fact]
-    public async Task SendAsync_WithLogger_EnvironmentIdInjection_LogsInjection()
-    {
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = TestEnvironmentId
-        };
-
-        var logger = new TestLogger<DeliveryAuthenticationHandler>();
-        var handler = CreateHandlerWithLogger(options, logger);
-        var request = CreateSdkRequest("https://deliver.kontent.ai/items");
-
-        await InvokeSendAsync(handler, request);
-
-        Assert.NotNull(request.RequestUri);
-        Assert.Contains(TestEnvironmentId, request.RequestUri.AbsolutePath);
-        Assert.Contains(logger.Entries, e => e.EventId == LogEventIds.HttpEnvironmentIdInjected);
     }
 
     private const string TestClientName = "test";
@@ -441,14 +359,6 @@ public class DeliveryAuthenticationHandlerTests
         request.Options.Set(new HttpRequestOptionsKey<Type>(HttpRequestMessageOptions.InterfaceType), typeof(IDeliveryApi));
         return request;
     }
-
-    private static DeliveryAuthenticationHandler CreateHandlerWithLogger(
-        DeliveryOptions options,
-        ILogger<DeliveryAuthenticationHandler> logger) =>
-        new(AccessorFor(options), logger)
-        {
-            InnerHandler = new TestHandler()
-        };
 
     private static DeliveryAuthenticationHandler CreateHandler(DeliveryOptions options) =>
         new(AccessorFor(options))
@@ -499,22 +409,6 @@ public class DeliveryAuthenticationHandlerTests
         private class EmptyDisposable : IDisposable
         {
             public void Dispose() { }
-        }
-    }
-
-    private sealed record LogEntry(int EventId, string Message);
-
-    private class TestLogger<T> : ILogger<T>
-    {
-        private readonly List<LogEntry> _entries = [];
-
-        public IReadOnlyList<LogEntry> Entries => _entries;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            _entries.Add(new LogEntry(eventId.Id, formatter(state, exception)));
         }
     }
 }

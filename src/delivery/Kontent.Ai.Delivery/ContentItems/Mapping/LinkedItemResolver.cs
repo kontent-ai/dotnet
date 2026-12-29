@@ -6,7 +6,7 @@ namespace Kontent.Ai.Delivery.ContentItems.Mapping;
 internal sealed class LinkedItemResolver(
     ItemTypingStrategy typingStrategy,
     ContentDeserializer deserializer,
-    ILogger<LinkedItemResolver>? logger = null)
+    ILogger<LinkedItemResolver> logger)
 {
     /// <summary>
     /// The response's one instance for a codename: the registered one, or a new one that is registered and queued for
@@ -20,10 +20,7 @@ internal sealed class LinkedItemResolver(
         if (context.ModularContent is null ||
             !context.ModularContent.TryGetValue(codename, out var linkedItem))
         {
-            if (logger is not null)
-            {
-                LoggerMessages.LinkedItemNotFound(logger, codename);
-            }
+            LoggerMessages.LinkedItemNotFound(logger, codename);
             return null;
         }
 

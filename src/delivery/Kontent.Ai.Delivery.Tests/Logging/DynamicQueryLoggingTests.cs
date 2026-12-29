@@ -13,7 +13,7 @@ public class DynamicQueryLoggingTests
     private const string ElapsedTime = @" in \d+ms ";
 
     [Fact]
-    public async Task DynamicGetItem_Success_EmitsStartingAndCompletedLogs()
+    public async Task DynamicGetItem_Success_EmitsCompletedLog()
     {
         var env = Guid.NewGuid().ToString();
         var baseUrl = $"https://deliver.kontent.ai/{env}";
@@ -29,7 +29,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetItem(itemCodename).ExecuteAsync();
 
         Assert.True(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Item query");
         AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Item query");
     }
 
@@ -50,13 +49,12 @@ public class DynamicQueryLoggingTests
         var result = await client.GetItem(itemCodename).ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Item query");
         AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query Item failed");
         Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
     }
 
     [Fact]
-    public async Task DynamicGetItems_Success_EmitsStartingAndCompletedLogs()
+    public async Task DynamicGetItems_Success_EmitsCompletedLog()
     {
         var env = Guid.NewGuid().ToString();
         var baseUrl = $"https://deliver.kontent.ai/{env}";
@@ -71,7 +69,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetItems().ExecuteAsync();
 
         Assert.True(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Items query");
         AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Items query");
     }
 
@@ -91,7 +88,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetItems().ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Items query");
         AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Items failed");
     }
 
@@ -111,7 +107,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetType("missing_type").ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Type query");
         AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Type failed");
     }
 
@@ -131,7 +126,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetTypes().ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Types query");
         AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Types failed");
     }
 
@@ -151,7 +145,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetTaxonomy("missing_taxonomy").ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Taxonomy query");
         AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Taxonomy failed");
     }
 
@@ -171,12 +164,11 @@ public class DynamicQueryLoggingTests
         var result = await client.GetTaxonomies().ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Taxonomies query");
         AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Taxonomies failed");
     }
 
     [Fact]
-    public async Task GetLanguages_Success_EmitsStartingAndCompletedLogs()
+    public async Task GetLanguages_Success_EmitsCompletedLog()
     {
         var env = Guid.NewGuid().ToString();
         var baseUrl = $"https://deliver.kontent.ai/{env}";
@@ -191,7 +183,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetLanguages().ExecuteAsync();
 
         Assert.True(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Languages query");
         AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Languages query");
     }
 
@@ -211,12 +202,11 @@ public class DynamicQueryLoggingTests
         var result = await client.GetLanguages().ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting Languages query");
         AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Languages failed");
     }
 
     [Fact]
-    public async Task GetContentElement_Success_EmitsStartingAndCompletedLogs()
+    public async Task GetContentElement_Success_EmitsCompletedLog()
     {
         var env = Guid.NewGuid().ToString();
         var baseUrl = $"https://deliver.kontent.ai/{env}";
@@ -231,7 +221,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetContentElement("article", "title").ExecuteAsync();
 
         Assert.True(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting TypeElement query");
         AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed TypeElement query");
     }
 
@@ -251,7 +240,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetContentElement("article", "title").ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting TypeElement query");
         AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query TypeElement failed");
         Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
     }
@@ -341,69 +329,6 @@ public class DynamicQueryLoggingTests
     }
 
     [Fact]
-    public async Task Enumeration_TwoPageWalk_LogsStartedAndCompletedWithAccumulatedCounts()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When(feedUrl)
-            .With(req => !req.Headers.Contains("X-Continuation"))
-            .Respond(_ => CreateFeedResponse(["a", "b"], "token"));
-
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.Contains("X-Continuation"))
-            .Respond(_ => CreateFeedResponse(["c"], null));
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var items = new List<IContentItem>();
-        await foreach (var item in client.GetItemsFeed().EnumerateAsync())
-        {
-            items.Add(item);
-        }
-
-        Assert.Equal(3, items.Count);
-        AssertLog(loggerProvider.Entries, LogEventIds.PaginationStarted, "ItemsFeed");
-
-        // Pin which count is which: bare "2" and "3" would pass on a transposition too.
-        var completed = Assert.Single(loggerProvider.Entries, e => e.EventId == LogEventIds.PaginationCompleted);
-        Assert.Contains("2 pages", completed.Message, StringComparison.Ordinal);
-        Assert.Contains("3 items", completed.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Enumeration_FailedPage_LogsStartedButNotCompleted()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When(feedUrl)
-            .With(req => !req.Headers.Contains("X-Continuation"))
-            .Respond(_ => CreateFeedResponse(["a"], "token"));
-
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.Contains("X-Continuation"))
-            .Respond(HttpStatusCode.ServiceUnavailable);
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        await Assert.ThrowsAsync<DeliveryRequestException>(async () =>
-        {
-            await foreach (var _ in client.GetItemsFeed().EnumerateAsync())
-            {
-                // The second pull throws; nothing should reach the body twice.
-            }
-        });
-
-        AssertLog(loggerProvider.Entries, LogEventIds.PaginationStarted, "ItemsFeed");
-        Assert.DoesNotContain(loggerProvider.Entries, e => e.EventId == LogEventIds.PaginationCompleted);
-    }
-
-    [Fact]
     public async Task Feed_ExecuteAsync_Failure_LogsTheQueryFailedFamilyLikeEveryOtherQuery()
     {
         var env = Guid.NewGuid().ToString();
@@ -417,7 +342,6 @@ public class DynamicQueryLoggingTests
         var result = await client.GetItemsFeed().ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting ItemsFeed query");
         AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query ItemsFeed failed");
     }
 
@@ -435,16 +359,14 @@ public class DynamicQueryLoggingTests
         var result = await client.GetItemUsedIn("article").ExecuteAsync();
 
         Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStarting, "Starting ItemUsedIn query");
         AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query ItemUsedIn failed");
         Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
     }
 
     [Fact]
-    public async Task Enumeration_FailedPage_LogsQueryFailedWithoutPerPageStartedOrCompleted()
+    public async Task Enumeration_FailedPage_LogsOnlyTheFailure()
     {
-        // A walk reports its failures like any other request, but is bracketed once by Pagination* rather than
-        // emitting a QueryStarting/QueryCompleted pair for every page it fetches.
+        // A walk reports a failed page like any other request, but no completed entry for each page it fetches.
         var env = Guid.NewGuid().ToString();
         var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
         var mockHttp = new MockHttpMessageHandler();
@@ -468,16 +390,11 @@ public class DynamicQueryLoggingTests
             }
         });
 
-        // One query, one name: the pagination and query event families must agree on it.
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query ItemsFeed failed");
-        AssertLog(loggerProvider.Entries, LogEventIds.PaginationStarted, "ItemsFeed");
-        Assert.DoesNotContain(loggerProvider.Entries, e => e.EventId == LogEventIds.QueryStarting);
-        Assert.DoesNotContain(loggerProvider.Entries, e => e.EventId == LogEventIds.QueryCompleted);
-        Assert.DoesNotContain(loggerProvider.Entries, e => e.EventId == LogEventIds.PaginationCompleted);
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query ItemsFeed failed");
     }
 
     [Fact]
-    public async Task Feed_FetchNextPageAsync_BracketsEachStepLikeExecuteAsync()
+    public async Task Feed_FetchNextPageAsync_LogsEachStepLikeExecuteAsync()
     {
         // Step, resume and walk are presented as peers, so stepping must not be the one route that logs nothing:
         // a manual FetchNextPageAsync loop should log the same as the equivalent ExecuteAsync(token) loop.
@@ -502,7 +419,6 @@ public class DynamicQueryLoggingTests
         Assert.NotNull(second);
         Assert.True(second.IsSuccess);
 
-        Assert.Equal(2, loggerProvider.Entries.Count(e => e.EventId == LogEventIds.QueryStarting));
         Assert.Equal(2, loggerProvider.Entries.Count(e => e.EventId == LogEventIds.QueryCompleted));
     }
 

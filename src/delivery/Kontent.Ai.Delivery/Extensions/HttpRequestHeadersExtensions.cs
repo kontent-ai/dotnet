@@ -21,11 +21,6 @@ internal static class HttpRequestHeadersExtensions
     /// <param name="headers">Collection of headers</param>
     internal static void AddSourceTrackingHeader(this HttpRequestHeaders headers) => headers.SetSourceHeader(Source.Value);
 
-    /// <summary>
-    /// Gets the SDK version string for logging purposes.
-    /// </summary>
-    internal static string GetSdkVersion() => Sdk.Value;
-
     // Must never throw: the result is cached in a Lazy, so a thrown exception would be cached and rethrown on
     // every subsequent request for the process lifetime - hence the blanket catch; the header is simply omitted.
     internal static string? GetSource()

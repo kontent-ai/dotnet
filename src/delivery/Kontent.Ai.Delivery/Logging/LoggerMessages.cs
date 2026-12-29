@@ -11,15 +11,6 @@ internal static partial class LoggerMessages
     // ========== Query Execution ==========
 
     [LoggerMessage(
-        EventId = LogEventIds.QueryStarting,
-        Level = LogLevel.Debug,
-        Message = "Starting {QueryType} query for '{Identifier}'")]
-    public static partial void QueryStarting(
-        ILogger logger,
-        string queryType,
-        string identifier);
-
-    [LoggerMessage(
         EventId = LogEventIds.QueryCompleted,
         Level = LogLevel.Information,
         Message = "Completed {QueryType} query for '{Identifier}' in {ElapsedMs}ms (Status: {StatusCode}, CacheHit: {CacheHit})")]
@@ -95,54 +86,10 @@ internal static partial class LoggerMessages
     public static partial void CacheModularContentParseFailed(ILogger logger, string codename, Exception exception);
 
     [LoggerMessage(
-        EventId = LogEventIds.CacheDeserializationFailed,
-        Level = LogLevel.Debug,
-        Message = "Failed to deserialize cached value for key '{CacheKey}' (Type: {TypeName})")]
-    public static partial void CacheDeserializationFailed(ILogger logger, string cacheKey, string typeName, Exception exception);
-
-    [LoggerMessage(
         EventId = LogEventIds.ApiErrorParsingFailed,
         Level = LogLevel.Debug,
         Message = "Failed to parse API error response (URL: {Url}, Status: {StatusCode}, BodyLength: {BodyLength})")]
     public static partial void ApiErrorParsingFailed(ILogger logger, string url, HttpStatusCode statusCode, int bodyLength, Exception exception);
-
-    [LoggerMessage(
-        EventId = LogEventIds.CachePartialItemsWarning,
-        Level = LogLevel.Warning,
-        Message = "Partial cache: Only {CachedCount} of {TotalCount} items could be cached. Some items may not be the expected concrete type.")]
-    public static partial void CachePartialItemsWarning(ILogger logger, int cachedCount, int totalCount);
-
-    // ========== HTTP Handlers ==========
-
-    [LoggerMessage(
-        EventId = LogEventIds.HttpAuthSet,
-        Level = LogLevel.Trace,
-        Message = "Authentication header set (AuthType: {AuthType}, EnvironmentId: {EnvironmentId})")]
-    public static partial void HttpAuthSet(ILogger logger, string authType, string environmentId);
-
-    [LoggerMessage(
-        EventId = LogEventIds.HttpAuthCleared,
-        Level = LogLevel.Trace,
-        Message = "Authentication header cleared (no API key configured)")]
-    public static partial void HttpAuthCleared(ILogger logger);
-
-    [LoggerMessage(
-        EventId = LogEventIds.HttpEndpointRewritten,
-        Level = LogLevel.Debug,
-        Message = "Request URI rewritten from '{OriginalHost}' to '{NewHost}'")]
-    public static partial void HttpEndpointRewritten(ILogger logger, string originalHost, string newHost);
-
-    [LoggerMessage(
-        EventId = LogEventIds.HttpEnvironmentIdInjected,
-        Level = LogLevel.Trace,
-        Message = "Environment ID '{EnvironmentId}' injected into request path")]
-    public static partial void HttpEnvironmentIdInjected(ILogger logger, string environmentId);
-
-    [LoggerMessage(
-        EventId = LogEventIds.HttpTrackingHeadersAdded,
-        Level = LogLevel.Trace,
-        Message = "SDK tracking headers added (SDK: {SdkVersion})")]
-    public static partial void HttpTrackingHeadersAdded(ILogger logger, string sdkVersion);
 
     // ========== Content Mapping ==========
 
@@ -218,19 +165,4 @@ internal static partial class LoggerMessages
         Message = "Element '{ElementCodename}' mapping skipped: envelope missing expected '{PropertyName}' property")]
     public static partial void ElementMappingSkipped(
         ILogger logger, string elementCodename, string propertyName);
-
-    // ========== Pagination ==========
-
-    [LoggerMessage(
-        EventId = LogEventIds.PaginationStarted,
-        Level = LogLevel.Debug,
-        Message = "Starting {QueryType} pagination enumeration")]
-    public static partial void PaginationStarted(ILogger logger, string queryType);
-
-    [LoggerMessage(
-        EventId = LogEventIds.PaginationCompleted,
-        Level = LogLevel.Debug,
-        Message = "Pagination completed for {QueryType}: {PageCount} pages, {TotalItems} items")]
-    public static partial void PaginationCompleted(ILogger logger, string queryType, int pageCount, int totalItems);
-
 }

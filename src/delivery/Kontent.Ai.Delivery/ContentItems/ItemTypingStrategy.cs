@@ -9,8 +9,8 @@ namespace Kontent.Ai.Delivery.ContentItems;
 /// <see cref="DynamicElements"/> when the <see cref="ITypeProvider"/> has no mapping for it.
 /// </summary>
 /// <param name="typeProvider">The type provider to use for resolving model types.</param>
-/// <param name="logger">Optional logger for diagnostic output.</param>
-internal sealed class ItemTypingStrategy(ITypeProvider typeProvider, ILogger<ItemTypingStrategy>? logger = null)
+/// <param name="logger">Logger for diagnostic output.</param>
+internal sealed class ItemTypingStrategy(ITypeProvider typeProvider, ILogger<ItemTypingStrategy> logger)
 {
     private readonly ConcurrentDictionary<string, Type> _cache = new();
 
@@ -30,15 +30,14 @@ internal sealed class ItemTypingStrategy(ITypeProvider typeProvider, ILogger<Ite
     {
         if (string.IsNullOrEmpty(contentTypeCodename))
         {
-            if (logger is not null)
-                LoggerMessages.ContentTypeFallbackToDynamic(logger, FallbackLevel, contentTypeCodename ?? "(null)");
+            LoggerMessages.ContentTypeFallbackToDynamic(logger, FallbackLevel, contentTypeCodename ?? "(null)");
             return typeof(DynamicElements);
         }
 
         return _cache.GetOrAdd(contentTypeCodename, codename =>
         {
             var modelType = typeProvider.GetType(codename);
-            if (modelType is null && logger is not null)
+            if (modelType is null)
             {
                 LoggerMessages.ContentTypeFallbackToDynamic(logger, FallbackLevel, codename);
             }

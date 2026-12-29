@@ -9,7 +9,7 @@ namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 internal sealed class TaxonomiesQuery(
     IDeliveryApi api,
     QueryCache? cache,
-    ILogger? logger = null) : ITaxonomiesQuery, ICacheExpirationConfigurable
+    ILogger logger) : ITaxonomiesQuery, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Taxonomies", "list", logger, cache);
     private readonly List<KeyValuePair<string, string>> _serializedFilters = [];

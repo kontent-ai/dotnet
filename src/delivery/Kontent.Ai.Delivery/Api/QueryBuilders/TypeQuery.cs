@@ -10,7 +10,7 @@ internal sealed class TypeQuery(
     IDeliveryApi api,
     string codename,
     QueryCache? cache,
-    ILogger? logger = null) : ITypeQuery, ICacheExpirationConfigurable
+    ILogger logger) : ITypeQuery, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Type", codename, logger, cache);
     private SingleTypeParams _params = new();

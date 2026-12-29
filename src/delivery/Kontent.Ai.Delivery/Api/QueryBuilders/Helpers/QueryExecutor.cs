@@ -18,7 +18,7 @@ internal sealed record RawCacheForm<TFetched, TValue>(
     Func<CachedRawItemsPayload, CancellationToken, TValue> Restore);
 
 /// <summary>Runs one query: logs it, and reads it through the cache when the query allows that.</summary>
-internal sealed class QueryExecutor(string queryType, string identifier, ILogger? logger, QueryCache? cache = null)
+internal sealed class QueryExecutor(string queryType, string identifier, ILogger logger, QueryCache? cache = null)
 {
     private readonly QueryLoggingHelper _log = new(logger, queryType, identifier);
 
@@ -26,7 +26,6 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
         Func<CancellationToken, Task<IDeliveryResult<T>>> run,
         CancellationToken cancellationToken)
     {
-        _log.LogQueryStarting();
         var started = Stopwatch.GetTimestamp();
 
         var result = await run(cancellationToken).ConfigureAwait(false);

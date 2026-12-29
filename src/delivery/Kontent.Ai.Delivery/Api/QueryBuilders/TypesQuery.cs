@@ -9,7 +9,7 @@ namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 internal sealed class TypesQuery(
     IDeliveryApi api,
     QueryCache? cache,
-    ILogger? logger = null) : ITypesQuery, ICacheExpirationConfigurable
+    ILogger logger) : ITypesQuery, ICacheExpirationConfigurable
 {
     private readonly QueryExecutor _executor = new("Types", "list", logger, cache);
     private readonly List<KeyValuePair<string, string>> _serializedFilters = [];

@@ -8,9 +8,6 @@ internal static class LogEventIds
 {
     // ========== Query Execution (1000-1099) ==========
 
-    /// <summary>Query execution started.</summary>
-    public const int QueryStarting = 1000;
-
     /// <summary>Query execution completed successfully.</summary>
     public const int QueryCompleted = 1001;
 
@@ -20,12 +17,6 @@ internal static class LogEventIds
     /// <summary>Response contains stale content.</summary>
     public const int QueryStaleContent = 1040;
 
-    /// <summary>Pagination enumeration started.</summary>
-    public const int PaginationStarted = 1050;
-
-    /// <summary>Pagination enumeration completed.</summary>
-    public const int PaginationCompleted = 1052;
-
     // ========== Cache Operations (1100-1199) ==========
 
     /// <summary>Cache invalidation started.</summary>
@@ -33,9 +24,6 @@ internal static class LogEventIds
 
     /// <summary>Cache invalidation completed.</summary>
     public const int CacheInvalidateCompleted = 1121;
-
-    /// <summary>Deserialization failed during cache operation.</summary>
-    public const int CacheDeserializationFailed = 1141;
 
     /// <summary>Failed to parse structured error from API response.</summary>
     public const int ApiErrorParsingFailed = 1142;
@@ -55,26 +43,6 @@ internal static class LogEventIds
     /// <summary>Cache purge cleared the memory tier but did not reach the distributed tier or backplane.</summary>
     public const int CachePurgeNotDistributed = 1147;
 
-    /// <summary>Partial items cached due to type mismatch.</summary>
-    public const int CachePartialItemsWarning = 1150;
-
-    // ========== HTTP Handlers (1200-1299) ==========
-
-    /// <summary>Authentication header was set on request.</summary>
-    public const int HttpAuthSet = 1200;
-
-    /// <summary>Authentication header was cleared (no API key configured).</summary>
-    public const int HttpAuthCleared = 1201;
-
-    /// <summary>Request URI was rewritten for endpoint switching.</summary>
-    public const int HttpEndpointRewritten = 1210;
-
-    /// <summary>Environment ID was injected into request path.</summary>
-    public const int HttpEnvironmentIdInjected = 1211;
-
-    /// <summary>SDK tracking headers were added to request.</summary>
-    public const int HttpTrackingHeadersAdded = 1220;
-
     // ========== Content Mapping (1400-1499) ==========
 
     /// <summary>Linked item not found in modular_content (possibly due to depth limit).</summary>
@@ -88,7 +56,6 @@ internal static class LogEventIds
 
     /// <summary>Embedded content element missing required codename attribute.</summary>
     public const int EmbeddedContentMissingCodename = 1404;
-
 
     /// <summary>Rich text link item ID could not be parsed as GUID.</summary>
     public const int RichTextLinkIdParsingFailed = 1406;
@@ -113,5 +80,4 @@ internal static class LogEventIds
 
     /// <summary>Element mapping skipped due to missing envelope property.</summary>
     public const int ElementMappingSkipped = 1413;
-
 }

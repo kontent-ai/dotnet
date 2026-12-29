@@ -3,6 +3,7 @@ using Kontent.Ai.Delivery.Api.Filtering;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.Generated;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kontent.Ai.Delivery.Tests.Filtering;
 
@@ -38,8 +39,8 @@ public class SystemFilterHelpersTests
         var filters = new List<KeyValuePair<string, string>>();
         var resolvedCodenameProvider = new StubTypeProvider(codename: "article");
 
-        SystemFilterHelpers.AddGenericTypeFilter<IDynamicElements>(filters, resolvedCodenameProvider, logger: null);
-        SystemFilterHelpers.AddGenericTypeFilter<DynamicElements>(filters, resolvedCodenameProvider, logger: null);
+        SystemFilterHelpers.AddGenericTypeFilter<IDynamicElements>(filters, resolvedCodenameProvider, NullLogger.Instance);
+        SystemFilterHelpers.AddGenericTypeFilter<DynamicElements>(filters, resolvedCodenameProvider, NullLogger.Instance);
         Assert.Empty(filters);
     }
 
@@ -52,7 +53,7 @@ public class SystemFilterHelpersTests
         var filters = new List<KeyValuePair<string, string>>();
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
-            SystemFilterHelpers.AddGenericTypeFilter<TestModel>(filters, new StubTypeProvider(codename), logger: null));
+            SystemFilterHelpers.AddGenericTypeFilter<TestModel>(filters, new StubTypeProvider(codename), NullLogger.Instance));
 
         Assert.Contains(typeof(TestModel).FullName!, exception.Message);
         Assert.Contains("ITypeProvider", exception.Message);
@@ -64,9 +65,9 @@ public class SystemFilterHelpersTests
     public void AddGenericTypeFilter_ProviderKnowsOtherModels_StillRejectsUnknownModel()
     {
         Assert.Throws<InvalidOperationException>(() =>
-            SystemFilterHelpers.AddGenericTypeFilter<TestModel>([], new GeneratedTypeProvider(), logger: null));
+            SystemFilterHelpers.AddGenericTypeFilter<TestModel>([], new GeneratedTypeProvider(), NullLogger.Instance));
         Assert.Throws<InvalidOperationException>(() =>
-            SystemFilterHelpers.AddGenericTypeFilter<TestModel>([], new TypeProvider([]), logger: null));
+            SystemFilterHelpers.AddGenericTypeFilter<TestModel>([], new TypeProvider([]), NullLogger.Instance));
     }
 
     [Fact]
@@ -101,7 +102,7 @@ public class SystemFilterHelpersTests
             new KeyValuePair<string, string>("system.type[eq]", "article")
         };
 
-        SystemFilterHelpers.AddGenericTypeFilter<TestModel>(filters, new StubTypeProvider(codename: "article"), logger: null);
+        SystemFilterHelpers.AddGenericTypeFilter<TestModel>(filters, new StubTypeProvider(codename: "article"), NullLogger.Instance);
 
         Assert.Single(filters, f => f.Key == "system.type[eq]" && f.Value == "article");
     }

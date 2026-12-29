@@ -48,7 +48,7 @@ internal static class CachePayloadHelper
     /// </summary>
     internal static IReadOnlyDictionary<string, JsonElement> ParseModularContent(
         IReadOnlyDictionary<string, string> modularContentJson,
-        ILogger? logger = null)
+        ILogger logger)
     {
         if (modularContentJson.Count == 0)
             return new Dictionary<string, JsonElement>();
@@ -63,8 +63,7 @@ internal static class CachePayloadHelper
             }
             catch (JsonException ex)
             {
-                if (logger is not null)
-                    LoggerMessages.CacheModularContentParseFailed(logger, codename, ex);
+                LoggerMessages.CacheModularContentParseFailed(logger, codename, ex);
 
                 throw new InvalidOperationException(
                     $"Failed to parse modular content JSON for '{codename}' in cached payload.",
@@ -85,7 +84,7 @@ internal static class CachePayloadHelper
         bool isDynamicModel,
         string? defaultRenditionPreset,
         Uri? customAssetDomain,
-        ILogger? logger,
+        ILogger logger,
         CancellationToken cancellationToken)
     {
         var key = new RestoreKey(typeof(TModel), contentItemMapper, defaultRenditionPreset, customAssetDomain);
@@ -120,7 +119,7 @@ internal static class CachePayloadHelper
         bool isDynamicModel,
         string? defaultRenditionPreset,
         Uri? customAssetDomain,
-        ILogger? logger,
+        ILogger logger,
         CancellationToken cancellationToken)
     {
         var key = new RestoreKey(typeof(TModel), contentItemMapper, defaultRenditionPreset, customAssetDomain);

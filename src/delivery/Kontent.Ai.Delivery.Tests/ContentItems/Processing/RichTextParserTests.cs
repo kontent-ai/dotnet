@@ -10,7 +10,7 @@ public class RichTextParserTests
     [Fact]
     public void Convert_EmbeddedObjectWithoutCodename_ThrowsInvalidOperationException()
     {
-        var parser = new RichTextParser(new HtmlParser());
+        var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
         var element = new TestRichTextElement("<object type=\"application/kenticocloud\"></object>");
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
@@ -24,7 +24,7 @@ public class RichTextParserTests
     [Fact]
     public void Convert_FigureWithoutImageElement_IsIgnored()
     {
-        var parser = new RichTextParser(new HtmlParser());
+        var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
         var element = new TestRichTextElement("<figure><span>No image tag</span></figure>");
 
         var result = parser.Convert(
@@ -38,7 +38,7 @@ public class RichTextParserTests
     [Fact]
     public void Convert_FigureWithInvalidAssetId_IsIgnored()
     {
-        var parser = new RichTextParser(new HtmlParser());
+        var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
         var element = new TestRichTextElement("<figure><img data-asset-id=\"not-a-guid\" /></figure>");
 
         var result = parser.Convert(
@@ -55,7 +55,7 @@ public class RichTextParserTests
         // An <a data-item-id="..."> where the value is not a valid GUID is not recognised
         // as a content item link. It falls through to ParseHtmlElement and becomes a
         // plain HtmlNode, preserving all attributes including the malformed data-item-id.
-        var parser = new RichTextParser(new HtmlParser());
+        var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
         var element = new TestRichTextElement(
             "<p><a data-item-id=\"not-a-guid\" href=\"/path\">click here</a></p>");
 

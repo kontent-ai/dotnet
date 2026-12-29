@@ -4,7 +4,6 @@ using Kontent.Ai.Common.Http;
 using Kontent.Ai.Common;
 using Kontent.Ai.Delivery.Handlers;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 
 namespace Kontent.Ai.Delivery;
 
@@ -22,12 +21,9 @@ public static partial class ServiceCollectionExtensions
         DefaultPipeline: DefaultResilience.ConfigureReadPipeline,
         AddHandlers: httpClient =>
         {
-            httpClient.AddHttpMessageHandler(sp => new TrackingHandler(
-                sp.GetService<ILogger<TrackingHandler>>()));
-
+            httpClient.AddHttpMessageHandler(() => new TrackingHandler());
             httpClient.AddHttpMessageHandler(sp => new DeliveryAuthenticationHandler(
-                sp.GetRequiredKeyedService<IOptionsAccessor<DeliveryOptions>>(name),
-                sp.GetService<ILogger<DeliveryAuthenticationHandler>>()));
+                sp.GetRequiredKeyedService<IOptionsAccessor<DeliveryOptions>>(name)));
         });
 
     /// <summary>
