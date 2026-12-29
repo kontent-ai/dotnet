@@ -156,22 +156,21 @@ condition, a version taken from a property, or a package no product in `eng/prod
 
 ## Dependency updates
 
-Dependabot checks `main` weekly and groups minor and patch updates into `actions`, `tooling` (test
-and build packages) and `runtime` (packages that ship as dependencies). New NuGet and action
-versions wait a week before being offered; security updates do not. `vnext` and `maintenance/*`
-branches get no updates.
+Dependabot checks `main` weekly and groups minor and patch updates into `actions` and `tooling`
+(test and build packages). New NuGet and action versions wait a week before being offered; security
+updates do not. `vnext` and `maintenance/*` branches get no updates.
 
 - **Auto-merged** once CI passes and a code owner approves: the `actions` and `tooling` groups, and
   .NET SDK updates within the .NET 10 line.
 - **Individual PRs for review:** major updates of actions and of test and build packages.
-- **Merged by hand:** the `runtime` group, as described below.
-- **Never offered:** major updates of shipped packages and of the .NET SDK, and `Kontent.Ai.*`
-  versions, which follow [Cross-product dependency floors](#cross-product-dependency-floors).
+- **Security updates only:** packages that ship as dependencies, as described below.
+- **Never offered:** major updates of the .NET SDK, and `Kontent.Ai.*` versions, which follow
+  [Cross-product dependency floors](#cross-product-dependency-floors).
 
 Third-party versions in `Directory.Packages.props` are floors too: each lands in the published
 package as the minimum a consumer may resolve. Raise one only when a security advisory or a needed
-fix calls for it, and make the change by hand, because Dependabot's `runtime` PR also adds direct
-references the shipped packages do not need. Otherwise close that PR.
+fix calls for it, and make the change by hand, because a Dependabot PR can also add direct references
+the shipped packages do not need.
 
 A security fix in a shipped dependency does not wait for other changes: merge it on its own and
 release a patch of every affected product. Advisories appear as Dependabot alerts, in the Aikido
