@@ -8,6 +8,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+## 20.2.1 (2026-12-29)
+
 ### Fixed
 
 - **A purged hybrid cache no longer serves old content during an outage.**
