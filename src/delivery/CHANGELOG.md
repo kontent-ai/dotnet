@@ -16,6 +16,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   `QueryCompleted` (`1001`) and `QueryFailed` (`1002`) are unchanged. Enumerating with `EnumerateAsync()` no longer logs its start or end; a page that fails still logs `QueryFailed`. To see each request, use the `System.Net.Http.HttpClient` log category.
 
+### Fixed
+
+- **`DisplayTimezone` is `null` when no time zone is set.**
+
+  A date and time element without a time zone returned an empty string, although the property is documented as `null` when unset. Code that checked for `null` and then called `TimeZoneInfo.FindSystemTimeZoneById` threw `TimeZoneNotFoundException`. If you compare the value with an empty string, check for `null` instead.
+
 ## 20.2.1 (2026-12-29)
 
 ### Fixed

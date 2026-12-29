@@ -132,13 +132,11 @@ internal sealed class ElementValueMapper(
     private static DateTimeContent? MapDateTime(JsonElement envelope)
     {
         var value = GetDateTimeProperty(envelope, "value");
-        return value is null && !envelope.TryGetProperty("display_timezone", out _)
+        var timezone = envelope.TryGetProperty("display_timezone", out var property) ? property.GetString() : null;
+
+        return value is null && property.ValueKind is JsonValueKind.Undefined
             ? null
-            : new DateTimeContent
-            {
-                Value = value,
-                DisplayTimezone = GetStringProperty(envelope, "display_timezone")
-            };
+            : new DateTimeContent { Value = value, DisplayTimezone = timezone };
     }
 
     private static List<IEmbeddedContent>? MapLinkedItems(
