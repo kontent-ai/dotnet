@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.ContentItems.RichText;
 using Kontent.Ai.Delivery.ContentItems.RichText.Resolution;
@@ -675,6 +676,44 @@ public class RichTextIntegrationTests
 
         Assert.Contains("<h3 class=\"predicate\">", html);
         Assert.DoesNotContain("class=\"tag\"", html);
+    }
+
+    [Theory]
+    [InlineData("<p data-kind=\"note\">x</p>", null, true)]
+    [InlineData("<p data-kind=\"\">x</p>", null, true)]
+    [InlineData("<p>x</p>", null, false)]
+    [InlineData("<p data-kind=\"NOTE\">x</p>", "note", true)]
+    [InlineData("<p data-kind=\"notes\">x</p>", "note", false)]
+    [InlineData("<p>x</p>", "note", false)]
+    public async Task HtmlNodeResolverForAttribute_MatchesByPresenceOrValue(string value, string? attributeValue, bool matches)
+    {
+        var resolver = new HtmlResolverBuilder()
+            .WithHtmlNodeResolverForAttribute("data-kind", attributeValue, (_, _) => ValueTask.FromResult("attribute"))
+            .WithHtmlElementResolver((_, _) => ValueTask.FromResult("default"))
+            .Build();
+
+        Assert.Equal(matches ? "attribute" : "default", await RenderAsync(value, resolver));
+    }
+
+    [Theory]
+    [InlineData(true, "attribute")]
+    [InlineData(false, "tag")]
+    public async Task HtmlNodeResolverForAttribute_AndTagResolver_FirstRegisteredWins(bool attributeFirst, string expected)
+    {
+        var builder = new HtmlResolverBuilder();
+        if (attributeFirst)
+            builder.WithHtmlNodeResolverForAttribute("data-kind", "note", (_, _) => ValueTask.FromResult("attribute"));
+        builder.WithHtmlNodeResolver("p", (_, _) => ValueTask.FromResult("tag"));
+        if (!attributeFirst)
+            builder.WithHtmlNodeResolverForAttribute("data-kind", "note", (_, _) => ValueTask.FromResult("attribute"));
+
+        Assert.Equal(expected, await RenderAsync("<p data-kind=\"note\">x</p>", builder.Build()));
+    }
+
+    private static async Task<string> RenderAsync(string value, IHtmlResolver resolver)
+    {
+        var richText = await JsonSerializer.SerializeToElement(new { type = "rich_text", value }).ParseRichTextAsync();
+        return await richText!.ToHtmlAsync(resolver);
     }
 
     [Fact]
