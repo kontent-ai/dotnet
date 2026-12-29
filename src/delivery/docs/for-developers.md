@@ -162,7 +162,7 @@ it into an SDK-owned block tree (`ContentItems/RichText/Blocks/`): HTML nodes wi
 inline images, content item links, and embedded content, which is a linked item or component resolved
 through the same `LinkedItemResolver`. The public model exposes the tree, never AngleSharp.
 
-Rendering is `ContentItems/RichText/Resolution/HtmlResolver.cs` over the options assembled by
+Rendering is `ContentItems/RichText/Resolution/HtmlResolver.cs` over the resolvers registered in
 `HtmlResolverBuilder.cs`. A resolver can be reused concurrently; `ToHtmlAsync` creates one when none is supplied.
 Each render is a `RenderPass` that
 owns the cancellation token and the child-resolver delegate, so concurrent renders do not interfere

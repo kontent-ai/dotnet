@@ -6,7 +6,7 @@ namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 public sealed class RichTextElementEnvelopeReaderTests
 {
     [Fact]
-    public void RichTextElementEnvelopeReader_ParsesImagesLinksAndModularContent()
+    public void RichTextElementEnvelopeReader_ParsesImagesAndLinks()
     {
         using var doc = JsonDocument.Parse(
             """
@@ -36,8 +36,6 @@ public sealed class RichTextElementEnvelopeReaderTests
 
         var richText = RichTextElementEnvelopeReader.Read(doc.RootElement, "body_copy");
 
-        Assert.Equal("rich_text", richText.Type);
-        Assert.Equal("Body Copy", richText.Name);
         Assert.Equal("body_copy", richText.Codename);
         Assert.Equal("<p>Hello world</p>", richText.Value);
 
@@ -50,7 +48,6 @@ public sealed class RichTextElementEnvelopeReaderTests
         Assert.Equal(Guid.Parse("11111111-1111-1111-1111-111111111111"), image.ImageId);
 
         Assert.Single(richText.Links);
-        Assert.Equal(["component_a", "linked_item"], richText.ModularContent);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 
 namespace Kontent.Ai.Delivery.ContentItems.RichText.Resolution;
@@ -35,7 +36,7 @@ namespace Kontent.Ai.Delivery.ContentItems.RichText.Resolution;
 /// </example>
 public sealed class HtmlResolverBuilder : IHtmlResolverBuilder
 {
-    private readonly List<ConditionalHtmlNodeResolver> _conditionalHtmlNodeResolvers = [];
+    private readonly List<(HtmlNodePredicate Predicate, BlockResolver<IHtmlNode> Resolver)> _conditionalHtmlNodeResolvers = [];
     private readonly Dictionary<string, Func<IEmbeddedContent, ValueTask<string>>> _embeddedContentResolvers = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Type, Func<IEmbeddedContent, ValueTask<string>>> _typeBasedContentResolvers = [];
     private readonly Dictionary<string, BlockResolver<IContentItemLink>> _contentItemLinkResolvers = new(StringComparer.OrdinalIgnoreCase);
@@ -246,11 +247,7 @@ public sealed class HtmlResolverBuilder : IHtmlResolverBuilder
         ArgumentNullException.ThrowIfNull(predicate);
         ArgumentNullException.ThrowIfNull(resolver);
 
-        _conditionalHtmlNodeResolvers.Add(new ConditionalHtmlNodeResolver(
-            predicate,
-            resolver,
-            description));
-
+        _conditionalHtmlNodeResolvers.Add((predicate, resolver));
         return this;
     }
 
@@ -260,15 +257,8 @@ public sealed class HtmlResolverBuilder : IHtmlResolverBuilder
         BlockResolver<IHtmlNode> resolver)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tagName);
-        ArgumentNullException.ThrowIfNull(resolver);
 
-        _conditionalHtmlNodeResolvers.Add(new ConditionalHtmlNodeResolver(
-            node => node.TagName.Equals(tagName, StringComparison.OrdinalIgnoreCase),
-            resolver,
-            Description: $"Tag={tagName}",
-            TagName: tagName));
-
-        return this;
+        return WithHtmlNodeResolver(node => node.TagName.Equals(tagName, StringComparison.OrdinalIgnoreCase), resolver);
     }
 
     /// <inheritdoc />
@@ -278,18 +268,11 @@ public sealed class HtmlResolverBuilder : IHtmlResolverBuilder
         BlockResolver<IHtmlNode> resolver)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(attributeName);
-        ArgumentNullException.ThrowIfNull(resolver);
 
-        HtmlNodePredicate predicate = attributeValue is null
-            ? node => node.Attributes.ContainsKey(attributeName)
-            : node => node.Attributes.TryGetValue(attributeName, out var value)
-                   && value?.Equals(attributeValue, StringComparison.OrdinalIgnoreCase) == true;
-
-        var description = attributeValue is null
-            ? $"Attribute={attributeName}"
-            : $"Attribute={attributeName}[{attributeValue}]";
-
-        return WithHtmlNodeResolver(predicate, resolver, description);
+        return WithHtmlNodeResolver(
+            node => node.Attributes.TryGetValue(attributeName, out var value)
+                && (attributeValue is null || value.Equals(attributeValue, StringComparison.OrdinalIgnoreCase)),
+            resolver);
     }
 
     /// <inheritdoc />
@@ -308,23 +291,20 @@ public sealed class HtmlResolverBuilder : IHtmlResolverBuilder
     }
 
     /// <inheritdoc />
-    public IHtmlResolver Build() => new HtmlResolver(new HtmlResolverOptions
-    {
+    public IHtmlResolver Build() => new HtmlResolver(
         // Text nodes, inline images and HTML elements all render sensibly without configuration, so
         // these three are never absent. A content item link has no default: its URL is the
         // application's to decide, and an unresolved one reports itself rather than guessing.
-        TextNodeResolver = _textNodeResolver ?? DefaultTextNodeResolver,
-        InlineImageResolver = _inlineImageResolver ?? DefaultInlineImageResolver,
-        DefaultHtmlNodeResolver = _htmlElementResolver ?? DefaultResolvers.HtmlElementResolver(),
-        ContentItemLinkResolver = _contentItemLinkResolver,
-        FallbackContentResolver = _fallbackContentResolver,
-
-        ConditionalHtmlNodeResolvers = [.. _conditionalHtmlNodeResolvers],
-        ThrowOnMissingResolver = _throwOnMissingResolver,
-        EmbeddedContentResolvers = _embeddedContentResolvers,
-        TypeBasedContentResolvers = _typeBasedContentResolvers,
-        ContentItemLinkResolvers = _contentItemLinkResolvers
-    });
+        _textNodeResolver ?? DefaultTextNodeResolver,
+        _inlineImageResolver ?? DefaultInlineImageResolver,
+        _htmlElementResolver ?? DefaultResolvers.HtmlElementResolver(),
+        [.. _conditionalHtmlNodeResolvers],
+        _contentItemLinkResolver,
+        _contentItemLinkResolvers.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+        _typeBasedContentResolvers.ToFrozenDictionary(),
+        _embeddedContentResolvers.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+        _fallbackContentResolver,
+        _throwOnMissingResolver);
 
     private static readonly BlockResolver<ITextNode> DefaultTextNodeResolver =
         (block, _) => ValueTask.FromResult(DefaultResolvers.Encoder.Encode(block.Text));

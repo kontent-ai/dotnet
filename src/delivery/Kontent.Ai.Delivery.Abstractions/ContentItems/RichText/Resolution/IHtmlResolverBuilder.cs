@@ -199,7 +199,7 @@ public interface IHtmlResolverBuilder
     /// </summary>
     /// <param name="predicate">Predicate to determine if this resolver applies to a node.</param>
     /// <param name="resolver">The resolver function for matching nodes.</param>
-    /// <param name="description">Optional label, used for debugging only - it does not affect matching.</param>
+    /// <param name="description">Has no effect.</param>
     /// <returns>This builder for method chaining.</returns>
     IHtmlResolverBuilder WithHtmlNodeResolver(
         HtmlNodePredicate predicate,

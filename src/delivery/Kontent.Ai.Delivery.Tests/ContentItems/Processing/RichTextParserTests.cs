@@ -1,6 +1,8 @@
 using AngleSharp.Html.Parser;
 using Kontent.Ai.Delivery.Abstractions;
+using Kontent.Ai.Delivery.ContentItems.Elements;
 using Kontent.Ai.Delivery.ContentItems.Processing;
+using Kontent.Ai.Delivery.ContentItems.RichText.Blocks;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kontent.Ai.Delivery.Tests.ContentItems.Processing;
@@ -11,7 +13,7 @@ public class RichTextParserTests
     public void Convert_EmbeddedObjectWithoutCodename_ThrowsInvalidOperationException()
     {
         var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
-        var element = new TestRichTextElement("<object type=\"application/kenticocloud\"></object>");
+        var element = CreateElement("<object type=\"application/kenticocloud\"></object>");
 
         var exception = Assert.Throws<InvalidOperationException>(() =>
             parser.Convert(
@@ -25,7 +27,7 @@ public class RichTextParserTests
     public void Convert_FigureWithoutImageElement_IsIgnored()
     {
         var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
-        var element = new TestRichTextElement("<figure><span>No image tag</span></figure>");
+        var element = CreateElement("<figure><span>No image tag</span></figure>");
 
         var result = parser.Convert(
             element,
@@ -39,7 +41,7 @@ public class RichTextParserTests
     public void Convert_FigureWithInvalidAssetId_IsIgnored()
     {
         var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
-        var element = new TestRichTextElement("<figure><img data-asset-id=\"not-a-guid\" /></figure>");
+        var element = CreateElement("<figure><img data-asset-id=\"not-a-guid\" /></figure>");
 
         var result = parser.Convert(
             element,
@@ -56,7 +58,7 @@ public class RichTextParserTests
         // as a content item link. It falls through to ParseHtmlElement and becomes a
         // plain HtmlNode, preserving all attributes including the malformed data-item-id.
         var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
-        var element = new TestRichTextElement(
+        var element = CreateElement(
             "<p><a data-item-id=\"not-a-guid\" href=\"/path\">click here</a></p>");
 
         var result = parser.Convert(
@@ -77,7 +79,7 @@ public class RichTextParserTests
     {
         var parser = new RichTextParser(new HtmlParser(), NullLogger.Instance);
         var missingAssetId = Guid.NewGuid();
-        var element = new TestRichTextElement($"<figure><img data-asset-id=\"{missingAssetId}\" /></figure>");
+        var element = CreateElement($"<figure><img data-asset-id=\"{missingAssetId}\" /></figure>");
 
         var result = parser.Convert(
             element,
@@ -87,14 +89,6 @@ public class RichTextParserTests
         Assert.Empty(result.GetInlineImages());
     }
 
-    private sealed class TestRichTextElement(string value) : IRichTextElementValue
-    {
-        public string Value { get; } = value;
-        public string Codename => "body";
-        public string Name => "Body";
-        public string Type => "rich_text";
-        public IReadOnlyDictionary<Guid, IInlineImage> Images { get; } = new Dictionary<Guid, IInlineImage>();
-        public IReadOnlyDictionary<Guid, IContentLink> Links { get; } = new Dictionary<Guid, IContentLink>();
-        public IReadOnlyList<string> ModularContent { get; } = [];
-    }
+    private static RichTextElementData CreateElement(string value) =>
+        new("body", value, new Dictionary<Guid, InlineImage>(), new Dictionary<Guid, IContentLink>());
 }
