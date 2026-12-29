@@ -524,7 +524,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$(mktemp -d)"
-          for package in Delivery Delivery.Caching Management Sync; do
+          for package in Delivery Delivery.Caching Management Sync AspNetCore ModelGenerator.Core; do
             dotnet new console --framework net11.0 --output "$package" --no-restore
             dotnet add "$package" package "Kontent.Ai.$package" --version "$SMOKE_VERSION" --no-restore
             dotnet build "$package" --source "$SMOKE_FEED" --source https://api.nuget.org/v3/index.json
