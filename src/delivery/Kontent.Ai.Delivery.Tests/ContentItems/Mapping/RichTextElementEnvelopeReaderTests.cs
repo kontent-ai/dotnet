@@ -11,8 +11,6 @@ public sealed class RichTextElementEnvelopeReaderTests
         using var doc = JsonDocument.Parse(
             """
             {
-              "type": "rich_text",
-              "name": "Body Copy",
               "value": "<p>Hello world</p>",
               "images": {
                 "11111111-1111-1111-1111-111111111111": {
@@ -29,8 +27,7 @@ public sealed class RichTextElementEnvelopeReaderTests
                   "url_slug": "linked-item",
                   "type": "article"
                 }
-              },
-              "modular_content": ["component_a", "", "linked_item"]
+              }
             }
             """);
 
