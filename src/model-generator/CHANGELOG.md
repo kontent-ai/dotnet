@@ -11,6 +11,14 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Dependencies
 
+- **`Kontent.Ai.ModelGenerator.Core` requires Delivery 20.2.0 and Management 9.3.0.**
+
+  The minimums were 20.0.0 and 9.0.0, which are built on Refit 15. The new ones are built on Refit 18; the Delivery [changelog](https://github.com/kontent-ai/dotnet/blob/main/src/delivery/CHANGELOG.md) and the Management [changelog](https://github.com/kontent-ai/dotnet/blob/main/src/management/CHANGELOG.md) list what else changed.
+
+  If your application also uses `Kontent.Ai.Sync`, upgrade it together with this package, to 2.2.0 or later. An application gets one version of Refit, and a release built on Refit 15 fails on Refit 18, for example with `MissingMethodException`. NuGet does not warn about it.
+
+  The `Kontent.Ai.ModelGenerator` tool brings its own dependencies, so nothing changes for the projects you run it in.
+
 - **`Microsoft.Extensions.Options` moves to 10.0.16.**
 
   It is a shipped floor of `Kontent.Ai.ModelGenerator.Core`.

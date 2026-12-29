@@ -19,10 +19,10 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Core dependencies -->
-    <PackageVersion Include="Kontent.Ai.Delivery" Version="20.0.0" />
-    <PackageVersion Include="Kontent.Ai.Delivery.Abstractions" Version="20.0.0" />
-    <PackageVersion Include="Kontent.Ai.Delivery.Caching" Version="20.0.0" />
-    <PackageVersion Include="Kontent.Ai.Urls" Version="20.0.0" />
+    <PackageVersion Include="Kontent.Ai.Delivery" Version="20.2.0" />
+    <PackageVersion Include="Kontent.Ai.Delivery.Abstractions" Version="20.2.0" />
+    <PackageVersion Include="Kontent.Ai.Delivery.Caching" Version="20.2.0" />
+    <PackageVersion Include="Kontent.Ai.Urls" Version="20.2.0" />
     <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
     <!-- Test dependencies -->
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
@@ -75,8 +75,8 @@
     <PackageVersion Include="ZiggyCreatures.FusionCache.Backplane.Memory" Version="2.8.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" Version="2.8.0" />
     <!-- Model generator -->
-    <PackageVersion Include="Kontent.Ai.Delivery.SourceGeneration" Version="20.0.0" />
-    <PackageVersion Include="Kontent.Ai.Management" Version="9.0.0" />
+    <PackageVersion Include="Kontent.Ai.Delivery.SourceGeneration" Version="20.2.0" />
+    <PackageVersion Include="Kontent.Ai.Management" Version="9.3.0" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.CommandLine" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
   </ItemGroup>
