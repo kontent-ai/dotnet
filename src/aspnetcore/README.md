@@ -21,7 +21,7 @@ Companion package to the [Kontent.ai Delivery SDK](https://github.com/kontent-ai
 dotnet add package Kontent.Ai.AspNetCore
 ```
 
-The package targets `net10.0` and depends on `Kontent.Ai.Delivery` **20** or later. Its version is its own — see the [changelog](https://github.com/kontent-ai/dotnet/blob/main/src/aspnetcore/CHANGELOG.md) for what each release changed.
+The package targets `net10.0` and depends on `Kontent.Ai.Delivery` **20.2** or later. Its version is its own — see the [changelog](https://github.com/kontent-ai/dotnet/blob/main/src/aspnetcore/CHANGELOG.md) for what each release changed.
 
 ## Upgrade Guide
 
