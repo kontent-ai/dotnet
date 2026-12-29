@@ -4,7 +4,9 @@ using AwesomeAssertions;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.Configuration;
+using Kontent.Ai.Delivery.ContentTypes;
 using Microsoft.Extensions.Caching.Distributed;
+using ZiggyCreatures.Caching.Fusion;
 using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 namespace Kontent.Ai.Delivery.Tests.Caching;
@@ -61,6 +63,27 @@ public class CachePayloadFormatTests
         // Bumping DistributedFormatVersion retires every entry a previous format wrote.
         store.Keys.Should().AllSatisfy(key => key.Should().StartWith("prefix:v1:"));
     }
+
+    // A custom RawJson manager stores type queries as the type it is given, with whatever serializer options it has.
+    [Fact]
+    public void TypeResponse_IsReadBackWithPlainSerializerOptions()
+    {
+        const string response = """
+            {"types":[{"system":{"id":"b2c14f2c-6467-460b-a70b-bca17972a33a","name":"Article","codename":"article","last_modified":"2024-01-01T00:00:00Z"},"elements":{"title":{"type":"text","name":"Title"}}}],"pagination":{"skip":0,"limit":1,"count":1,"next_page":""}}
+            """;
+        var fetched = JsonSerializer.Deserialize<DeliveryTypeListingResponse>(response, RefitSettingsProvider.CreateDefaultJsonSerializerOptions());
+
+        var restored = JsonSerializer.Deserialize<DeliveryTypeListingResponse>(JsonSerializer.Serialize(fetched));
+
+        IContentType type = restored!.Types.Should().ContainSingle().Subject;
+        type.Elements["title"].Should().BeEquivalentTo(new { Type = "text", Name = "Title", Codename = "title" });
+    }
+
+    // The SDK turned off FusionCache's own key versioning, so nothing else notices when its stored format changes.
+    // When this fails after an upgrade, bump FusionCacheManager.DistributedFormatVersion and update the value here.
+    [Fact]
+    public void FusionCache_StillWritesTheFormatTheKeyVersionStandsFor()
+        => FusionCacheOptions.DistributedCacheWireFormatVersion.Should().Be("v2");
 
     private sealed class KeyRecordingDistributedCache : IDistributedCache
     {
