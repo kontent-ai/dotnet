@@ -163,12 +163,11 @@ inline images, content item links, and embedded content, which is a linked item 
 through the same `LinkedItemResolver`. The public model exposes the tree, never AngleSharp.
 
 Rendering is `ContentItems/RichText/Resolution/HtmlResolver.cs` over the resolvers registered in
-`HtmlResolverBuilder.cs`. A resolver can be reused concurrently; `ToHtmlAsync` creates one when none is supplied.
-Each render is a `RenderPass` that
-owns the cancellation token and the child-resolver delegate, so concurrent renders do not interfere
-and cancellation is checked before every block at every depth. Dispatch order per block: a type-based
-resolver for embedded content, then a codename-based one, then a missing-resolver comment or
-exception; for HTML nodes, the conditional resolvers in registration order, then the default.
+`HtmlResolverBuilder.cs`. A resolver keeps no state between renders, so it can be reused concurrently;
+`ToHtmlAsync` creates one when none is supplied. Cancellation is checked before every block at every
+depth. Dispatch order per block: a type-based resolver for embedded content, then a codename-based
+one, then the fallback resolver, then a missing-resolver comment or exception; for HTML nodes, the
+conditional resolvers in registration order, then the default.
 
 ## Caching
 
