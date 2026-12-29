@@ -7,7 +7,7 @@
     <DeliveryVersion>20.2.1</DeliveryVersion>
     <SyncVersion>2.2.1</SyncVersion>
     <ManagementVersion>9.4.0</ManagementVersion>
-    <AspNetCoreVersion>1.1.0</AspNetCoreVersion>
-    <ModelGeneratorVersion>11.0.3</ModelGeneratorVersion>
+    <AspNetCoreVersion>1.2.0</AspNetCoreVersion>
+    <ModelGeneratorVersion>11.1.0</ModelGeneratorVersion>
   </PropertyGroup>
 </Project>

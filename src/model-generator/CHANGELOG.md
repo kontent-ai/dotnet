@@ -9,6 +9,8 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+## 11.1.0 (2026-12-29)
+
 ### Dependencies
 
 - **`Kontent.Ai.ModelGenerator.Core` requires Delivery 20.2.1 and Management 9.3.0.**
