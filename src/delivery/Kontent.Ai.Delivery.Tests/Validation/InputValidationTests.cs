@@ -54,7 +54,7 @@ public sealed class InputValidationTests
         { "Array cannot be empty", f => f.Element("field").IsIn(Array.Empty<string>()) },
         { "Array cannot be empty", f => f.Element("tags").ContainsAny(Array.Empty<string>()) },
         { "Invalid range", f => f.Element("price").IsWithinRange(100.0, 50.0) },
-        { "Invalid date range", f => f.Element("publish_date").IsWithinRange(DateTime.UnixEpoch.AddDays(10), DateTime.UnixEpoch) },
+        { "Invalid range", f => f.Element("publish_date").IsWithinRange(DateTime.UnixEpoch.AddDays(10), DateTime.UnixEpoch) },
     };
 
     [Theory]

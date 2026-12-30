@@ -356,7 +356,7 @@ The DSL builds property paths for you:
 
 ```csharp
 .Where(f => f.Element("price").IsGreaterThan(100.0))
-.Where(f => f.System("last_modified").IsLessThanOrEqualTo(DateTime.UtcNow.AddDays(-7)))
+.Where(f => f.System("last_modified").IsLessThanOrEqualTo(DateTime.UtcNow.Date.AddDays(-7)))
 ```
 
 #### Range (inclusive)
@@ -512,7 +512,7 @@ var result = await query.ExecuteAsync();
 
 - **Unexpected no-results**: remember filters are ANDed; temporarily comment out filters to isolate the restrictive one.
 - **Special characters**: string values are URL-encoded automatically (e.g. `&` becomes `%26`).
-- **Date filtering**: the SDK serializes all `DateTime` filter values to UTC (`Z`). `Local` values are converted to UTC; `Unspecified` values are treated as UTC (no offset conversion). Prefer `DateTime.UtcNow`/UTC values, or use `DateTimeOffset` and convert to UTC explicitly before filtering. The Delivery API compares date-time strings; be explicit about bounds (see Delivery docs: [Filtering parameters](https://kontent.ai/learn/docs/apis/delivery-api/filtering-parameters)).
+- **Date filtering**: the SDK serializes all `DateTime` filter values to UTC (`Z`). `Local` values are converted to UTC; `Unspecified` values are treated as UTC (no offset conversion). Prefer `DateTime.UtcNow`/UTC values, or use `DateTimeOffset` and convert to UTC explicitly before filtering. Fractions of a second are sent too, so with a cache, round a value based on `DateTime.UtcNow`: each distinct value is a separate cache entry. The Delivery API compares date-time strings; be explicit about bounds (see Delivery docs: [Filtering parameters](https://kontent.ai/learn/docs/apis/delivery-api/filtering-parameters)).
 
 ## Multi-Language Support
 

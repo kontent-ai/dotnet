@@ -87,6 +87,40 @@ public class CacheKeyBuilderTests
             $"taxonomies:skip=0:limit=100:{FiltersSegment}",
             CacheKeyBuilder.BuildTaxonomiesKey(new ListTaxonomyGroupsParams { Skip = 0, Limit = 100 }, Filters));
 
+    public static TheoryData<string, string> Parameters()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (query, (type, _)) in KeyBuilders)
+            foreach (var property in type.GetProperties())
+                data.Add(query, property.Name);
+        return data;
+    }
+
+    private static readonly Dictionary<string, (Type Type, Func<object, string> Build)> KeyBuilders = new()
+    {
+        ["item"] = (typeof(SingleItemParams), p => CacheKeyBuilder.BuildItemKey("a", (SingleItemParams)p)),
+        ["items"] = (typeof(ListItemsParams), p => CacheKeyBuilder.BuildItemsKey((ListItemsParams)p, [])),
+        ["type"] = (typeof(SingleTypeParams), p => CacheKeyBuilder.BuildTypeKey("a", (SingleTypeParams)p)),
+        ["types"] = (typeof(ListTypesParams), p => CacheKeyBuilder.BuildTypesKey((ListTypesParams)p, [])),
+        ["taxonomies"] = (typeof(ListTaxonomyGroupsParams), p => CacheKeyBuilder.BuildTaxonomiesKey((ListTaxonomyGroupsParams)p, []))
+    };
+
+    // A parameter that is sent but not in the key serves one query the cached response of another.
+    [Theory]
+    [MemberData(nameof(Parameters))]
+    public void EveryParameterOfAQuery_ChangesItsKey(string query, string parameter)
+    {
+        var (type, build) = KeyBuilders[query];
+        var property = type.GetProperty(parameter)!;
+        var parameters = Activator.CreateInstance(type)!;
+        var without = build(parameters);
+
+        var valueType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+        property.SetValue(parameters, valueType == typeof(string) ? "x" : Convert.ChangeType(1, valueType));
+
+        Assert.NotEqual(without, build(parameters));
+    }
+
     // Text that spells the key's own syntax would otherwise build the key of another query.
     [Fact]
     public void KeySyntaxInAValue_IsEscaped()

@@ -14,11 +14,9 @@ internal static class FilterValueSerializer
 
     internal static string Serialize(double value) => value.ToString(CultureInfo.InvariantCulture);
 
+    // The API compares dates as text, so the fraction has to look as the API writes it: no trailing zeros.
     internal static string Serialize(DateTime value)
-    {
-        var utc = NormalizeToUtc(value);
-        return utc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
-    }
+        => NormalizeToUtc(value).ToString("yyyy-MM-ddTHH:mm:ss.FFFFFFFZ", CultureInfo.InvariantCulture);
 
     internal static string SerializeRange(double lower, double upper)
     {
@@ -27,15 +25,9 @@ internal static class FilterValueSerializer
             : $"{Serialize(lower)},{Serialize(upper)}";
     }
 
+    // Checked as text, like the API compares them: "10:30:00.5Z" comes before "10:30:00Z".
     internal static string SerializeRange(DateTime lower, DateTime upper)
-    {
-        var normalizedLower = NormalizeForRangeComparison(lower);
-        var normalizedUpper = NormalizeForRangeComparison(upper);
-
-        return normalizedLower > normalizedUpper
-            ? throw new ArgumentException($"Invalid date range: lower bound ({lower:yyyy-MM-dd HH:mm:ss}) cannot be after upper bound ({upper:yyyy-MM-dd HH:mm:ss}).")
-            : $"{Serialize(lower)},{Serialize(upper)}";
-    }
+        => SerializeRange(Serialize(lower), Serialize(upper));
 
     internal static string SerializeRange(string lower, string upper)
     {
@@ -44,7 +36,7 @@ internal static class FilterValueSerializer
 
         return string.Compare(lower, upper, StringComparison.Ordinal) > 0
             ? throw new ArgumentException(
-                $"Invalid string range: lower bound (\"{lower}\") is lexicographically after upper bound (\"{upper}\").",
+                $"Invalid range: lower bound (\"{lower}\") is lexicographically after upper bound (\"{upper}\").",
                 nameof(lower))
             : $"{Serialize(lower)},{Serialize(upper)}";
     }
@@ -64,12 +56,6 @@ internal static class FilterValueSerializer
             // Prefer passing DateTime values with Kind=Utc or use DateTimeOffset and convert explicitly.
             _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
         };
-
-    private static DateTime NormalizeForRangeComparison(DateTime value)
-    {
-        var utc = NormalizeToUtc(value);
-        return new DateTime(utc.Year, utc.Month, utc.Day, utc.Hour, utc.Minute, utc.Second, DateTimeKind.Utc);
-    }
 
     private static string SerializeArray<T>(T[] values, Func<T, string> serializer)
     {
