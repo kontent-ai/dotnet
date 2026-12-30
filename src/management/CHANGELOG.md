@@ -12,6 +12,10 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   When `EnvironmentId` or `SubscriptionId` was not a valid GUID, the `OptionsValidationException` message contained the value. An API key put there by mistake could end up in the application's log. The message now names only the option. If your logs contain such a message with a key in it, regenerate the key.
 
+- **An asset description set to `null` is sent as `null`.**
+
+  The SDK left `description` out of the request when `AssetDescription.Description` was `null` or not set, and the API rejects an entry without it. Upserting an asset with the descriptions you had just read failed whenever a language had no description. Both now work: sending descriptions back as they were read, and setting one to `null` to clear it.
+
 ## 9.4.0 (2026-12-29)
 
 ### Added
