@@ -13,6 +13,8 @@ namespace Kontent.Ai.Delivery.Tests.ErrorHandling;
 /// </summary>
 public sealed class ApiErrorTests
 {
+    private static readonly KeyValuePair<string, string>[] TraceHeader = [new("X-Trace", "trace-1")];
+
     private readonly Guid _guid = Guid.NewGuid();
     private string BaseUrl => $"https://deliver.kontent.ai/{_guid}";
 
@@ -37,7 +39,7 @@ public sealed class ApiErrorTests
     public async Task KontentError_IsReportedWithItsStatusAndDetails(HttpStatusCode statusCode)
     {
         var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/items/some_item").Respond(statusCode, "application/json", """
+        mock.When($"{BaseUrl}/items/some_item").Respond(statusCode, TraceHeader, "application/json", """
             {
                 "message": "The requested content item 'some_item' was not found.",
                 "request_id": "req-abc-123-xyz",
@@ -56,6 +58,7 @@ public sealed class ApiErrorTests
         Assert.Equal(100, result.Error.ErrorCode);
         Assert.Equal(1, result.Error.SpecificCode);
         Assert.Contains($"{(int)statusCode}", Assert.IsType<ApiException>(result.Error.Exception).Message);
+        Assert.Equal(["trace-1"], result.ResponseHeaders!.GetValues("X-Trace"));
     }
 
     [Theory]
@@ -115,7 +118,7 @@ public sealed class ApiErrorTests
     public async Task UnreadableSuccess_IsReportedWithItsCauseAndWithoutItsBody(string contentType, string body, string cause)
     {
         var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/items/some_item").Respond(contentType, body);
+        mock.When($"{BaseUrl}/items/some_item").Respond(TraceHeader, contentType, body);
 
         var result = await CreateClient(mock).GetItem<IDynamicElements>("some_item").ExecuteAsync();
 
@@ -125,6 +128,7 @@ public sealed class ApiErrorTests
         Assert.Contains(cause, result.Error.Message);
         Assert.DoesNotContain("Unpublished", result.Error.Message);
         Assert.Equal(body, Assert.IsType<ApiException>(result.Error.Exception).Content);
+        Assert.Equal(["trace-1"], result.ResponseHeaders!.GetValues("X-Trace"));
     }
 
     [Theory]
@@ -140,5 +144,19 @@ public sealed class ApiErrorTests
         Assert.False(result.IsSuccess);
         Assert.Equal(statusCode, result.StatusCode);
         Assert.NotNull(result.Error);
+    }
+
+    [Fact]
+    public async Task BodyOverRefitsDefaultLimit_IsRead()
+    {
+        var padding = new string(' ', (int)new RefitSettings().MaxResponseContentLength!);
+        var mock = new MockHttpMessageHandler();
+        mock.When($"{BaseUrl}/languages").Respond(
+            "application/json",
+            """{"languages":[],"pagination":{"skip":0,"limit":0,"count":0,"next_page":""}}""" + padding);
+
+        var result = await CreateClient(mock).GetLanguages().ExecuteAsync();
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
     }
 }

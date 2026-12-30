@@ -328,6 +328,20 @@ public class ServiceCollectionsExtensionsTests
     }
 
     [Fact]
+    public void AddDeliveryClient_WithOptionsInstance_AppliesTheCallbackOnTop()
+    {
+        _serviceCollection.AddDeliveryClient(
+            new DeliveryOptions { EnvironmentId = EnvironmentId, DefaultRenditionPreset = "instance" },
+            d => d.Options.Configure(o => o.DefaultRenditionPreset = "callback"));
+        using var provider = _serviceCollection.BuildServiceProvider();
+
+        var options = provider.GetRequiredService<IOptionsMonitor<DeliveryOptions>>().Get("Default");
+
+        Assert.Equal(EnvironmentId, options.EnvironmentId);
+        Assert.Equal("callback", options.DefaultRenditionPreset);
+    }
+
+    [Fact]
     public async Task AddDeliveryClient_BindConfiguration_BindsTheSectionTheClientSendsTo()
     {
         using var mockHttp = new MockHttpMessageHandler();
