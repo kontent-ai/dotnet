@@ -153,7 +153,7 @@ jobs:
         if: steps.plan.outputs.count != '0'
         # No /p:Version - it is global and would stamp every project in the repo.
         # eng/Versions.props already carries the right version per product.
-        run: dotnet build --no-restore --configuration Release /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
+        run: dotnet build -v q --no-restore --configuration Release /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
 
       - name: Pack and render release notes
         if: steps.plan.outputs.count != '0'

@@ -222,15 +222,15 @@ jobs:
         run: dotnet restore /p:UseProjectReferences=false
       - name: Build
         if: env.FULL == 'true'
-        run: dotnet build --no-restore /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
+        run: dotnet build -v q --no-restore /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
       # Coverage is enforced per test project via its own coverlet threshold. Linux only: the
       # uploads below are Linux-only, and coverlet races the exiting test host on Windows.
       - name: Test
         if: env.FULL == 'true' && runner.os == 'Linux'
-        run: dotnet test --no-build --verbosity normal /p:UseProjectReferences=false /p:CollectCoverage=true /p:CoverletOutputFormat=opencover
+        run: dotnet test --no-build /p:UseProjectReferences=false /p:CollectCoverage=true /p:CoverletOutputFormat=opencover
       - name: Test (no coverage)
         if: env.FULL == 'true' && runner.os == 'Windows'
-        run: dotnet test --no-build --verbosity normal /p:UseProjectReferences=false
+        run: dotnet test --no-build /p:UseProjectReferences=false
 
       # One flag per product - a merged repo-wide percentage across a library and a CLI
       # would be meaningless. A new product needs its own step here.
@@ -309,9 +309,9 @@ jobs:
       - name: Restore
         run: dotnet restore /p:UseProjectReferences=true
       - name: Build
-        run: dotnet build --no-restore /p:UseProjectReferences=true /p:ContinuousIntegrationBuild=true
+        run: dotnet build -v q --no-restore /p:UseProjectReferences=true /p:ContinuousIntegrationBuild=true
       - name: Test
-        run: dotnet test --no-build --verbosity normal /p:UseProjectReferences=true
+        run: dotnet test --no-build /p:UseProjectReferences=true
 
   pack-validation:
     name: Pack validation
@@ -343,7 +343,7 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore /p:UseProjectReferences=false
       - name: Build
-        run: dotnet build --configuration Release --no-restore /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
+        run: dotnet build -v q --configuration Release --no-restore /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
       # Driven by eng/products.json, so a new product needs no edit here.
       - name: Pack and validate every product
         shell: bash
@@ -421,7 +421,7 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore /p:UseProjectReferences=false
       - name: Build
-        run: dotnet build --no-restore /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
+        run: dotnet build -v q --no-restore /p:UseProjectReferences=false /p:ContinuousIntegrationBuild=true
       # Skipped everywhere else unless KONTENT_SDK_RUN_REDIS_TESTS is set.
       - name: Redis integration tests
         run: dotnet test src/delivery/Kontent.Ai.Delivery.Tests/Kontent.Ai.Delivery.Tests.csproj --no-build --filter "FullyQualifiedName~RedisCacheIntegrationTests" /p:UseProjectReferences=false
@@ -461,7 +461,7 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore /p:UseProjectReferences=false
       - name: Build
-        run: dotnet build --configuration Release --no-restore /p:UseProjectReferences=false
+        run: dotnet build -v q --configuration Release --no-restore /p:UseProjectReferences=false
 
       - name: Pack into a local feed
         shell: bash
