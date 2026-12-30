@@ -18,6 +18,7 @@ public sealed class ElementValueMapperTests
     [InlineData("""{ "value": "2024-01-01T00:00:00Z", "display_timezone": null }""", null)]
     [InlineData("""{ "value": "2024-01-01T00:00:00Z" }""", null)]
     [InlineData("""{ "value": "2024-01-01T00:00:00Z", "display_timezone": "Europe/Prague" }""", "Europe/Prague")]
+    [InlineData("""{ "value": null, "display_timezone": "Europe/Prague" }""", "Europe/Prague")]
     public void ElementValueMapper_MapDateTime_DisplayTimezoneIsNullWhenUnset(string envelope, string? expected)
     {
         var property = Assert.Single(PropertyMappingInfo.CreateMappings(typeof(DateTimeModel)));

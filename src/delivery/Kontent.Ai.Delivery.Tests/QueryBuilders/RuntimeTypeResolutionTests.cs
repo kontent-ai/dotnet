@@ -22,7 +22,7 @@ public class RuntimeTypeResolutionTests
     {
         await RespondWithFixtureAsync("items/coffee_beverages_explained", "coffee_beverages_explained.json");
 
-        var result = await CreateClient(new GeneratedTypeProvider()).GetItem("coffee_beverages_explained").ExecuteAsync();
+        var result = await CreateClient(new GeneratedTypeProvider(), "https://assets.example.com").GetItem("coffee_beverages_explained").ExecuteAsync();
 
         Assert.True(result.IsSuccess);
         var article = Assert.IsType<ContentItem<Article>>(result.Value.Item);
@@ -31,7 +31,7 @@ public class RuntimeTypeResolutionTests
         Assert.NotNull(article.Elements.BodyCopy);
         Assert.NotEmpty(article.Elements.BodyCopy);
         var asset = article.Elements.TeaserImage!.First();
-        Assert.NotNull(asset.Url);
+        Assert.StartsWith("https://assets.example.com/", asset.Url, StringComparison.Ordinal);
         Assert.NotNull(asset.Name);
         Assert.NotNull(article.Elements.Personas!.First().Codename);
         Assert.NotNull(article.Elements.PostDate?.Value);
@@ -157,10 +157,10 @@ public class RuntimeTypeResolutionTests
         Assert.Single(typeProvider.RequestedTypes);
     }
 
-    private IDeliveryClient CreateClient(ITypeProvider? typeProvider = null)
+    private IDeliveryClient CreateClient(ITypeProvider? typeProvider = null, string? customAssetDomain = null)
     {
         var services = new ServiceCollection();
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = _guid.ToString() }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => _mockHttp));
+        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = _guid.ToString(), CustomAssetDomain = customAssetDomain }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => _mockHttp));
         if (typeProvider is not null)
         {
             services.AddSingleton(typeProvider);

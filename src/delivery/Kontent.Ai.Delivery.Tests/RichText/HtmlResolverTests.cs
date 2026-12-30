@@ -81,7 +81,7 @@ public class HtmlResolverTests
     }
 
     [Theory]
-    [InlineData("/{type}/{codename}/{urlslug}/{id}", null, true, $"/coffee/kenya/kenya-aa/{LinkedItemId}")]
+    [InlineData("/{type}/{codename}/{urlslug}/{id}", "/other", true, $"/coffee/kenya/kenya-aa/{LinkedItemId}")]
     [InlineData(null, "/other/{urlslug}", true, "/other/kenya-aa")]
     [InlineData("/coffee", "/other/{codename}{id}", false, $"/other/{LinkedItemId}")]
     [InlineData(null, null, true, $"/content/{LinkedItemId}")]
@@ -101,7 +101,7 @@ public class HtmlResolverTests
     public async Task ContentItemLink_WithoutMetadataOrResolver_IsReportedAsUnknown() =>
         Assert.Equal(
             $"<p><!-- [Kontent.ai SDK] Missing resolver for link to a content type: \"unknown\" (item ID: {LinkedItemId}) --></p>",
-            await RenderLinkAsync(new HtmlResolverBuilder(), hasMetadata: false));
+            await RenderLinkAsync(new HtmlResolverBuilder().ThrowOnMissingResolver(false), hasMetadata: false));
 
     [Fact]
     public async Task ThrowOnMissingResolver_ThrowsForLinksAndEmbeddedContent()

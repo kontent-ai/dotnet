@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.Generated;
@@ -87,6 +88,30 @@ public class HybridHitTests
 
         Assert.All(a, url => Assert.EndsWith(".jpg?w=200&h=150&fit=clip&rect=7,23,300,200", url, StringComparison.Ordinal));
         Assert.All(b, url => Assert.EndsWith(".jpg", url, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ListingHits_OfClientsWithDifferentRenditionPresets_KeepTheirOwnUrls()
+    {
+        var item = JsonNode.Parse(await ReadFixtureAsync("coffee_beverages_explained.json"))!;
+        var listing = new JsonObject
+        {
+            ["items"] = new JsonArray(item["item"]!.DeepClone()),
+            ["modular_content"] = item["modular_content"]!.DeepClone(),
+            ["pagination"] = new JsonObject { ["skip"] = 0, ["limit"] = 0, ["count"] = 1, ["next_page"] = "" },
+        };
+        await using var provider = await BuildTwoClientsAsync(a => a.DefaultRenditionPreset = "default", _ => { }, listing.ToJsonString());
+
+        await UrlAsync("a");
+
+        Assert.EndsWith("&rect=7,23,300,200", await UrlAsync("a"), StringComparison.Ordinal);
+        Assert.EndsWith(".jpg", await UrlAsync("b"), StringComparison.Ordinal);
+
+        async Task<string> UrlAsync(string client)
+        {
+            var result = await provider.GetRequiredKeyedService<IDeliveryClient>(client).GetItems<Article>().ExecuteAsync();
+            return Assert.Single(result.Value.Items).Elements.TeaserImage!.First().Url;
+        }
     }
 
     [Fact]
@@ -358,11 +383,12 @@ public class HybridHitTests
     }
 
     /// <summary>Two clients of one container over one manager, so that nothing but their options tells them apart.</summary>
-    private async Task<ServiceProvider> BuildTwoClientsAsync(Action<DeliveryOptions> a, Action<DeliveryOptions> b)
+    private async Task<ServiceProvider> BuildTwoClientsAsync(Action<DeliveryOptions> a, Action<DeliveryOptions> b, string? body = null)
     {
-        var origin = new Origin(await ReadFixtureAsync("coffee_beverages_explained.json"));
+        var origin = new Origin(body ?? await ReadFixtureAsync("coffee_beverages_explained.json"));
         var manager = NewManager();
         var services = new ServiceCollection();
+        services.AddSingleton<ITypeProvider>(new GeneratedTypeProvider());
         AddNamedClient(services, "a", origin, manager, a);
         AddNamedClient(services, "b", origin, manager, b);
         return services.BuildServiceProvider();

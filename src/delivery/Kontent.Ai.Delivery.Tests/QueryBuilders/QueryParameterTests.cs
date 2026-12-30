@@ -34,8 +34,10 @@ public sealed class QueryParameterTests
         ["items, order by element"] = (c => c.GetItems<IDynamicElements>().OrderByElement("publish_date", OrderingMode.Descending).ExecuteAsync(), "/items?order=elements.publish_date%5Bdesc%5D"),
         ["items, order by system lower-cases"] = (c => c.GetItems<IDynamicElements>().OrderBySystem("Last_Modified").ExecuteAsync(), "/items?order=system.last_modified%5Basc%5D"),
         ["items, order by raw path"] = (c => c.GetItems<IDynamicElements>().OrderBy("elements.Title", OrderingMode.Descending).ExecuteAsync(), "/items?order=elements.Title%5Bdesc%5D"),
+        ["dynamic items, order by element"] = (c => c.GetItems().OrderByElement("publish_date", OrderingMode.Descending).ExecuteAsync(), "/items?order=elements.publish_date%5Bdesc%5D"),
         ["feed, elements"] = (c => c.GetItemsFeed().WithElements("title", "summary").ExecuteAsync(), "/items-feed?elements=title%2Csummary"),
         ["feed, order by element"] = (c => c.GetItemsFeed<IDynamicElements>().OrderByElement("publish_date", OrderingMode.Descending).ExecuteAsync(), "/items-feed?order=elements.publish_date%5Bdesc%5D"),
+        ["feed, order by system"] = (c => c.GetItemsFeed().OrderBySystem("codename", OrderingMode.Descending).ExecuteAsync(), "/items-feed?order=system.codename%5Bdesc%5D"),
         ["languages, order by system"] = (c => c.GetLanguages().OrderBySystem("codename", OrderingMode.Descending).ExecuteAsync(), "/languages?order=system.codename%5Bdesc%5D"),
         ["languages, order by raw path"] = (c => c.GetLanguages().OrderBy("system.name", OrderingMode.Ascending).ExecuteAsync(), "/languages?order=system.name%5Basc%5D"),
     };

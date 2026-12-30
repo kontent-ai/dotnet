@@ -82,7 +82,8 @@ public class ParseRichTextAsyncTests
         var link = Assert.Single((await element.ParseRichTextAsync())!.GetContentItemLinks());
 
         Assert.Equal(Guid.Parse(LinkedItemId), link.ItemId);
-        Assert.Equal("kenya", link.Metadata!.Codename);
+        Assert.Equal(Guid.Parse(LinkedItemId), link.Metadata!.Id);
+        Assert.Equal("kenya", link.Metadata.Codename);
         Assert.Equal("coffee", link.Metadata.ContentTypeCodename);
         Assert.Equal("kenya-aa", link.Metadata.UrlSlug);
         Assert.False(link.Attributes.ContainsKey("data-item-id"));
