@@ -115,6 +115,7 @@ public sealed class PaginationIntegrationTests
         var accumulatedItems = new List<IContentItem>();
         var firstPage = await client.GetItems().Limit(1).ExecuteAsync();
         Assert.True(firstPage.IsSuccess);
+        Assert.Equal(4, firstPage.Value.Pagination.TotalCount);
 
         accumulatedItems.AddRange(firstPage.Value.Items);
         var currentPage = firstPage.Value;
@@ -943,6 +944,7 @@ public sealed class PaginationIntegrationTests
         var types = new List<IContentType>();
         var firstPage = await client.GetTypes().Limit(1).ExecuteAsync();
         Assert.True(firstPage.IsSuccess);
+        Assert.Equal(3, firstPage.Value.Pagination.TotalCount);
         types.AddRange(firstPage.Value.Types);
 
         var currentPage = firstPage.Value;
@@ -1066,6 +1068,7 @@ public sealed class PaginationIntegrationTests
         var taxonomies = new List<ITaxonomyGroup>();
         var firstPage = await client.GetTaxonomies().Limit(1).ExecuteAsync();
         Assert.True(firstPage.IsSuccess);
+        Assert.Equal(3, firstPage.Value.Pagination.TotalCount);
         taxonomies.AddRange(firstPage.Value.Taxonomies);
 
         var currentPage = firstPage.Value;
@@ -1189,6 +1192,7 @@ public sealed class PaginationIntegrationTests
         var languages = new List<ILanguage>();
         var firstPage = await client.GetLanguages().Limit(1).ExecuteAsync();
         Assert.True(firstPage.IsSuccess);
+        Assert.Equal(3, firstPage.Value.Pagination.TotalCount);
         languages.AddRange(firstPage.Value.Languages);
 
         var currentPage = firstPage.Value;
@@ -1362,6 +1366,69 @@ public sealed class PaginationIntegrationTests
     }
 
     #endregion
+
+    [Theory]
+    [InlineData("items")]
+    [InlineData("dynamic items")]
+    [InlineData("items-feed")]
+    [InlineData("dynamic items-feed")]
+    [InlineData("types")]
+    [InlineData("taxonomies")]
+    [InlineData("languages")]
+    public async Task FetchNextPage_ObservesItsToken_AndReturnsNullAfterTheLastPage(string query)
+    {
+        var env = Guid.NewGuid().ToString();
+        var mockHttp = new MockHttpMessageHandler();
+        var isFirst = true;
+        Action duringRequest = () => { };
+        mockHttp.When($"https://deliver.kontent.ai/{env}/{query.Split(' ')[^1]}").Respond(_ =>
+        {
+            duringRequest();
+            var response = CreateFeedResponse([], isFirst ? "token" : null);
+            if (!query.EndsWith("feed", StringComparison.Ordinal))
+                response.Content = new StringContent(BuildPage(isFirst), System.Text.Encoding.UTF8, "application/json");
+            isFirst = false;
+            return response;
+        });
+
+        var client = BuildClient(env, mockHttp);
+
+        await (query switch
+        {
+            "items" => VerifyAsync(client.GetItems<TestArticle>().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
+            "dynamic items" => VerifyAsync(client.GetItems().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
+            "items-feed" => VerifyAsync(client.GetItemsFeed<TestArticle>().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
+            "dynamic items-feed" => VerifyAsync(client.GetItemsFeed().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
+            "types" => VerifyAsync(client.GetTypes().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
+            "taxonomies" => VerifyAsync(client.GetTaxonomies().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
+            _ => VerifyAsync(client.GetLanguages().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
+        });
+
+        async Task VerifyAsync<TPage>(
+            Task<IDeliveryResult<TPage>> firstPage,
+            Func<TPage, CancellationToken, Task<IDeliveryResult<TPage>?>> fetchNext)
+        {
+            var first = await firstPage;
+
+            using var cancellation = new CancellationTokenSource();
+            duringRequest = cancellation.Cancel;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetchNext(first.Value, cancellation.Token));
+
+            duringRequest = () => { };
+            var last = await fetchNext(first.Value, CancellationToken.None);
+            Assert.NotNull(last);
+            Assert.True(last.IsSuccess);
+            Assert.Null(await fetchNext(last.Value, CancellationToken.None));
+        }
+
+        string BuildPage(bool hasNextPage) => query switch
+        {
+            "types" => BuildTypesListingJson(0, 1, 2, [], hasNextPage),
+            "taxonomies" => BuildTaxonomiesListingJson(0, 1, 2, [], hasNextPage),
+            "languages" => BuildLanguagesListingJson(0, 1, 2, [], hasNextPage),
+            _ => BuildItemsListingJson(0, 1, 2, [], hasNextPage),
+        };
+    }
 
     #region Enumeration contract
 

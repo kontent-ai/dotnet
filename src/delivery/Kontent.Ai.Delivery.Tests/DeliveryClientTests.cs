@@ -258,6 +258,8 @@ public class DeliveryClientTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal("personas", result.Value.System.Codename);
+        Assert.Equal(["coffee_expert", "coffee_enthusiast"], result.Value.Terms.Select(term => term.Codename));
+        Assert.Equal(["barista", "cafe_owner"], result.Value.Terms[0].Terms.Select(term => term.Codename));
     }
 
     [Fact]
@@ -366,24 +368,6 @@ public class DeliveryClientTests
         {
             EnvironmentId = "not-a-guid"
         }));
-    }
-
-    [Fact]
-    public async Task GetItems_Filter_ComposesQuery()
-    {
-        var mock = new MockHttpMessageHandler();
-        var expectedUrl = $"{BaseUrl}/items?system.type%5Beq%5D=article";
-        mock.When(expectedUrl)
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}articles.json")));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetItems<IDynamicElements>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.NotEmpty(result.Value.Items);
     }
 
     [Fact]

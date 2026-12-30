@@ -13,6 +13,8 @@ public class FilterRequestLineTests
 {
     private const string EnvironmentId = "11111111-2222-3333-4444-555555555555";
 
+    private static readonly DateTime Date = new(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+
     private delegate IItemsFilterBuilder Filter(IItemsFilterBuilder builder);
 
     private static readonly Dictionary<string, (Filter Build, string Expected)> Filters = new()
@@ -31,9 +33,11 @@ public class FilterRequestLineTests
         ["lone low surrogate"] = (f => f.Element("title").IsEqualTo("a\uDE00b"), "elements.title%5Beq%5D=a%EF%BF%BDb"),
         ["space"] = (f => f.Element("title").IsEqualTo("a b"), "elements.title%5Beq%5D=a%20b"),
         ["outer spaces"] = (f => f.Element("title").IsEqualTo(" a "), "elements.title%5Beq%5D=%20a%20"),
+        // Unescaped, the API would read it as a space.
         ["plus"] = (f => f.Element("title").IsEqualTo("a+b"), "elements.title%5Beq%5D=a%2Bb"),
         ["ampersand"] = (f => f.Element("title").IsEqualTo("a&b"), "elements.title%5Beq%5D=a%26b"),
         ["percent"] = (f => f.Element("title").IsEqualTo("100%"), "elements.title%5Beq%5D=100%25"),
+        // Values are taken as raw text, so one that is already encoded is encoded again.
         ["pre-encoded"] = (f => f.Element("title").IsEqualTo("a%20b"), "elements.title%5Beq%5D=a%2520b"),
         ["invalid escape"] = (f => f.Element("title").IsEqualTo("%zz"), "elements.title%5Beq%5D=%25zz"),
         ["equals sign"] = (f => f.Element("title").IsEqualTo("a=b"), "elements.title%5Beq%5D=a%3Db"),
@@ -51,11 +55,21 @@ public class FilterRequestLineTests
         ["nin, any, all"] = (f => f.Element("tags").IsNotIn("x", "y").Element("t").ContainsAny("p", "q").Element("u").ContainsAll("r", "s"), "elements.tags%5Bnin%5D=x%2Cy&elements.t%5Bany%5D=p%2Cq&elements.u%5Ball%5D=r%2Cs"),
         ["number range"] = (f => f.Element("price").IsWithinRange(1.5, 20), "elements.price%5Brange%5D=1.5%2C20"),
         ["date range"] = (f => f.System("last_modified").IsWithinRange(new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc), new DateTime(2025, 6, 7, 8, 9, 10, DateTimeKind.Utc)), "system.last_modified%5Brange%5D=2024-01-02T03%3A04%3A05Z%2C2025-06-07T08%3A09%3A10Z"),
-        ["bool and number"] = (f => f.Element("flag").IsEqualTo(true).Element("price").IsEqualTo(1.5), "elements.flag%5Beq%5D=true&elements.price%5Beq%5D=1.5"),
+        ["eq, date"] = (f => f.Element("a").IsEqualTo(Date), "elements.a%5Beq%5D=2024-01-02T03%3A04%3A05Z"),
+        ["neq"] = (f => f.Element("a").IsNotEqualTo("x").Element("b").IsNotEqualTo(0).Element("c").IsNotEqualTo(Date).Element("d").IsNotEqualTo(false), "elements.a%5Bneq%5D=x&elements.b%5Bneq%5D=0&elements.c%5Bneq%5D=2024-01-02T03%3A04%3A05Z&elements.d%5Bneq%5D=false"),
+        ["lt"] = (f => f.Element("a").IsLessThan("x").Element("b").IsLessThan(1.5).Element("c").IsLessThan(Date), "elements.a%5Blt%5D=x&elements.b%5Blt%5D=1.5&elements.c%5Blt%5D=2024-01-02T03%3A04%3A05Z"),
+        ["lte"] = (f => f.Element("a").IsLessThanOrEqualTo("x").Element("b").IsLessThanOrEqualTo(1.5).Element("c").IsLessThanOrEqualTo(Date), "elements.a%5Blte%5D=x&elements.b%5Blte%5D=1.5&elements.c%5Blte%5D=2024-01-02T03%3A04%3A05Z"),
+        ["gt"] = (f => f.Element("a").IsGreaterThan("x").Element("b").IsGreaterThan(1.5).Element("c").IsGreaterThan(Date), "elements.a%5Bgt%5D=x&elements.b%5Bgt%5D=1.5&elements.c%5Bgt%5D=2024-01-02T03%3A04%3A05Z"),
+        ["gte"] = (f => f.Element("a").IsGreaterThanOrEqualTo("x").Element("b").IsGreaterThanOrEqualTo(1.5).Element("c").IsGreaterThanOrEqualTo(Date), "elements.a%5Bgte%5D=x&elements.b%5Bgte%5D=1.5&elements.c%5Bgte%5D=2024-01-02T03%3A04%3A05Z"),
+        ["string range"] = (f => f.Element("a").IsWithinRange("x", "y"), "elements.a%5Brange%5D=x%2Cy"),
+        ["in, numbers and dates"] = (f => f.Element("a").IsIn(1.5, 2, 3).Element("b").IsIn(Date, Date), "elements.a%5Bin%5D=1.5%2C2%2C3&elements.b%5Bin%5D=2024-01-02T03%3A04%3A05Z%2C2024-01-02T03%3A04%3A05Z"),
+        ["nin, numbers and dates"] = (f => f.Element("a").IsNotIn(1.5, 2, 3).Element("b").IsNotIn(Date, Date), "elements.a%5Bnin%5D=1.5%2C2%2C3&elements.b%5Bnin%5D=2024-01-02T03%3A04%3A05Z%2C2024-01-02T03%3A04%3A05Z"),
+        ["bool and number"] = (f => f.Element("flag").IsEqualTo(true).Element("price").IsEqualTo(19.99), "elements.flag%5Beq%5D=true&elements.price%5Beq%5D=19.99"),
         ["system and element"] = (f => f.System("type").IsEqualTo("article").Element("title").IsEqualTo("x"), "system.type%5Beq%5D=article&elements.title%5Beq%5D=x"),
         ["non-ascii key"] = (f => f.Element("žluťoučký").IsEqualTo("x"), "elements.%C5%BElu%C5%A5ou%C4%8Dk%C3%BD%5Beq%5D=x"),
         ["reserved characters in the key"] = (f => f.Element("a&b=c+d%e").IsEqualTo("x"), "elements.a%26b%3Dc%2Bd%25e%5Beq%5D=x"),
         ["brackets in the key"] = (f => f.Element("a[b]").IsEqualTo("x"), "elements.a%5Bb%5D%5Beq%5D=x"),
+        // Lower-cased for the API and the cache keys, see FilterPath.
         ["upper-case key"] = (f => f.System("Codename").IsEqualTo("RichTextItem"), "system.codename%5Beq%5D=RichTextItem"),
         ["long value"] = (f => f.Element("title").IsEqualTo(new string('x', 300) + " " + new string('ž', 100)), $"elements.title%5Beq%5D={new string('x', 300)}%20{string.Concat(Enumerable.Repeat("%C5%BE", 100))}"),
     };
@@ -87,7 +101,9 @@ public class FilterRequestLineTests
         (c => c.GetTypes().Where(f => f.System("codename").IsEqualTo("a b&c+d%e")).ExecuteAsync(), "/types?system.codename%5Beq%5D=a%20b%26c%2Bd%25e"),
         (c => c.GetTypes().Where(f => f.System("codename").IsIn("a,b", "c").System("codename").IsNotIn("d")).ExecuteAsync(), "/types?system.codename%5Bin%5D=a%2Cb%2Cc&system.codename%5Bnin%5D=d"),
         (c => c.GetTypes().WithElements("x", "y").Skip(1).Limit(2).Where(f => f.System("name").IsEqualTo("ž").System("codename").IsEqualTo("b").System("name").IsEqualTo("c")).ExecuteAsync(), "/types?elements=x%2Cy&skip=1&limit=2&system.name%5Beq%5D=%C5%BE&system.codename%5Beq%5D=b&system.name%5Beq%5D=c"),
+        (c => c.GetTypes().Where(f => f.System("a").IsEqualTo("x").System("a").IsEqualTo(Date).System("a").IsNotEqualTo("x").System("a").IsNotEqualTo(Date).System("a").IsIn("x", "y").System("a").IsNotIn("x", "y").System("a").IsWithinRange(Date, Date).System("a").IsLessThan(Date).System("a").IsLessThanOrEqualTo(Date).System("a").IsGreaterThan(Date).System("a").IsGreaterThanOrEqualTo(Date)).ExecuteAsync(), "/types?system.a%5Beq%5D=x&system.a%5Beq%5D=2024-01-02T03%3A04%3A05Z&system.a%5Bneq%5D=x&system.a%5Bneq%5D=2024-01-02T03%3A04%3A05Z&system.a%5Bin%5D=x%2Cy&system.a%5Bnin%5D=x%2Cy&system.a%5Brange%5D=2024-01-02T03%3A04%3A05Z%2C2024-01-02T03%3A04%3A05Z&system.a%5Blt%5D=2024-01-02T03%3A04%3A05Z&system.a%5Blte%5D=2024-01-02T03%3A04%3A05Z&system.a%5Bgt%5D=2024-01-02T03%3A04%3A05Z&system.a%5Bgte%5D=2024-01-02T03%3A04%3A05Z"),
         (c => c.GetTaxonomies().ExecuteAsync(), "/taxonomies"),
+        (c => c.GetTaxonomies().Where(f => f.System("a").IsEqualTo("x").System("a").IsEqualTo(Date).System("a").IsNotEqualTo("x").System("a").IsNotEqualTo(Date)).ExecuteAsync(), "/taxonomies?system.a%5Beq%5D=x&system.a%5Beq%5D=2024-01-02T03%3A04%3A05Z&system.a%5Bneq%5D=x&system.a%5Bneq%5D=2024-01-02T03%3A04%3A05Z"),
         (c => c.GetTaxonomies().Where(f => f.System("codename").IsEqualTo("a b&c+d%e")).ExecuteAsync(), "/taxonomies?system.codename%5Beq%5D=a%20b%26c%2Bd%25e"),
         (c => c.GetTaxonomies().Skip(1).Limit(2).Where(f => f.System("name").IsEqualTo("ž").System("codename").IsEqualTo("b").System("name").IsEqualTo("c")).ExecuteAsync(), "/taxonomies?skip=1&limit=2&system.name%5Beq%5D=%C5%BE&system.codename%5Beq%5D=b&system.name%5Beq%5D=c"),
     ];

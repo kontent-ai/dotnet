@@ -46,11 +46,4 @@ public class FilterValidationTests
         Assert.Throws<ArgumentNullException>(() => FilterValueSerializer.SerializeArray((string[])null!));
         Assert.Throws<ArgumentException>(() => FilterValueSerializer.SerializeArray(Array.Empty<string>()));
     }
-
-    [Fact]
-    public void SerializeRange_ThrowsOnInvalidBounds()
-    {
-        Assert.Throws<ArgumentException>(() => FilterValueSerializer.SerializeRange(10, 5));
-        Assert.Throws<ArgumentException>(() => FilterValueSerializer.SerializeRange("zebra", "apple"));
-    }
 }

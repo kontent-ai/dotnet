@@ -2740,60 +2740,19 @@ public partial class CachingIntegrationTests
         var result = await client.GetItem<Article>(itemCodename).ExecuteAsync();
 
         Assert.True(result.IsSuccess);
-        Assert.Single(mockCacheManager.CachedItems);
-
-        // Verify dependencies were tracked
-        var cachedEntry = mockCacheManager.CachedItems.First();
-        var dependencies = cachedEntry.Dependencies.ToList();
-
-        // Should track the main item
-        Assert.Contains($"item_{itemCodename}", dependencies);
-
-        // Should track modular content items (if present)
-        // Should track assets (if present)
-        // Should track taxonomies (if present)
-        Assert.NotEmpty(dependencies);
-    }
-
-    [Fact]
-    public async Task MemoryCache_ItemWithRichText_TracksDependencies()
-    {
-        var mock = new MockHttpMessageHandler();
-        var itemCodename = "coffee_processing_techniques";
-        var fixtureContent = await ReadFixtureAsync($"ContentLinkResolver{Path.DirectorySeparatorChar}{itemCodename}.json");
-
-        mock.When($"{BaseUrl}/items/{itemCodename}")
-            .Respond("application/json", fixtureContent);
-
-        var services = new ServiceCollection();
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        // Use per-client caching with custom mock cache manager
-        var mockCacheManager = new TestCacheManager();
-        services.AddDeliveryClient("test", d =>
-        {
-            d.Options.Configure(options.CopyTo);
-            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-        });
-        services.AddKeyedSingleton<IDeliveryCacheManager>("test", mockCacheManager);
-
-        var serviceProvider = services.BuildServiceProvider();
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-
-        var result = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.NotEmpty(result.Value.Elements.BodyCopy);
-
-        // Verify dependencies include linked items from rich text
-        var cachedEntry = mockCacheManager.CachedItems.First();
-        var dependencies = cachedEntry.Dependencies.ToList();
-
-        // Should track dependencies from rich text links
-        Assert.NotEmpty(dependencies);
+        Assert.Equal(
+            [
+                "item_a_chemex_method",
+                "item_brazil_natural_barra_grande",
+                "item_coffee_processing_techniques",
+                "item_kenya_gakuyuni_aa",
+                "item_on_roasts",
+                "item_origins_of_arabica_bourbon",
+                "item_which_brewing_fits_you_",
+                "taxonomy_personas",
+                "type_article",
+            ],
+            Assert.Single(mockCacheManager.CachedItems).Dependencies.Order(StringComparer.Ordinal));
     }
 
     [Fact]

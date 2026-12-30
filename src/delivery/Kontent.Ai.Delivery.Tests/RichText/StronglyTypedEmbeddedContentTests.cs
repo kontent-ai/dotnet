@@ -58,70 +58,20 @@ public class StronglyTypedEmbeddedContentTests
     }
 
     [Fact]
-    public async Task RichText_GetEmbeddedContent_ReturnsTypedEmbeddedContent()
+    public async Task RichText_EmbeddedContent_IsTyped()
     {
-        // Arrange
         var client = await CreateDeliveryClientAsync("coffee_beverages_explained.json");
 
-        // Act
         var response = await client.GetItem<Article>(ArticleWithEmbeddedTweetsCodename).ExecuteAsync();
-        var tweets = response.Value?.Elements?.BodyCopy.GetEmbeddedContent<Tweet>().ToList();
+        var body = response.Value.Elements.BodyCopy;
 
-        // Assert
-        Assert.NotNull(tweets);
-        Assert.NotEmpty(tweets);
-        foreach (var tweet in tweets)
-        {
-            Assert.NotNull(tweet.Elements);
-            Assert.NotNull(tweet.Elements.DisplayOptions);
-            Assert.IsType<IEmbeddedContent<Tweet>>(tweet, exactMatch: false);
-        }
-    }
-
-    [Fact]
-    public async Task RichText_GetEmbeddedElements_ReturnsTypedElements()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("coffee_beverages_explained.json");
-
-        // Act
-        var response = await client.GetItem<Article>(ArticleWithEmbeddedTweetsCodename).ExecuteAsync();
-        var tweetElements = response.Value.Elements.BodyCopy.GetEmbeddedElements<Tweet>().ToList();
-
-        // Assert
-        Assert.NotEmpty(tweetElements);
-        foreach (var tweetElement in tweetElements)
-        {
-            Assert.NotNull(tweetElement);
-            Assert.NotNull(tweetElement.DisplayOptions);
-            Assert.IsType<Tweet>(tweetElement);
-        }
-    }
-
-    [Fact]
-    public async Task RichText_PatternMatching_WorksWithTypedEmbeddedContent()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("coffee_beverages_explained.json");
-
-        // Act
-        var response = await client.GetItem<Article>(ArticleWithEmbeddedTweetsCodename).ExecuteAsync();
-        var tweetCount = 0;
-
-        foreach (var block in response.Value.Elements.BodyCopy)
-        {
-            switch (block)
-            {
-                case IEmbeddedContent<Tweet> tweet:
-                    tweetCount++;
-                    Assert.NotNull(tweet.Elements);
-                    Assert.NotNull(tweet.Elements.DisplayOptions);
-                    break;
-            }
-        }
-
-        // Assert
-        Assert.True(tweetCount > 0, "Expected to find at least one typed tweet in rich text");
+        var tweet = Assert.Single(body.GetEmbeddedContent<Tweet>());
+        Assert.Equal("americano", tweet.System.Codename);
+        Assert.Equal("tweet", tweet.System.Type);
+        Assert.Equal(new Guid("1aa6d33b-7f7c-413c-b7fa-d22bf3b411fd"), tweet.System.Id);
+        Assert.Equal("Hide thread", Assert.Single(tweet.Elements.DisplayOptions!).Name);
+        Assert.Same(tweet, Assert.Single(body.OfType<IEmbeddedContent<Tweet>>()));
+        Assert.Same(tweet.Elements, Assert.Single(body.GetEmbeddedElements<Tweet>()));
     }
 
     [Fact]
@@ -192,26 +142,6 @@ public class StronglyTypedEmbeddedContentTests
 
         // Assert
         Assert.Contains("codename-fallback", html);
-    }
-
-    [Fact]
-    public async Task RichText_EmbeddedContent_HasCorrectMetadata()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("coffee_beverages_explained.json");
-
-        // Act
-        var response = await client.GetItem<Article>(ArticleWithEmbeddedTweetsCodename).ExecuteAsync();
-        var tweets = response.Value.Elements.BodyCopy.GetEmbeddedContent<Tweet>().ToList();
-
-        // Assert
-        Assert.NotEmpty(tweets);
-        foreach (var tweet in tweets)
-        {
-            Assert.Equal("tweet", tweet.System.Type);
-            Assert.NotEmpty(tweet.System.Codename);
-            Assert.NotEqual(Guid.Empty, tweet.System.Id);
-        }
     }
 
     [Fact]

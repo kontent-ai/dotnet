@@ -304,45 +304,6 @@ public class ServiceCollectionsExtensionsTests
     }
 
     [Fact]
-    public void AddDeliveryClient_RuntimeConfigurationChanges_ReflectedInOptions()
-    {
-        // Start with production API
-        var initialOptions = new DeliveryOptions
-        {
-            EnvironmentId = EnvironmentId,
-            UsePreviewApi = false
-        };
-
-        _serviceCollection.Configure<DeliveryOptions>("dynamic", opts =>
-        {
-            opts.EnvironmentId = initialOptions.EnvironmentId;
-            opts.UsePreviewApi = initialOptions.UsePreviewApi;
-        });
-
-        var provider = _serviceCollection.BuildServiceProvider();
-        var optionsMonitor = provider.GetRequiredService<IOptionsMonitor<DeliveryOptions>>();
-
-        var options1 = optionsMonitor.Get("dynamic");
-        Assert.False(options1.UsePreviewApi);
-
-        // Simulate runtime configuration change to preview API
-        _serviceCollection.Configure<DeliveryOptions>("dynamic", opts =>
-        {
-            opts.EnvironmentId = EnvironmentId;
-            opts.UsePreviewApi = true;
-            opts.PreviewApiKey = PreviewApiKey;
-        });
-
-        // Rebuild provider to apply changes (in real apps this happens via IOptionsMonitor callbacks)
-        var provider2 = _serviceCollection.BuildServiceProvider();
-        var optionsMonitor2 = provider2.GetRequiredService<IOptionsMonitor<DeliveryOptions>>();
-        var options2 = optionsMonitor2.Get("dynamic");
-
-        Assert.True(options2.UsePreviewApi);
-        Assert.Equal(PreviewApiKey, options2.PreviewApiKey);
-    }
-
-    [Fact]
     public async Task AddDeliveryClient_WithConfiguration_RuntimeChanges_AreReflectedInOptionsMonitor()
     {
         var inMemoryConfiguration = new Dictionary<string, string?>

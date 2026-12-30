@@ -7,15 +7,7 @@ public class FilterValueTests
 {
     [Fact]
     public void Serialize_String_IsNotUrlEncoded()
-        => Assert.Equal("hello world", FilterValueSerializer.Serialize("hello world"));
-
-    [Fact]
-    public void Serialize_String_SpecialCharacters_AreNotUrlEncoded()
-        => Assert.Equal("coffee & tea", FilterValueSerializer.Serialize("coffee & tea"));
-
-    [Fact]
-    public void Serialize_String_UnicodeCharacters_AreNotUrlEncoded()
-        => Assert.Equal("café naïve", FilterValueSerializer.Serialize("café naïve"));
+        => Assert.Equal("café & tea", FilterValueSerializer.Serialize("café & tea"));
 
     [Fact]
     public void Serialize_String_ThrowsOnNull()
@@ -42,10 +34,12 @@ public class FilterValueTests
     public void Serialize_Boolean_Lowercase(bool input, string expected)
         => Assert.Equal(expected, FilterValueSerializer.Serialize(input));
 
-    [Fact]
-    public void Serialize_DateTime_IsoFormat()
+    [Theory]
+    [InlineData(DateTimeKind.Utc)]
+    [InlineData(DateTimeKind.Unspecified)]
+    public void Serialize_DateTime_IsoFormat_TakingUnspecifiedAsUtc(DateTimeKind kind)
     {
-        var date = new DateTime(2024, 8, 14, 10, 30, 0, DateTimeKind.Utc);
+        var date = new DateTime(2024, 8, 14, 10, 30, 0, kind);
         Assert.Equal("2024-08-14T10:30:00Z", FilterValueSerializer.Serialize(date));
     }
 
