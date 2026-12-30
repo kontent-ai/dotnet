@@ -44,8 +44,6 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             pic.AddSource("ContentTypeCodenameAttribute.g.cs", SourceText.From(ContentTypeCodenameAttributeSource, Encoding.UTF8));
         });
 
-        // Stage 1: Collect only symbols decorated with [ContentTypeCodename]
-        // via metadata lookup (avoids scanning unrelated symbols).
         var typeDeclarations = context.SyntaxProvider
             .ForAttributeWithMetadataName(
                 fullyQualifiedMetadataName: ContentTypeCodenameAttributeFullName,
@@ -54,7 +52,6 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             .Where(static info => info is not null)
             .Select(static (info, _) => info!.Value);
 
-        // Stage 2: Collect all content type infos and generate
         var collected = typeDeclarations.Collect();
 
         context.RegisterSourceOutput(collected, static (spc, infos) => Execute(spc, infos));
@@ -110,13 +107,11 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
 
     private static void Execute(SourceProductionContext context, ImmutableArray<ContentTypeInfo> infos)
     {
-        // Group by codename to detect duplicates
         var validInfos = new List<ContentTypeInfo>();
         var codenameToTypes = new Dictionary<string, List<ContentTypeInfo>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var info in infos)
         {
-            // Check for invalid codename
             if (string.IsNullOrWhiteSpace(info.Codename))
             {
                 context.ReportDiagnostic(Diagnostic.Create(
@@ -144,7 +139,6 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
                 continue;
             }
 
-            // Track for duplicate detection
             if (!codenameToTypes.TryGetValue(info.Codename!, out var typeList))
             {
                 typeList = [];
@@ -154,7 +148,6 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             validInfos.Add(info);
         }
 
-        // Report duplicate codenames
         var duplicateCodenames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var kvp in codenameToTypes)
         {
@@ -173,7 +166,6 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
             }
         }
 
-        // Filter out types with duplicate codenames from generation
         var finalInfos = validInfos
             .Where(i => !duplicateCodenames.Contains(i.Codename!))
             .OrderBy(i => i.Codename, StringComparer.OrdinalIgnoreCase)
@@ -208,7 +200,6 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         sb.AppendLine("public sealed class GeneratedTypeProvider : ITypeProvider");
         sb.AppendLine("{");
 
-        // Codename to Type dictionary
         sb.AppendLine("    private static readonly Dictionary<string, Type> _codenameToType =");
         sb.AppendLine("        new(StringComparer.OrdinalIgnoreCase)");
         sb.AppendLine("    {");
@@ -219,7 +210,6 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         sb.AppendLine("    };");
         sb.AppendLine();
 
-        // Type to Codename dictionary
         sb.AppendLine("    private static readonly Dictionary<Type, string> _typeToCodename = new()");
         sb.AppendLine("    {");
         foreach (var info in infos)
@@ -229,13 +219,11 @@ public sealed class ContentTypeGenerator : IIncrementalGenerator
         sb.AppendLine("    };");
         sb.AppendLine();
 
-        // GetType method
         sb.AppendLine("    /// <inheritdoc />");
         sb.AppendLine("    public Type? GetType(string contentType)");
         sb.AppendLine("        => _codenameToType.TryGetValue(contentType, out var type) ? type : null;");
         sb.AppendLine();
 
-        // GetCodename method
         sb.AppendLine("    /// <inheritdoc />");
         sb.AppendLine("    public string? GetCodename(Type contentType)");
         sb.AppendLine("        => _typeToCodename.TryGetValue(contentType, out var codename) ? codename : null;");

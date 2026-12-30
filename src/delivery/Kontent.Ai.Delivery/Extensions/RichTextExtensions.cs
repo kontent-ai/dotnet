@@ -220,13 +220,11 @@ public static class RichTextExtensions
         IReadOnlyDictionary<string, JsonElement>? modularContent = null,
         CancellationToken cancellationToken = default)
     {
-        // Validate that we have a valid JSON object
         if (richTextElement.ValueKind != JsonValueKind.Object)
         {
             return null;
         }
 
-        // Optionally validate it's actually a rich_text type
         if (richTextElement.TryGetProperty("type", out var typeEl) &&
             !string.Equals(typeEl.GetString(), "rich_text", StringComparison.OrdinalIgnoreCase))
         {
@@ -267,13 +265,11 @@ public static class RichTextExtensions
 
         return codename =>
         {
-            // Check cache first
             if (resolvedItems.TryGetValue(codename, out var cached))
             {
                 return cached;
             }
 
-            // Look up in modular content
             if (!modularContent.TryGetValue(codename, out var itemJson))
             {
                 return null;

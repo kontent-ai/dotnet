@@ -59,7 +59,6 @@ internal sealed class RichTextParser(
         int currentDepth,
         CancellationToken cancellationToken)
     {
-        // Guard against excessive recursion depth to prevent stack overflow
         if (currentDepth > MaxParsingDepth)
         {
             LoggerMessages.RichTextMaxDepthExceeded(logger, MaxParsingDepth);
@@ -68,7 +67,6 @@ internal sealed class RichTextParser(
 
         return node switch
         {
-            // Parse special Kontent.ai elements
             IElement { TagName: "OBJECT" } el
                 => ParseEmbeddedContent(el, getLinkedItem),
 
@@ -78,11 +76,9 @@ internal sealed class RichTextParser(
             IElement { TagName: "A" } el when TryGetItemId(el, out var itemId)
                 => ParseContentItemLink(el, itemId, element, getLinkedItem, currentDepth, cancellationToken),
 
-            // Parse all HTML elements into structured tree
             IElement el
                 => ParseHtmlElement(el, element, getLinkedItem, currentDepth, cancellationToken),
 
-            // Text nodes become TextNode leaf blocks.
             IText text when !string.IsNullOrEmpty(text.TextContent)
                 => new TextNode(text.TextContent),
 
@@ -103,9 +99,7 @@ internal sealed class RichTextParser(
 
         var contentItem = getLinkedItem(codename);
 
-        // ContentItem<T> implements IEmbeddedContent<T>, so we can cast directly
-        // If content item couldn't be resolved (depth limit, etc.), return null
-        // Null blocks are filtered out by the caller
+        // Null when the response does not carry the item, because of the depth limit for example.
         if (contentItem is not IEmbeddedContent embeddedContent)
         {
             LoggerMessages.EmbeddedContentNotFound(logger, codename);
@@ -125,7 +119,6 @@ internal sealed class RichTextParser(
     {
         var children = ParseChildren(anchorElement, element, getLinkedItem, currentDepth + 1, cancellationToken);
 
-        // Extract other attributes (excluding data-item-id)
         var attributes = anchorElement.Attributes
             .Where(a => a.Name != "data-item-id")
             .ToDictionary(a => a.Name, a => a.Value);

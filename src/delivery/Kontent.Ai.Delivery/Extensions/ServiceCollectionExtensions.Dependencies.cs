@@ -17,7 +17,6 @@ public static partial class ServiceCollectionExtensions
         // the application's own JsonSerializerOptions registration stays the application's.
         services.TryAddSingleton(new DeliveryJsonOptions(sharedJsonOptions));
 
-        // Core services
         services.TryAddSingleton<ITypeProvider, TypeProvider>();
         services.TryAddSingleton<ItemTypingStrategy>();
         services.TryAddSingleton(sp =>

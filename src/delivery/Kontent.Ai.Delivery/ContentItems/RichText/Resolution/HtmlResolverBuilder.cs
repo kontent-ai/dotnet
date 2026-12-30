@@ -113,7 +113,6 @@ public sealed class HtmlResolverBuilder : IHtmlResolverBuilder
         ArgumentException.ThrowIfNullOrWhiteSpace(contentTypeCodename);
         ArgumentNullException.ThrowIfNull(resolver);
 
-        // Wrap synchronous resolver in ValueTask
         _embeddedContentResolvers[contentTypeCodename] = content =>
             ValueTask.FromResult(resolver(content));
         return this;
@@ -125,7 +124,6 @@ public sealed class HtmlResolverBuilder : IHtmlResolverBuilder
     {
         ArgumentNullException.ThrowIfNull(resolver);
 
-        // Wrap the generic resolver to work with the base interface
         _typeBasedContentResolvers[typeof(TModel)] = content =>
             content is IEmbeddedContent<TModel> typed
                 ? resolver(typed)
@@ -140,7 +138,6 @@ public sealed class HtmlResolverBuilder : IHtmlResolverBuilder
     {
         ArgumentNullException.ThrowIfNull(resolver);
 
-        // Wrap synchronous generic resolver
         _typeBasedContentResolvers[typeof(TModel)] = content =>
             content is IEmbeddedContent<TModel> typed
                 ? ValueTask.FromResult(resolver(typed))

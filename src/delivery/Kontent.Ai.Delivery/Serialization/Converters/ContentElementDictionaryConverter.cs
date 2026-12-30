@@ -35,11 +35,9 @@ internal sealed class ContentElementDictionaryConverter : JsonConverter<IReadOnl
 
             reader.Read();
 
-            // Deserialize element - ContentElementConverter will handle polymorphism
             var element = JsonSerializer.Deserialize<ContentElement>(ref reader, options)
                 ?? throw new JsonException($"Failed to deserialize element '{codename}'.");
 
-            // Hydrate codename from dictionary key using record 'with' expression
             var elementWithCodename = element with { Codename = codename };
             dict[codename] = elementWithCodename;
         }

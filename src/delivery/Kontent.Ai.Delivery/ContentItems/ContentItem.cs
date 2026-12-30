@@ -23,7 +23,6 @@ internal sealed record ContentItem<TModel> : IEmbeddedContent<TModel>, IRawConte
     [JsonIgnore]
     internal JsonElement? RawItemJson { get; init; }
 
-    // Explicit interface implementations
     IContentItemSystemAttributes IContentItem.System => System;
     object? IContentItem.Elements => Elements;
     JsonElement? IRawContentItem.RawItemJson => RawItemJson;

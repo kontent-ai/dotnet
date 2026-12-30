@@ -17,7 +17,6 @@ internal sealed class ContentItemConverterFactory : JsonConverterFactory
     {
         var modelType = typeToConvert.GetGenericArguments()[0];
 
-        // Dispatch to appropriate converter based on model type
         return IsDynamicMode(modelType)
             ? (JsonConverter)Activator.CreateInstance(typeof(DynamicContentItemConverter<>).MakeGenericType(modelType))!
             : (JsonConverter)Activator.CreateInstance(typeof(StronglyTypedContentItemConverter<>).MakeGenericType(modelType))!;

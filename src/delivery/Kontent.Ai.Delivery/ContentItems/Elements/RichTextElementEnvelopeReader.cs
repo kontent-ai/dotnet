@@ -10,10 +10,7 @@ internal static class RichTextElementEnvelopeReader
     /// Owned here rather than taken from the caller. The envelope's images and links are internal records whose
     /// every property carries an explicit <see cref="System.Text.Json.Serialization.JsonPropertyNameAttribute"/>,
     /// so they need nothing from the SDK's configurable options - and holding one instance is what keeps the
-    /// typed and the dynamic path reading the same envelope the same way, rather than trusting two callers to
-    /// pass the same thing. They did not: the typed path passed nothing at all, leaving
-    /// <see cref="InlineImage.Url"/> - a required member - to throw on a recased property that the dynamic
-    /// path accepted.
+    /// typed and the dynamic path reading the same envelope the same way.
     /// </remarks>
     private static readonly JsonSerializerOptions EnvelopeOptions = new()
     {

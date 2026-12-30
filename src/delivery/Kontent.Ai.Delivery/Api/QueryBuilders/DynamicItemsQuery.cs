@@ -5,8 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 
 /// <summary>
-/// Concrete implementation of <see cref="IDynamicItemsQuery"/> using the modernized Result pattern.
-/// Supports runtime type resolution via <see cref="ContentItemMapper.RuntimeTypeItems"/>.
+/// Implements <see cref="IDynamicItemsQuery"/>, giving each item its model type at run time via <see cref="ContentItemMapper.RuntimeTypeItems"/>.
 /// </summary>
 /// <remarks>
 /// Cache support is intentionally omitted as the runtime-typed result type varies per item.

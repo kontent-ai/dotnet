@@ -19,7 +19,6 @@ internal sealed class DynamicContentItemConverter<TModel> : JsonConverter<Conten
         using var doc = JsonDocument.ParseValue(ref reader);
         var root = doc.RootElement;
 
-        // 1. Parse system attributes
         if (!root.TryGetProperty("system", out var systemElement))
         {
             throw new JsonException("Missing required 'system' property in content item JSON.");
@@ -28,15 +27,12 @@ internal sealed class DynamicContentItemConverter<TModel> : JsonConverter<Conten
         var system = JsonSerializer.Deserialize<ContentItemSystemAttributes>(systemElement, options)
             ?? throw new JsonException("Failed to deserialize 'system' property in content item JSON.");
 
-        // 2. Get elements JsonElement
         var elementsElement = root.TryGetProperty("elements", out var els)
             ? els
             : default;
 
-        // 3. Capture full item JSON for post-processing and runtime type resolution
         var rawItemJson = root.Clone();
 
-        // 4. Parse elements in dynamic mode - preserve full structure
         var elements = ParseDynamicElements(elementsElement);
 
         return new ContentItem<TModel>
