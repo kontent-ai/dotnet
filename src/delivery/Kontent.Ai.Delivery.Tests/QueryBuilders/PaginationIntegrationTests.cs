@@ -33,7 +33,7 @@ public sealed class PaginationIntegrationTests
             "dynamic items" => ReadAsync(
                 client.GetItems().Limit(2).Where(f => f.System("name").IsEqualTo("original")).WaitForLoadingNewContent(),
                 query => query.Limit(5).Where(f => f.System("name").IsEqualTo("late")).WaitForLoadingNewContent(false),
-                query => query.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Pagination, page => page.Items.Select(i => i.System.Codename)),
+                query => query.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Pagination, page => page.Items.Select(ArticleTitle)),
             "types" => ReadAsync(
                 client.GetTypes().Limit(2).Where(f => f.System("name").IsEqualTo("original")).WaitForLoadingNewContent(),
                 query => query.Limit(5).Where(f => f.System("name").IsEqualTo("late")).WaitForLoadingNewContent(false),
@@ -75,14 +75,16 @@ public sealed class PaginationIntegrationTests
         var received = route switch
         {
             "items-feed" => await StepAsync(typed.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Items.Select(i => i.Elements.Title)),
-            "dynamic items-feed" => await StepAsync(dynamic.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Items.Select(i => i.System.Codename)),
+            "dynamic items-feed" => await StepAsync(dynamic.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Items.Select(ArticleTitle)),
             "items-feed walk" => await typed.EnumerateAsync().Select(i => i.Elements.Title).ToListAsync(),
-            _ => await dynamic.EnumerateAsync().Select(i => (string?)i.System.Codename).ToListAsync(),
+            _ => await dynamic.EnumerateAsync().Select(ArticleTitle).ToListAsync(),
         };
 
         Assert.Equal(PagedApi.Codenames, received);
         Assert.Equal([null, "2", "4"], _api.Requests.Select(r => r.Token));
         var first = _api.Requests[0].Query;
+        var expectedTypeFilters = route is "items-feed" or "items-feed walk" ? 1 : 0;
+        Assert.Equal(expectedTypeFilters, first.Split('&').Count(filter => filter == "system.type[eq]=article"));
         Assert.Contains("language=es-ES", first);
         Assert.Contains("elements.title[eq]=original", first);
         Assert.All(_api.Requests, r => Assert.Equal(first, r.Query));
@@ -302,6 +304,9 @@ public sealed class PaginationIntegrationTests
         return received;
     }
 
+    private static string? ArticleTitle(IContentItem item) =>
+        Assert.IsAssignableFrom<IContentItem<TestArticle>>(item).Elements.Title;
+
     private IDeliveryClient BuildClient()
     {
         var services = new ServiceCollection();
@@ -335,6 +340,8 @@ public sealed class PaginationIntegrationTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (Requests.Count >= 6)
+                throw new InvalidOperationException("The fixture allows at most two walks of three pages each.");
             DuringRequest();
             var query = HttpUtility.UrlDecode(request.RequestUri!.Query.TrimStart('?'));
             var token = request.Headers.TryGetValues("X-Continuation", out var values) ? values.Single() : null;

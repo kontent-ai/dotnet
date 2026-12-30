@@ -144,9 +144,15 @@ public class CacheManagerTests
         await PopulateCache(manager, key, new TestCacheValue(), dependencies);
         Assert.False(await IsFactoryCalledAsync(manager, key));
 
-        await manager.InvalidateAsync([.. Enumerable.Range(0, 100).Select(i => $"other_{i}"), dependencies[^1]]);
+        var otherKeys = Enumerable.Range(0, 100).Select(i => $"other_{i}").ToArray();
+        foreach (var other in otherKeys)
+            await PopulateCache(manager, other, new TestCacheValue(), [other]);
+
+        Assert.True(await manager.InvalidateAsync([.. otherKeys, dependencies[^1]]));
 
         Assert.True(await IsFactoryCalledAsync(manager, key));
+        foreach (var other in otherKeys)
+            Assert.True(await IsFactoryCalledAsync(manager, other), other);
     }
 
     [Theory]
@@ -178,15 +184,31 @@ public class CacheManagerTests
     public async Task PurgeAsync_EvictsEarlierEntries_AndKeepsThemForAnOutageOnlyIfAllowed(bool hybrid, bool allowFailSafe)
     {
         using var manager = Create(hybrid, new DeliveryCacheOptions { IsFailSafeEnabled = true, FailSafeThrottleDuration = TimeSpan.Zero });
-        await PopulateCache(manager, "old1", new TestCacheValue(), ["dep"]);
+        await PopulateCache(manager, "old1", new TestCacheValue { Id = 42 }, ["dep"]);
         await PopulateCache(manager, "old2", new TestCacheValue(), []);
 
         Assert.True(await manager.PurgeAsync(allowFailSafe));
         await PopulateCache(manager, "new", new TestCacheValue(), ["dep"]);
 
-        var outage = await Record.ExceptionAsync(() =>
-            manager.GetOrSetAsync<TestCacheValue>("old1", _ => throw new InvalidOperationException("Simulated API failure")));
-        Assert.Equal(allowFailSafe, outage is null);
+        var failure = new InvalidOperationException("Simulated API failure");
+        var called = false;
+        Task<CacheResult<TestCacheValue>?> ReadAsync() => manager.GetOrSetAsync<TestCacheValue>("old1", _ =>
+        {
+            called = true;
+            throw failure;
+        });
+
+        if (allowFailSafe)
+        {
+            var result = await ReadAsync();
+            Assert.True(result!.IsStale);
+            Assert.Equal(42, result.Value.Id);
+        }
+        else
+        {
+            Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(ReadAsync));
+        }
+        Assert.True(called);
         Assert.True(await IsFactoryCalledAsync(manager, "old2"));
         Assert.False(await IsFactoryCalledAsync(manager, "new"));
     }
