@@ -1,4 +1,5 @@
 using RichardSzalay.MockHttp;
+using System.Text.Json.Nodes;
 
 namespace Kontent.Ai.Management.Tests.Base;
 
@@ -23,5 +24,24 @@ internal static class MockHttpExtensions
             captured.Value = r.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
             return true;
         });
+    }
+
+    /// <summary>
+    /// Expects one GET per page, in order, each after the first carrying the continuation token of the page before it.
+    /// </summary>
+    public static void ExpectPages(this MockHttpMessageHandler mock, string url, params string[] pages)
+    {
+        string? token = null;
+        foreach (var page in pages)
+        {
+            var request = mock.Expect(HttpMethod.Get, url);
+            if (token is not null)
+            {
+                request.WithHeaders("x-continuation", token);
+            }
+
+            request.Respond("application/json", page);
+            token = (string?)JsonNode.Parse(page)!["pagination"]!["continuation_token"];
+        }
     }
 }

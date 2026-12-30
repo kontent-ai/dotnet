@@ -529,9 +529,7 @@ public class Readme
             new LanguageVariantUpsertModel { Elements = [] });
     }
 
-    // The test assembly carries deliberately colliding generated-model fixtures; scope the converter to the single
-    // record under test so its construction doesn't trip the codename collision. Real consumers don't need this —
-    // the client auto-scans the consumer's own models assembly.
+    // Knows only the record under test. Consumers don't need this: the client scans the assembly of their models.
     private static ContentItemEnvelopeConverter ArticleConverter()
     {
         var registry = new ContentTypeRegistry();

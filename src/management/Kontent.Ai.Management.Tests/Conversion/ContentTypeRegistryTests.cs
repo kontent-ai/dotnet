@@ -1,6 +1,8 @@
 using AwesomeAssertions;
 using Kontent.Ai.Management.Annotations;
 using Kontent.Ai.Management.Conversion;
+using System.Reflection;
+using System.Reflection.Emit;
 using ModelsArticle = MyProject.Models.Article;
 using StubsArticle = Kontent.Ai.Management.Tests.Fixtures.StubModels.Article;
 
@@ -10,10 +12,6 @@ public class ContentTypeRegistryTests
 {
     private const string ModelsArticleId = "5568750a-d7fd-51fa-a8bb-a08940ac5395";
     private const string StubsArticleId = "11111111-1111-1111-1111-111111111111";
-
-    // A second content-type record deliberately claiming ModelsArticle's id, to exercise id-collision detection.
-    [ContentType("clashing", ModelsArticleId)]
-    private sealed record IdClashingArticle : IElementsModel;
 
     [ContentType("idless")]
     private sealed record IdlessArticle : IElementsModel;
@@ -69,7 +67,7 @@ public class ContentTypeRegistryTests
         var registry = new ContentTypeRegistry();
         registry.EnsureRegistered(typeof(ModelsArticle));
 
-        var act = () => registry.EnsureRegistered(typeof(IdClashingArticle));
+        var act = () => registry.EnsureRegistered(DefineIdClashingArticle());
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage($"*{ModelsArticleId}*");
@@ -119,13 +117,27 @@ public class ContentTypeRegistryTests
     [Fact]
     public void Scan_OnIdCollidingAssembly_ThrowsLoudly()
     {
-        // Shared codenames across co-located model sets are fine — resolution is by id. An id claimed by two types is
-        // not: this assembly's IdClashingArticle deliberately reuses ModelsArticle's id, and Scan must surface that.
+        // Shared codenames across co-located model sets are fine: resolution is by id. An id claimed by two types is
+        // not, and Scan must surface that.
         var registry = new ContentTypeRegistry();
+        registry.Register(typeof(ModelsArticle));
 
-        var act = () => registry.Scan(typeof(ModelsArticle).Assembly);
+        var act = () => registry.Scan(DefineIdClashingArticle().Assembly);
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage($"*{ModelsArticleId}*");
+    }
+
+    // A content-type record claiming ModelsArticle's id. It lives in an assembly of its own, because in this one it
+    // would fail every typed read through a client that scans for its models.
+    private static Type DefineIdClashingArticle()
+    {
+        var type = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("ClashingModels"), AssemblyBuilderAccess.Run)
+            .DefineDynamicModule("ClashingModels")
+            .DefineType("IdClashingArticle", TypeAttributes.Public, parent: null, [typeof(IElementsModel)]);
+        type.SetCustomAttribute(new CustomAttributeBuilder(
+            typeof(ContentTypeAttribute).GetConstructor([typeof(string), typeof(string)])!, ["clashing", ModelsArticleId]));
+
+        return type.CreateType();
     }
 }

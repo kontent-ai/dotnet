@@ -100,6 +100,24 @@ public sealed class ManagementClientCreateTests : IDisposable
         HasObjectDisposed(afterDispose.Error?.Exception).Should().BeTrue(afterDispose.Error?.Exception?.ToString());
     }
 
+    [Fact]
+    public async Task DisposingTheClientSynchronously_FailsEveryFurtherRequest()
+    {
+        var environmentId = Guid.NewGuid().ToString();
+        ExpectEnvironmentInformation(environmentId);
+        var client = ManagementClient.Create(
+            new ManagementOptions { EnvironmentId = environmentId, ApiKey = "valid-key" },
+            management => management.HttpClient.ConfigurePrimaryHttpMessageHandler(() => _http));
+        (await client.GetEnvironmentInformationAsync()).IsSuccess.Should().BeTrue();
+
+        DisposeSynchronously(client);
+        DisposeSynchronously(client);
+        var afterDispose = await client.GetEnvironmentInformationAsync();
+
+        afterDispose.IsSuccess.Should().BeFalse();
+        HasObjectDisposed(afterDispose.Error?.Exception).Should().BeTrue(afterDispose.Error?.Exception?.ToString());
+    }
+
     // Create builds a container and only then finds the options invalid; the container must not leak.
     [Fact]
     public void Create_WhenConstructionFails_DisposesThePrivateContainer()
@@ -285,6 +303,8 @@ public sealed class ManagementClientCreateTests : IDisposable
             Encoding.UTF8,
             "application/json"),
     };
+
+    private static void DisposeSynchronously(IDisposable disposable) => disposable.Dispose();
 
     private static bool HasObjectDisposed(Exception? exception)
     {

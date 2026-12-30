@@ -69,8 +69,7 @@ public class EnvironmentValidationTests
         var (client, mock) = MockClientFactory.Create();
         var taskIdentifier = Guid.Empty;
         var url = $"{MockClientFactory.BaseUrl}/validate-async/tasks/{taskIdentifier}/issues";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", AsyncValidationTaskIssuesPage1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", AsyncValidationTaskIssuesPage2);
+        mock.ExpectPages(url, AsyncValidationTaskIssuesPage1, AsyncValidationTaskIssuesPage2);
 
         var listResult = await client.ListAsyncValidationTaskIssuesAsync(taskIdentifier);
         listResult.IsSuccess.Should().BeTrue();
