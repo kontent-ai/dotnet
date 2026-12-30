@@ -1,4 +1,4 @@
-name: Label
+name: Label PRs
 
 on:
   # Not pull_request_target: GitHub blocks it on public repositories by default.
