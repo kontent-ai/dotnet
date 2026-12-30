@@ -48,6 +48,8 @@ public sealed class QueryParameterTests
         ["dynamic item"] = (c, wait) => c.GetItem("a").WaitForLoadingNewContent(wait).ExecuteAsync(),
         ["typed items"] = (c, wait) => c.GetItems<IDynamicElements>().WaitForLoadingNewContent(wait).ExecuteAsync(),
         ["dynamic items"] = (c, wait) => c.GetItems().WaitForLoadingNewContent(wait).ExecuteAsync(),
+        ["typed feed"] = (c, wait) => c.GetItemsFeed<IDynamicElements>().WaitForLoadingNewContent(wait).ExecuteAsync(),
+        ["dynamic feed"] = (c, wait) => c.GetItemsFeed().WaitForLoadingNewContent(wait).ExecuteAsync(),
         ["content element"] = (c, wait) => c.GetContentElement("article", "title").WaitForLoadingNewContent(wait).ExecuteAsync(),
     };
 

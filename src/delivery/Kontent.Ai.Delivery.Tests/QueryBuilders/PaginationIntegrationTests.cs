@@ -89,6 +89,14 @@ public sealed class PaginationIntegrationTests
         Assert.All(_api.Requests, r => Assert.False(r.WaitsForNewContent));
     }
 
+    [Fact]
+    public async Task Feed_ExecuteWithAnEmptyToken_Throws()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => BuildClient().GetItemsFeed<TestArticle>().ExecuteAsync(""));
+
+        Assert.Empty(_api.Requests);
+    }
+
     [Theory]
     [InlineData("items")]
     [InlineData("dynamic items")]

@@ -2,14 +2,14 @@ using System.Text.Json;
 using AwesomeAssertions;
 using Kontent.Ai.Delivery.SharedModels;
 
-namespace Kontent.Ai.Delivery.Tests.QueryParameters;
+namespace Kontent.Ai.Delivery.Tests.SharedModels;
 
-public class IncludeTotalCountTests
+public class PaginationTests
 {
     [Theory]
     [InlineData("", null)]
     [InlineData("\"total_count\": 28,", 28)]
-    public void Pagination_IsDeserialized_WithAndWithoutTotalCount(string totalCountJson, int? totalCount)
+    public void IsDeserialized_WithAndWithoutTotalCount(string totalCountJson, int? totalCount)
     {
         var result = JsonSerializer.Deserialize<Pagination>($$"""{ "skip": 20, "limit": 10, "count": 8, {{totalCountJson}} "next_page": "nextPage" }""");
 
