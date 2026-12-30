@@ -40,6 +40,8 @@ public class DynamicQueryLoggingTests
         var stale = await RunAsync(stale: true);
         AssertLog(stale, LogEventIds.QueryCompleted, $"Completed {query} query");
         AssertLog(stale, LogEventIds.QueryStaleContent, "stale content");
+        Assert.Equal(LogLevel.Information, stale.Single(e => e.EventId == LogEventIds.QueryCompleted).Level);
+        Assert.Equal(LogLevel.Warning, stale.Single(e => e.EventId == LogEventIds.QueryStaleContent).Level);
 
         async Task<IReadOnlyCollection<LogEntry>> RunAsync(bool stale)
         {
