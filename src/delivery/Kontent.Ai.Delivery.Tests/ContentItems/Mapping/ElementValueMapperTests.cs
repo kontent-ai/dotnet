@@ -29,68 +29,19 @@ public sealed class ElementValueMapperTests
         Assert.Equal(expected, Assert.IsType<DateTimeContent>(value).DisplayTimezone);
     }
 
-    [Fact]
-    public void ElementValueMapper_MapSimpleValue_DeserializationFailure_SkipsValue()
+    [Theory]
+    [InlineData("""{ "value": "not-an-int" }""", LogEventIds.PropertyDeserializationFailed)]
+    [InlineData("""{ "type": "number" }""", LogEventIds.ElementMappingSkipped)]
+    public void ElementValueMapper_MapSimpleValue_UnusableValue_IsSkippedAndLogged(string envelope, int expectedEventId)
     {
         var logger = new CollectingLogger<ElementValueMapper>();
-        var mapper = CreateMapper(logger);
         var property = Assert.Single(PropertyMappingInfo.CreateMappings(typeof(SimpleModel)));
+        using var doc = JsonDocument.Parse(envelope);
 
-        using var doc = JsonDocument.Parse(
-            """
-            {
-              "value": "not-an-int"
-            }
-            """);
-
-        var context = new MappingContext
-        {
-            CancellationToken = CancellationToken.None
-        };
-
-        var value = mapper.MapElement(
-            property,
-            doc.RootElement,
-            _ => null,
-            context);
+        var value = CreateMapper(logger).MapElement(property, doc.RootElement, _ => null, new MappingContext());
 
         Assert.Null(value);
-        Assert.Contains(
-            logger.Entries,
-            entry => entry.EventId == LogEventIds.PropertyDeserializationFailed &&
-                     entry.Message.Contains("deserialization failed", StringComparison.OrdinalIgnoreCase));
-    }
-
-    [Fact]
-    public void ElementValueMapper_MapSimpleValue_MissingValueProperty_LogsMappingSkipped()
-    {
-        var logger = new CollectingLogger<ElementValueMapper>();
-        var mapper = CreateMapper(logger);
-        var property = Assert.Single(PropertyMappingInfo.CreateMappings(typeof(SimpleModel)));
-
-        using var doc = JsonDocument.Parse(
-            """
-            {
-              "type": "number"
-            }
-            """);
-
-        var context = new MappingContext
-        {
-            CancellationToken = CancellationToken.None
-        };
-
-        var value = mapper.MapElement(
-            property,
-            doc.RootElement,
-            _ => null,
-            context);
-
-        Assert.Null(value);
-        Assert.Contains(
-            logger.Entries,
-            entry => entry.EventId == LogEventIds.ElementMappingSkipped &&
-                     entry.Message.Contains("mapping skipped", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(logger.Entries, entry => entry.EventId == expectedEventId);
     }
 
     private static ElementValueMapper CreateMapper(ILogger<ElementValueMapper>? logger = null)
@@ -143,52 +94,10 @@ public sealed class ElementValueMapperTests
         }
     }
 
-    [Fact]
-    public void MapAssets_WithCustomAssetDomain_RewritesAssetUrls()
-    {
-        var mapper = CreateMapper();
-        var assetProperty = PropertyMappingInfo.CreateMappings(typeof(AssetModel))
-            .Single(p => p.ElementCodename == "teaser_image");
-
-        using var doc = JsonDocument.Parse(
-            """
-            {
-              "type": "asset",
-              "name": "Teaser image",
-              "value": [
-                {
-                  "name": "hero.jpg",
-                  "description": "Hero image",
-                  "type": "image/jpeg",
-                  "size": 12345,
-                  "url": "https://assets-eu-01.kc-usercontent.com/env-id/asset-id/hero.jpg",
-                  "width": 800,
-                  "height": 600,
-                  "renditions": {}
-                }
-              ]
-            }
-            """);
-
-        var context = new MappingContext
-        {
-            CustomAssetDomain = new Uri("https://assets.example.com"),
-            CancellationToken = CancellationToken.None
-        };
-
-        var value = mapper.MapElement(
-            assetProperty,
-            doc.RootElement,
-            _ => null,
-            context);
-
-        var assets = Assert.IsType<List<Asset>>(value);
-        var asset = Assert.Single(assets);
-        Assert.Equal("https://assets.example.com/env-id/asset-id/hero.jpg", asset.Url);
-    }
-
-    [Fact]
-    public void MapAssets_WithCustomAssetDomainAndRenditionPreset_AppliesBoth()
+    [Theory]
+    [InlineData(null, "https://assets.example.com/env-id/asset-id/hero.jpg")]
+    [InlineData("mobile", "https://assets.example.com/env-id/asset-id/hero.jpg?w=200&h=150")]
+    public void MapAssets_AppliesTheCustomDomainAndRenditionPreset(string? preset, string expectedUrl)
     {
         var mapper = CreateMapper();
         var assetProperty = PropertyMappingInfo.CreateMappings(typeof(AssetModel))
@@ -224,7 +133,7 @@ public sealed class ElementValueMapperTests
 
         var context = new MappingContext
         {
-            DefaultRenditionPreset = "mobile",
+            DefaultRenditionPreset = preset,
             CustomAssetDomain = new Uri("https://assets.example.com"),
             CancellationToken = CancellationToken.None
         };
@@ -237,7 +146,7 @@ public sealed class ElementValueMapperTests
 
         var assets = Assert.IsType<List<Asset>>(value);
         var asset = Assert.Single(assets);
-        Assert.Equal("https://assets.example.com/env-id/asset-id/hero.jpg?w=200&h=150", asset.Url);
+        Assert.Equal(expectedUrl, asset.Url);
     }
 
     [Fact]

@@ -6,97 +6,43 @@ namespace Kontent.Ai.Delivery.Tests;
 public class DeliveryOptionsExtensionsTests
 {
     [Fact]
-    public void GetBaseUrl_NullOptions_ThrowsArgumentNullException()
+    public void Extensions_NullOptions_ThrowArgumentNullException()
     {
-        DeliveryOptions? options = null;
+        DeliveryOptions options = null!;
 
-        var ex = Assert.Throws<ArgumentNullException>(() => options!.GetBaseUrl());
-
-        Assert.Equal("options", ex.ParamName);
+        Assert.Equal("options", Assert.Throws<ArgumentNullException>(() => options.GetBaseUrl()).ParamName);
+        Assert.Equal("options", Assert.Throws<ArgumentNullException>(() => options.GetApiKey()).ParamName);
     }
 
-    [Fact]
-    public void GetApiKey_NullOptions_ThrowsArgumentNullException()
-    {
-        DeliveryOptions? options = null;
-
-        var ex = Assert.Throws<ArgumentNullException>(() => options!.GetApiKey());
-
-        Assert.Equal("options", ex.ParamName);
-    }
-
-    [Fact]
-    public void GetBaseUrl_Production_ReturnsProductionEndpoint()
+    [Theory]
+    [InlineData(false, "https://production.example.com/")]
+    [InlineData(true, "https://preview.example.com/")]
+    public void GetBaseUrl_ReturnsTheEndpointOfTheSelectedApi(bool usePreviewApi, string expected)
     {
         var options = new DeliveryOptions
         {
-            UsePreviewApi = false,
-            ProductionEndpoint = "https://deliver.kontent.ai/",
-            PreviewEndpoint = "https://preview-deliver.kontent.ai/"
+            UsePreviewApi = usePreviewApi,
+            ProductionEndpoint = "https://production.example.com/",
+            PreviewEndpoint = "https://preview.example.com/"
         };
 
-        var result = options.GetBaseUrl();
-
-        result.Should().Be(options.ProductionEndpoint);
+        options.GetBaseUrl().Should().Be(expected);
     }
 
-    [Fact]
-    public void GetBaseUrl_Preview_ReturnsPreviewEndpoint()
+    [Theory]
+    [InlineData(true, false, "sec.sec.sec")]
+    [InlineData(false, true, "pre.pre.pre")]
+    [InlineData(false, false, null)]
+    public void GetApiKey_ReturnsTheKeyOfTheSelectedApi(bool useSecureAccess, bool usePreviewApi, string? expected)
     {
         var options = new DeliveryOptions
         {
-            UsePreviewApi = true,
-            ProductionEndpoint = "https://deliver.kontent.ai/",
-            PreviewEndpoint = "https://preview-deliver.kontent.ai/"
-        };
-
-        var result = options.GetBaseUrl();
-
-        result.Should().Be(options.PreviewEndpoint);
-    }
-
-    [Fact]
-    public void GetApiKey_SecureAccessEnabled_ReturnsSecureAccessApiKey()
-    {
-        var options = new DeliveryOptions
-        {
-            UseSecureAccess = true,
+            UseSecureAccess = useSecureAccess,
             SecureAccessApiKey = "sec.sec.sec",
-            UsePreviewApi = false,
+            UsePreviewApi = usePreviewApi,
             PreviewApiKey = "pre.pre.pre"
         };
 
-        var result = options.GetApiKey();
-
-        result.Should().Be(options.SecureAccessApiKey);
-    }
-
-    [Fact]
-    public void GetApiKey_PreviewEnabled_ReturnsPreviewApiKey()
-    {
-        var options = new DeliveryOptions
-        {
-            UseSecureAccess = false,
-            UsePreviewApi = true,
-            PreviewApiKey = "pre.pre.pre"
-        };
-
-        var result = options.GetApiKey();
-
-        result.Should().Be(options.PreviewApiKey);
-    }
-
-    [Fact]
-    public void GetApiKey_NoneEnabled_ReturnsNull()
-    {
-        var options = new DeliveryOptions
-        {
-            UseSecureAccess = false,
-            UsePreviewApi = false
-        };
-
-        var result = options.GetApiKey();
-
-        result.Should().BeNull();
+        options.GetApiKey().Should().Be(expected);
     }
 }

@@ -6,10 +6,8 @@ using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.Generated;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
 using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace Kontent.Ai.Delivery.Tests.Caching;
 
@@ -28,21 +26,7 @@ public class HybridHitTests
     private readonly string _environmentId = Guid.NewGuid().ToString();
 
     [Fact]
-    public async Task ItemHits_ShareOneInstance()
-    {
-        using var manager = NewManager();
-        using var client = CreateClient(manager, new Origin(await ReadFixtureAsync("coffee_beverages_explained.json")));
-
-        var filled = await client.GetItem<Article>(Codename).ExecuteAsync();
-        var first = await HitAsync(client);
-        var second = await HitAsync(client);
-
-        Assert.False(filled.IsCacheHit);
-        Assert.Same(first.Value, second.Value);
-    }
-
-    [Fact]
-    public async Task LaterHits_DoNotHydrateAgain()
+    public async Task ItemHits_ShareOneInstance_AndHydrateOnce()
     {
         using var manager = NewManager();
         using var client = CreateClient(manager, new Origin(await ReadFixtureAsync("coffee_beverages_explained.json")));
@@ -52,7 +36,11 @@ public class HybridHitTests
         var first = await client.GetItem<CountedArticle>(Codename).ExecuteAsync();
         var mappedByTheFirstHit = CountedArticle.Mapped - mappedByTheFill;
         for (var hit = 0; hit < 3; hit++)
-            Assert.True((await client.GetItem<CountedArticle>(Codename).ExecuteAsync()).IsCacheHit);
+        {
+            var later = await client.GetItem<CountedArticle>(Codename).ExecuteAsync();
+            Assert.True(later.IsCacheHit);
+            Assert.Same(first.Value, later.Value);
+        }
 
         Assert.True(first.IsCacheHit);
         Assert.Equal(TitleV1, first.Value.Elements.Title);
@@ -259,7 +247,7 @@ public class HybridHitTests
         var origin = new Origin(body);
         using var manager = NewManager(options: new DeliveryCacheOptions
         {
-            DefaultExpiration = replacement is "expire" ? TimeSpan.FromMilliseconds(200) : TimeSpan.FromHours(1),
+            DefaultExpiration = replacement is "expire" ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromHours(1),
             EagerRefreshThreshold = replacement is "eager refresh" ? 0.000001f : 0,
         });
         using var client = CreateClient(manager, origin);
@@ -288,9 +276,9 @@ public class HybridHitTests
         var origin = new Origin(body);
         using var manager = NewManager(options: new DeliveryCacheOptions
         {
-            DefaultExpiration = TimeSpan.FromMilliseconds(200),
+            DefaultExpiration = TimeSpan.FromMilliseconds(50),
             IsFailSafeEnabled = true,
-            FailSafeThrottleDuration = TimeSpan.FromMilliseconds(50),
+            FailSafeThrottleDuration = TimeSpan.FromMilliseconds(10),
         });
         using var client = CreateClient(manager, origin);
         await ReadUntilAsync(client, result => result.IsCacheHit);
@@ -308,7 +296,7 @@ public class HybridHitTests
     public async Task SecondNode_ReadsTheDistributedCopy_AndRestoresItsOwnValue()
     {
         var origin = new Origin(await ReadFixtureAsync("coffee_beverages_explained.json"));
-        var distributed = NewDistributedCache();
+        var distributed = CacheManagerTestHelpers.NewDistributedCache();
         using var managerA = NewManager(distributed);
         using var managerB = NewManager(distributed);
         using var nodeA = CreateClient(managerA, origin);
@@ -425,9 +413,7 @@ public class HybridHitTests
 
     private FusionCacheManager NewManager(IDistributedCache? distributed = null, DeliveryCacheOptions? options = null)
         => FusionCacheManager.CreateHybrid(
-            distributed ?? NewDistributedCache(), options ?? new DeliveryCacheOptions(), environmentId: _environmentId);
-
-    private static MemoryDistributedCache NewDistributedCache() => new(Options.Create(new MemoryDistributedCacheOptions()));
+            distributed ?? CacheManagerTestHelpers.NewDistributedCache(), options ?? new DeliveryCacheOptions(), environmentId: _environmentId);
 
     private static async Task<IDeliveryResult<IContentItem<Article>>> HitAsync(IDeliveryClient client, string codename = Codename)
     {

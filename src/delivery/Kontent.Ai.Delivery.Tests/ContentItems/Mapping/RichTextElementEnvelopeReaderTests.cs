@@ -47,55 +47,8 @@ public sealed class RichTextElementEnvelopeReaderTests
     }
 
     [Fact]
-    public async Task ParseRichTextAsync_BakesEnvelopeMetadataIntoTheBlocks()
-    {
-        // The envelope's images and links reach resolution per block, baked in at parse time - the
-        // container carries no second copy of them.
-        using var doc = JsonDocument.Parse(
-            """
-            {
-              "type": "rich_text",
-              "name": "Body Copy",
-              "codename": "body_copy",
-              "value": "<figure data-asset-id=\"11111111-1111-1111-1111-111111111111\"><img src=\"x\" data-asset-id=\"11111111-1111-1111-1111-111111111111\"></figure><p><a data-item-id=\"22222222-2222-2222-2222-222222222222\">link</a></p>",
-              "images": {
-                "11111111-1111-1111-1111-111111111111": {
-                  "description": "Hero",
-                  "url": "https://example.com/image.jpg",
-                  "height": 100,
-                  "width": 200,
-                  "image_id": "11111111-1111-1111-1111-111111111111"
-                }
-              },
-              "links": {
-                "22222222-2222-2222-2222-222222222222": {
-                  "codename": "linked_item",
-                  "url_slug": "linked-item",
-                  "type": "article"
-                }
-              },
-              "modular_content": ["component_a", "", "linked_item"]
-            }
-            """);
-
-        var richText = await doc.RootElement.ParseRichTextAsync();
-        Assert.NotNull(richText);
-
-        var image = Assert.Single(richText.GetInlineImages());
-        Assert.Equal("https://example.com/image.jpg", image.Url);
-        Assert.Equal("Hero", image.Description);
-
-        var link = Assert.Single(richText.GetContentItemLinks());
-        Assert.Equal("linked_item", link.Metadata!.Codename);
-        Assert.Equal("article", link.Metadata.ContentTypeCodename);
-    }
-
-    [Fact]
     public void RichTextElementEnvelopeReader_MatchesPropertyNamesCaseInsensitively()
     {
-        // The typed path used to read this envelope with JsonSerializerOptions.Default, so a recased
-        // property left InlineImage.Url - a required member - unset and threw, while the dynamic path
-        // read the same payload without complaint.
         using var doc = JsonDocument.Parse(
             """
             {

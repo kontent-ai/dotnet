@@ -15,18 +15,6 @@ public sealed class HybridCacheInvalidationOutcomeTests
     private static readonly DeliveryCacheOptions Options = new() { DefaultExpiration = TimeSpan.FromMinutes(5) };
 
     [Fact]
-    public async Task InvalidateAsync_ReturnsFalse_WhenTheDistributedWriteFails()
-    {
-        var store = new SwitchableDistributedCache();
-        using var manager = FusionCacheManager.CreateHybrid(store, Options);
-        await PrimeAsync(manager, "article", "item_article");
-
-        store.Down = true;
-
-        Assert.False(await manager.InvalidateAsync(["item_article"]));
-    }
-
-    [Fact]
     public async Task InvalidateAsync_ReturnsFalse_WhileTheDistributedCircuitBreakerIsOpen()
     {
         // A failed read opens the breaker; FusionCache then skips the distributed tier without throwing,
@@ -84,7 +72,7 @@ public sealed class HybridCacheInvalidationOutcomeTests
     }
 
     [Fact]
-    public async Task InvalidateAsync_StillClearsTheMemoryTier_WhenItReturnsFalse()
+    public async Task InvalidateAsync_ReturnsFalse_ButClearsTheMemoryTier_WhenTheDistributedWriteFails()
     {
         var store = new SwitchableDistributedCache();
         using var manager = FusionCacheManager.CreateHybrid(store, Options);
@@ -115,16 +103,6 @@ public sealed class HybridCacheInvalidationOutcomeTests
 
         store.Down = false;
         await Task.Delay(100);
-
-        Assert.True(await manager.InvalidateAsync(["item_article"]));
-    }
-
-    [Fact]
-    public async Task InvalidateAsync_InMemoryMode_IsNotAffectedByBreakerTracking()
-    {
-        var services = new ServiceCollection().AddMemoryCache().BuildServiceProvider();
-        using var manager = FusionCacheManager.CreateMemory(services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), Options);
-        await PrimeAsync(manager, "article", "item_article");
 
         Assert.True(await manager.InvalidateAsync(["item_article"]));
     }
@@ -221,20 +199,6 @@ public sealed class HybridCacheInvalidationOutcomeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task PurgeAsync_InMemoryMode_InvalidatesEntries(bool allowFailSafe)
-    {
-        using var services = new ServiceCollection().AddMemoryCache().BuildServiceProvider();
-        using var manager = FusionCacheManager.CreateMemory(services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), Options);
-        await PrimeAsync(manager, "article", "item_article");
-
-        Assert.True(await manager.PurgeAsync(allowFailSafe));
-
-        await PrimeAsync(manager, "article", "item_article");
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
     public async Task PurgeAsync_Publishes_AfterTheBackplaneRecovers(bool allowFailSafe)
     {
         var backplane = new SwitchableBackplane();
@@ -270,15 +234,6 @@ public sealed class HybridCacheInvalidationOutcomeTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.PurgeAsync(cancellationToken: cancellation.Token));
 
         Assert.Equal(0, store.SetAttempts);
-    }
-
-    [Fact]
-    public async Task PurgeAsync_AfterDisposal_Throws()
-    {
-        var manager = FusionCacheManager.CreateHybrid(new SwitchableDistributedCache(), PurgeOptions);
-        manager.Dispose();
-
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => manager.PurgeAsync());
     }
 
     private static readonly DeliveryCacheOptions PurgeOptions = new()

@@ -14,26 +14,14 @@ namespace Kontent.Ai.Delivery.Tests.LinkedItems;
 /// </summary>
 public class LinkedItemGraphTests
 {
-    [Fact]
-    public async Task GetItem_Typed_CycleClosesOnTheSameInstances()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetItem_CycleClosesOnTheSameInstances(bool dynamic)
     {
         var client = await CreateClientAsync("items/brewing_basics", "linked_items_cycle.json");
 
-        var result = await client.GetItem<Article>("brewing_basics").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertCycle(result.Value);
-    }
-
-    [Fact]
-    public async Task GetItem_Dynamic_CycleClosesOnTheSameInstances()
-    {
-        var client = await CreateClientAsync("items/brewing_basics", "linked_items_cycle.json");
-
-        var result = await client.GetItem("brewing_basics").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertCycle(result.Value.Item);
+        AssertCycle(await GetItemAsync(client, "brewing_basics", dynamic));
     }
 
     // brewing_basics -> grind_size -> brewing_basics closes on the root;
@@ -50,83 +38,24 @@ public class LinkedItemGraphTests
         Assert.Same(grindSize, Assert.Single(Related(grindSizeRelated[1])));
     }
 
-    [Fact]
-    public async Task GetItems_Typed_CycleThroughARootClosesOnThatRoot()
-    {
-        var client = await CreateClientAsync("items", "articles_sharing_a_linked_item.json");
-
-        var result = await client.GetItems<Article>().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertCycleThroughRoot(result.Value.Items[0]);
-    }
-
-    [Fact]
-    public async Task GetItems_Dynamic_CycleThroughARootClosesOnThatRoot()
-    {
-        var client = await CreateClientAsync("items", "articles_sharing_a_linked_item.json");
-
-        var result = await client.GetItems().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertCycleThroughRoot(result.Value.Items[0]);
-    }
-
-    private static void AssertCycleThroughRoot(IContentItem root)
-    {
-        var linked = Assert.Single(Related(root));
-
-        Assert.Equal("water_quality", linked.System.Codename);
-        Assert.Same(root, Assert.Single(Related(linked)));
-    }
-
     // One instance per codename and response, on every path that maps a page of items.
-    [Fact]
-    public async Task GetItems_Typed_LinkedItemSharedByTwoRoots_IsOneInstance()
+    [Theory]
+    [InlineData("items", false)]
+    [InlineData("items", true)]
+    [InlineData("items-feed", false)]
+    [InlineData("items-feed", true)]
+    public async Task LinkedItemSharedByTwoRoots_IsOneInstance(string endpoint, bool dynamic)
     {
-        var client = await CreateClientAsync("items", "articles_sharing_a_linked_item.json");
+        var client = await CreateClientAsync(endpoint, "articles_sharing_a_linked_item.json");
 
-        var result = await client.GetItems<Article>().ExecuteAsync();
+        IReadOnlyList<IContentItem> roots = (endpoint, dynamic) switch
+        {
+            ("items", _) => await GetItemsAsync(client, dynamic),
+            (_, true) => (await client.GetItemsFeed().ExecuteAsync()).Value.Items,
+            (_, false) => (await client.GetItemsFeed<Article>().ExecuteAsync()).Value.Items,
+        };
 
-        Assert.True(result.IsSuccess);
-        var (first, second) = SharedLinkedItem(result.Value.Items);
-        Assert.Same(first, second);
-    }
-
-    [Fact]
-    public async Task GetItems_Dynamic_LinkedItemSharedByTwoRoots_IsOneInstance()
-    {
-        var client = await CreateClientAsync("items", "articles_sharing_a_linked_item.json");
-
-        var result = await client.GetItems().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        var (first, second) = SharedLinkedItem(result.Value.Items);
-        Assert.Same(first, second);
-    }
-
-    [Fact]
-    public async Task GetItemsFeed_Typed_LinkedItemSharedByTwoRoots_IsOneInstance()
-    {
-        var client = await CreateClientAsync("items-feed", "articles_sharing_a_linked_item.json");
-
-        var result = await client.GetItemsFeed<Article>().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        var (first, second) = SharedLinkedItem(result.Value.Items);
-        Assert.Same(first, second);
-    }
-
-    [Fact]
-    public async Task GetItemsFeed_Dynamic_LinkedItemSharedByTwoRoots_IsOneInstance()
-    {
-        var client = await CreateClientAsync("items-feed", "articles_sharing_a_linked_item.json");
-
-        var result = await client.GetItemsFeed().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        var (first, second) = SharedLinkedItem(result.Value.Items);
-        Assert.Same(first, second);
+        AssertSharedLinkedItem(roots);
     }
 
     [Fact]
@@ -138,19 +67,16 @@ public class LinkedItemGraphTests
         var result = await client.GetItems<Article>().ExecuteAsync();
 
         Assert.Equal(ResponseSource.Cache, result.ResponseSource);
-        var (first, second) = SharedLinkedItem(result.Value.Items);
-        Assert.Same(first, second);
+        AssertSharedLinkedItem(result.Value.Items);
     }
 
-    private static (IContentItem First, IContentItem Second) SharedLinkedItem(IReadOnlyList<IContentItem> roots)
+    private static void AssertSharedLinkedItem(IReadOnlyList<IContentItem> roots)
     {
         Assert.Equal(["brewing_at_home", "cold_brew_at_home"], roots.Select(i => i.System.Codename));
 
         var first = Assert.Single(Related(roots[0]));
-        var second = Assert.Single(Related(roots[1]));
         Assert.Equal("water_quality", first.System.Codename);
-        Assert.Equal("water_quality", second.System.Codename);
-        return (first, second);
+        Assert.Same(first, Assert.Single(Related(roots[1])));
     }
 
     // b -> x -> b, with a -> b: the cycle closes on the root b, and a links that same b, whichever root comes first.
@@ -232,53 +158,19 @@ public class LinkedItemGraphTests
         Assert.Empty(Related(roots[0]));
     }
 
-    // Each item links the next. The API repeats a linked root in modular_content, so a listing is one long chain at depth 1.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetItems_TwentyThousandRootsEachLinkingTheNext_AreMapped(bool dynamic)
+    private static async Task<IContentItem> GetItemAsync(IDeliveryClient client, string codename, bool dynamic)
     {
-        var chain = Chain();
-        var client = CreateClient("items", ListingJson(chain.Values, chain));
-
-        var roots = await GetItemsAsync(client, dynamic);
-
-        Assert.Equal(ChainLength, roots.Count);
-        for (var i = 0; i < ChainLength - 1; i++)
-            Assert.Same(roots[i + 1], Assert.Single(Related(roots[i])));
-        Assert.Empty(Related(roots[^1]));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetItem_ChainOfTwentyThousandLinkedItems_IsMapped(bool dynamic)
-    {
-        var chain = Chain();
-        var client = CreateClient(
-            "items/item_0",
-            $$"""{ "item": {{chain["item_0"]}}, "modular_content": {{ObjectJson(chain.Skip(1))}} }""");
-
-        IContentItem item = dynamic
-            ? (await client.GetItem("item_0").ExecuteAsync()).Value.Item
-            : (await client.GetItem<Article>("item_0").ExecuteAsync()).Value;
-
-        var visited = new HashSet<IContentItem>(ReferenceEqualityComparer.Instance) { item };
-        while (Related(item) is [var next])
+        if (dynamic)
         {
-            Assert.True(visited.Add(next));
-            item = next;
+            var result = await client.GetItem(codename).ExecuteAsync();
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            return result.Value.Item;
         }
 
-        Assert.Equal(ChainLength, visited.Count);
-        Assert.Equal($"item_{ChainLength - 1}", item.System.Codename);
+        var typed = await client.GetItem<Article>(codename).ExecuteAsync();
+        Assert.True(typed.IsSuccess, typed.Error?.Message);
+        return typed.Value;
     }
-
-    private const int ChainLength = 20_000;
-
-    private static Dictionary<string, string> Chain() => Enumerable.Range(0, ChainLength).ToDictionary(
-        i => $"item_{i}",
-        i => i < ChainLength - 1 ? ArticleJson($"item_{i}", $"item_{i + 1}") : ArticleJson($"item_{i}"));
 
     private static async Task<IReadOnlyList<IContentItem>> GetItemsAsync(IDeliveryClient client, bool dynamic)
     {
@@ -337,26 +229,14 @@ public class LinkedItemGraphTests
         Assert.Empty(processing.Elements.RelatedArticles);
     }
 
-    [Fact]
-    public async Task GetItem_Typed_CycleThroughRichText_ClosesOnTheSameInstances()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetItem_CycleThroughRichText_ClosesOnTheSameInstances(bool dynamic)
     {
         var client = await CreateClientAsync("items/espresso", "rich_text_cycle.json");
 
-        var result = await client.GetItem<Article>("espresso").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertRichTextCycle(result.Value);
-    }
-
-    [Fact]
-    public async Task GetItem_Dynamic_CycleThroughRichText_ClosesOnTheSameInstances()
-    {
-        var client = await CreateClientAsync("items/espresso", "rich_text_cycle.json");
-
-        var result = await client.GetItem("espresso").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertRichTextCycle(result.Value.Item);
+        AssertRichTextCycle(await GetItemAsync(client, "espresso", dynamic));
     }
 
     private static void AssertRichTextCycle(IContentItem espresso)

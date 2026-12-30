@@ -1,33 +1,98 @@
+using System.Net;
 using Kontent.Ai.Delivery.Abstractions;
+using Kontent.Ai.Delivery.Generated;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
 using Microsoft.Extensions.DependencyInjection;
-using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests.QueryBuilders;
 
 /// <summary>
-/// Tests for query parameter handling including depth, elements projection,
-/// and the WaitForLoadingNewContent header.
+/// The path, query and wait header each builder method puts on the wire. How filter values are escaped is covered by
+/// <see cref="Filtering.FilterRequestLineTests"/>.
 /// </summary>
 public sealed class QueryParameterTests
 {
-    private readonly string _env = Guid.NewGuid().ToString();
-    private string BaseUrl => $"https://deliver.kontent.ai/{_env}";
+    private const string EnvironmentId = "11111111-2222-3333-4444-555555555555";
+    private const string WaitHeader = "X-KC-Wait-For-Loading-New-Content";
 
-    private IDeliveryClient CreateClient(
-        MockHttpMessageHandler mockHttp,
-        DeliveryOptions? options = null,
-        ITypeProvider? typeProvider = null)
+    private static readonly Dictionary<string, (Func<IDeliveryClient, Task> Send, string Expected)> Requests = new()
     {
-        var services = new ServiceCollection();
-        if (typeProvider is not null)
-        {
-            services.AddSingleton(typeProvider);
-        }
+        ["typed item, depth"] = (c => c.GetItem<IDynamicElements>("a").Depth(3).ExecuteAsync(), "/items/a?depth=3"),
+        ["typed item, depth zero"] = (c => c.GetItem<IDynamicElements>("a").Depth(0).ExecuteAsync(), "/items/a?depth=0"),
+        ["typed item, elements"] = (c => c.GetItem<IDynamicElements>("a").WithElements("title", "summary").ExecuteAsync(), "/items/a?elements=title%2Csummary"),
+        ["typed item, excluded elements"] = (c => c.GetItem<IDynamicElements>("a").WithoutElements("body_copy", "metadata").ExecuteAsync(), "/items/a?excludeElements=body_copy%2Cmetadata"),
+        ["typed item, combined"] = (c => c.GetItem<IDynamicElements>("a").WithLanguage("es-ES").Depth(1).WithElements("title").ExecuteAsync(), "/items/a?language=es-ES&elements=title&depth=1"),
+        ["dynamic item, combined"] = (c => c.GetItem("a").WithLanguage("es-ES").WithElements("title", "body_copy").WithoutElements("body_copy").Depth(2).ExecuteAsync(), "/items/a?language=es-ES&elements=title%2Cbody_copy&excludeElements=body_copy&depth=2"),
+        ["typed items, combined"] = (c => c.GetItems<IDynamicElements>().Depth(2).WithElements("title", "summary").Limit(10).Where(f => f.System("type").IsEqualTo("article")).ExecuteAsync(), "/items?elements=title%2Csummary&depth=2&limit=10&system.type%5Beq%5D=article"),
+        ["dynamic items, projection and exclusion"] = (c => c.GetItems().WithElements("title", "summary").WithoutElements("summary").ExecuteAsync(), "/items?elements=title%2Csummary&excludeElements=summary"),
+        // Repeated keys are ANDed by the API, so they must not collapse into one comma-joined value.
+        ["same key in two Where calls"] = (c => c.GetItems<IDynamicElements>().Where(f => f.System("type").IsIn("article")).Where(f => f.System("type").IsIn("article", "blog_post")).ExecuteAsync(), "/items?system.type%5Bin%5D=article&system.type%5Bin%5D=article%2Cblog_post"),
+        ["last language wins, fallback disabled"] = (c => c.GetItems().WithLanguage("en-US", LanguageFallbackMode.Disabled).WithLanguage("es-ES", LanguageFallbackMode.Disabled).ExecuteAsync(), "/items?language=es-ES&system.language%5Beq%5D=es-ES"),
+        ["last language wins, fallback enabled"] = (c => c.GetItems().WithLanguage("en-US", LanguageFallbackMode.Disabled).WithLanguage("es-ES", LanguageFallbackMode.Enabled).ExecuteAsync(), "/items?language=es-ES"),
+        // Items requested in es-ES that fell back to en-US.
+        ["language keeps the caller's own language filter"] = (c => c.GetItems().WithLanguage("en-US", LanguageFallbackMode.Disabled).Where(f => f.System("language").IsEqualTo("en-US")).WithLanguage("es-ES").ExecuteAsync(), "/items?language=es-ES&system.language%5Beq%5D=en-US"),
+        ["items, order by element"] = (c => c.GetItems<IDynamicElements>().OrderByElement("publish_date", OrderingMode.Descending).ExecuteAsync(), "/items?order=elements.publish_date%5Bdesc%5D"),
+        ["items, order by system lower-cases"] = (c => c.GetItems<IDynamicElements>().OrderBySystem("Last_Modified").ExecuteAsync(), "/items?order=system.last_modified%5Basc%5D"),
+        ["items, order by raw path"] = (c => c.GetItems<IDynamicElements>().OrderBy("elements.Title", OrderingMode.Descending).ExecuteAsync(), "/items?order=elements.Title%5Bdesc%5D"),
+        ["feed, elements"] = (c => c.GetItemsFeed().WithElements("title", "summary").ExecuteAsync(), "/items-feed?elements=title%2Csummary"),
+        ["feed, order by element"] = (c => c.GetItemsFeed<IDynamicElements>().OrderByElement("publish_date", OrderingMode.Descending).ExecuteAsync(), "/items-feed?order=elements.publish_date%5Bdesc%5D"),
+        ["languages, order by system"] = (c => c.GetLanguages().OrderBySystem("codename", OrderingMode.Descending).ExecuteAsync(), "/languages?order=system.codename%5Bdesc%5D"),
+        ["languages, order by raw path"] = (c => c.GetLanguages().OrderBy("system.name", OrderingMode.Ascending).ExecuteAsync(), "/languages?order=system.name%5Basc%5D"),
+    };
 
-        var opts = options ?? new DeliveryOptions { EnvironmentId = _env };
-        services.AddDeliveryClient(opts, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
-        return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
+    private static readonly Dictionary<string, Func<IDeliveryClient, bool, Task>> WaitingRequests = new()
+    {
+        ["typed item"] = (c, wait) => c.GetItem<IDynamicElements>("a").WaitForLoadingNewContent(wait).ExecuteAsync(),
+        ["dynamic item"] = (c, wait) => c.GetItem("a").WaitForLoadingNewContent(wait).ExecuteAsync(),
+        ["typed items"] = (c, wait) => c.GetItems<IDynamicElements>().WaitForLoadingNewContent(wait).ExecuteAsync(),
+        ["dynamic items"] = (c, wait) => c.GetItems().WaitForLoadingNewContent(wait).ExecuteAsync(),
+        ["content element"] = (c, wait) => c.GetContentElement("article", "title").WaitForLoadingNewContent(wait).ExecuteAsync(),
+    };
+
+    public static TheoryData<string> RequestNames => [.. Requests.Keys];
+
+    public static TheoryData<string> WaitingRequestNames => [.. WaitingRequests.Keys];
+
+    [Theory]
+    [MemberData(nameof(RequestNames))]
+    public async Task Parameters_AreSentAsRecorded(string name)
+    {
+        var (send, expected) = Requests[name];
+
+        var request = Assert.Single(await CaptureAsync(send));
+
+        Assert.Equal($"/{EnvironmentId}{expected}", request.RequestUri!.PathAndQuery);
+        Assert.False(request.Headers.Contains(WaitHeader));
+    }
+
+    [Theory]
+    [MemberData(nameof(WaitingRequestNames))]
+    public async Task WaitForLoadingNewContent_SendsTheHeaderOnlyWhenTrue(string name)
+    {
+        var send = WaitingRequests[name];
+
+        var requests = await CaptureAsync(async client =>
+        {
+            await send(client, true);
+            await send(client, false);
+        });
+
+        Assert.Equal([true, false], requests.Select(request => request.Headers.Contains(WaitHeader)));
+    }
+
+    [Fact]
+    public async Task TypedItems_ExecutedTwice_SendOneTypeFilterEachTime()
+    {
+        var requests = await CaptureAsync(async client =>
+        {
+            var query = client.GetItems<Article>();
+            await query.ExecuteAsync();
+            await query.ExecuteAsync();
+        });
+
+        Assert.Equal(
+            Enumerable.Repeat($"/{EnvironmentId}/items?system.type%5Beq%5D=article", 2),
+            requests.Select(request => request.RequestUri!.PathAndQuery));
     }
 
     [Theory]
@@ -35,710 +100,44 @@ public sealed class QueryParameterTests
     [InlineData("..")]
     public async Task GetItem_DotSegmentCodename_ThrowsWithoutSendingARequest(string codename)
     {
-        var mock = new MockHttpMessageHandler();
-        var anyRequest = mock.When("*").Respond("application/json", "{}");
+        var requests = await CaptureAsync(client =>
+            Assert.ThrowsAsync<ArgumentException>(() => client.GetItem(codename).ExecuteAsync()));
 
-        await Assert.ThrowsAsync<ArgumentException>(() => CreateClient(mock).GetItem(codename).ExecuteAsync());
-
-        Assert.Equal(0, mock.GetMatchCount(anyRequest));
-    }
-
-    #region Depth Parameter Tests
-
-    [Fact]
-    public async Task GetItem_WithDepth_AddsDepthQueryParameter()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemJson = BuildMinimalItemJson("test_item");
-
-        mock.When($"{BaseUrl}/items/test_item")
-            .With(req => req.RequestUri!.Query.Contains("depth=3"))
-            .Respond("application/json", itemJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItem<IDynamicElements>("test_item")
-            .Depth(3)
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
+        Assert.Empty(requests);
     }
 
     [Fact]
-    public async Task GetItems_WithDepth_AddsDepthQueryParameter()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemsJson = BuildMinimalItemsListingJson(["item_1", "item_2"]);
-
-        mock.When($"{BaseUrl}/items")
-            .With(req => req.RequestUri!.Query.Contains("depth=2"))
-            .Respond("application/json", itemsJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItems<IDynamicElements>()
-            .Depth(2)
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-    }
-
-    [Fact]
-    public async Task GetItem_WithDepthZero_AddsDepthQueryParameter()
-    {
-        // Arrange - Depth 0 means no linked items are resolved
-        var mock = new MockHttpMessageHandler();
-        var itemJson = BuildMinimalItemJson("test_item");
-
-        mock.When($"{BaseUrl}/items/test_item")
-            .With(req => req.RequestUri!.Query.Contains("depth=0"))
-            .Respond("application/json", itemJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItem<IDynamicElements>("test_item")
-            .Depth(0)
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-    }
-
-    #endregion
-
-    #region Elements Projection Tests
-
-    [Fact]
-    public async Task GetItem_WithElements_SerializesAsSingleCommaSeparatedParameter()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemJson = BuildMinimalItemJson("test_item");
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items/test_item")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", itemJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItem<IDynamicElements>("test_item")
-            .WithElements("title", "summary")
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        // Must be a single comma-delimited value, not repeated elements= keys.
-        Assert.Contains("elements=title%2Csummary", capturedQuery);
-        Assert.Equal(1, CountOccurrences(capturedQuery, "elements="));
-    }
-
-    [Fact]
-    public async Task GetItem_WithoutElements_SerializesAsSingleCommaSeparatedParameter()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemJson = BuildMinimalItemJson("test_item");
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items/test_item")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", itemJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItem<IDynamicElements>("test_item")
-            .WithoutElements("body_copy", "metadata")
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("excludeElements=body_copy%2Cmetadata", capturedQuery);
-        Assert.Equal(1, CountOccurrences(capturedQuery, "excludeElements="));
-    }
-
-    [Fact]
-    public async Task GetItems_WithElements_SerializesAsSingleCommaSeparatedParameter()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemsJson = BuildMinimalItemsListingJson(["item_1"]);
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", itemsJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItems<IDynamicElements>()
-            .WithElements("title", "summary", "body")
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("elements=title%2Csummary%2Cbody", capturedQuery);
-        Assert.Equal(1, CountOccurrences(capturedQuery, "elements="));
-    }
-
-    [Fact]
-    public async Task GetItems_WithSingleElement_SerializesWithoutComma()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemsJson = BuildMinimalItemsListingJson(["item_1"]);
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", itemsJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItems<IDynamicElements>()
-            .WithElements("title")
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("elements=title", capturedQuery);
-        Assert.DoesNotContain("%2C", capturedQuery); // no comma for single element
-    }
-
-    #endregion
-
-    #region WaitForLoadingNewContent Tests
-
-    [Fact]
-    public async Task GetItem_WaitForLoadingNewContent_AddsHeader()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemJson = BuildMinimalItemJson("test_item");
-
-        mock.When($"{BaseUrl}/items/test_item")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", itemJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItem<IDynamicElements>("test_item")
-            .WaitForLoadingNewContent()
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-    }
-
-    [Fact]
-    public async Task GetItems_WaitForLoadingNewContent_AddsHeader()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemsJson = BuildMinimalItemsListingJson(["item_1"]);
-
-        mock.When($"{BaseUrl}/items")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", itemsJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItems<IDynamicElements>()
-            .WaitForLoadingNewContent()
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-    }
-
-    [Fact]
-    public async Task GetItem_WithoutWaitForLoadingNewContent_DoesNotAddHeader()
-    {
-        // Arrange - Default behavior without the header
-        var mock = new MockHttpMessageHandler();
-        var itemJson = BuildMinimalItemJson("test_item");
-
-        mock.When($"{BaseUrl}/items/test_item")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", itemJson);
-
-        var client = CreateClient(mock);
-
-        // Act - Don't call WaitForLoadingNewContent
-        var result = await client.GetItem<IDynamicElements>("test_item").ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-    }
-
-    [Fact]
-    public async Task GetItem_WaitForLoadingNewContentFalse_OmitsHeader()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemJson = BuildMinimalItemJson("test_item");
-
-        mock.When($"{BaseUrl}/items/test_item")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", itemJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItem<IDynamicElements>("test_item")
-            .WaitForLoadingNewContent(false)
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-    }
-
-    [Fact]
-    public async Task GetContentElement_WaitForLoadingNewContent_AddsHeader()
-    {
-        var mock = new MockHttpMessageHandler();
-
-        mock.When($"{BaseUrl}/types/article/elements/title")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", "{\"type\":\"text\",\"name\":\"Title\",\"codename\":\"title\"}");
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetContentElement("article", "title")
-            .WaitForLoadingNewContent()
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-    }
-
-    [Fact]
-    public async Task GetItems_GenericExecuteTwice_DoesNotDuplicateAutoTypeFilter()
-    {
-        // Arrange - repeated execution on the same query should keep a stable system.type filter
-        var mock = new MockHttpMessageHandler();
-        var itemsJson = BuildMinimalItemsListingJson(["item_1"]);
-        const string typeFilterKey = "system.type%5Beq%5D";
-
-        mock.When($"{BaseUrl}/items")
-            .With(req => CountOccurrences(req.RequestUri!.Query, typeFilterKey) == 1)
-            .Respond("application/json", itemsJson);
-
-        var client = CreateClient(mock, typeProvider: new StaticTypeProvider());
-        var query = client.GetItems<Article>();
-
-        // Act
-        var firstResult = await query.ExecuteAsync();
-        var secondResult = await query.ExecuteAsync();
-
-        // Assert
-        Assert.True(firstResult.IsSuccess, $"Request failed: {firstResult.Error?.Message}");
-        Assert.True(secondResult.IsSuccess, $"Request failed: {secondResult.Error?.Message}");
-    }
-
-    #endregion
-
-    #region Ordering Parameter Tests
-
-    [Fact]
-    public async Task GetItems_OrderByElement_PrefixesElementsPath()
-    {
-        var mock = new MockHttpMessageHandler();
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", BuildMinimalItemsListingJson(["item_1"]));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetItems<IDynamicElements>()
-            .OrderByElement("publish_date", OrderingMode.Descending)
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("order=elements.publish_date%5Bdesc%5D", capturedQuery);
-    }
-
-    [Fact]
-    public async Task GetItems_OrderBySystem_PrefixesSystemPathAndNormalizesCasing()
-    {
-        var mock = new MockHttpMessageHandler();
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", BuildMinimalItemsListingJson(["item_1"]));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetItems<IDynamicElements>()
-            .OrderBySystem("Last_Modified")
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("order=system.last_modified%5Basc%5D", capturedQuery);
-    }
-
-    [Fact]
-    public void GetItems_OrderByElement_RejectsPathWithSystemPrefix()
-    {
-        var client = CreateClient(new MockHttpMessageHandler());
-
-        Assert.Throws<ArgumentException>(() => client.GetItems<IDynamicElements>().OrderByElement("system.codename"));
-        Assert.Throws<ArgumentException>(() => client.GetItems<IDynamicElements>().OrderBySystem("elements.title"));
-    }
-
-    [Fact]
-    public async Task GetItems_OrderBy_PassesRawPathThrough()
-    {
-        var mock = new MockHttpMessageHandler();
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", BuildMinimalItemsListingJson(["item_1"]));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetItems<IDynamicElements>()
-            .OrderBy("elements.Title", OrderingMode.Descending)
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("order=elements.Title%5Bdesc%5D", capturedQuery);
-    }
-
-    [Fact]
-    public async Task GetItemsFeed_OrderByElement_PrefixesElementsPath()
-    {
-        var mock = new MockHttpMessageHandler();
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items-feed")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", BuildMinimalItemsListingJson(["item_1"]));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetItemsFeed<IDynamicElements>()
-            .OrderByElement("publish_date", OrderingMode.Descending)
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("order=elements.publish_date%5Bdesc%5D", capturedQuery);
-    }
-
-    [Fact]
-    public async Task GetLanguages_OrderBySystem_PrefixesSystemPath()
-    {
-        var mock = new MockHttpMessageHandler();
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/languages")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", BuildMinimalLanguagesListingJson(["en-US"]));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetLanguages()
-            .OrderBySystem("codename", OrderingMode.Descending)
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("order=system.codename%5Bdesc%5D", capturedQuery);
-    }
-
-    #endregion
-
-    #region Combined Parameters Tests
-
-    [Fact]
-    public async Task GetItems_CombinedParameters_AllPreservedInQuery()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemsJson = BuildMinimalItemsListingJson(["item_1", "item_2"]);
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return req.Headers.Contains("X-KC-Wait-For-Loading-New-Content");
-            })
-            .Respond("application/json", itemsJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItems<IDynamicElements>()
-            .Depth(2)
-            .WithElements("title", "summary")
-            .Limit(10)
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .WaitForLoadingNewContent()
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("depth=2", capturedQuery);
-        Assert.Contains("elements=title%2Csummary", capturedQuery);
-        Assert.Contains("limit=10", capturedQuery);
-        Assert.Equal(1, CountOccurrences(capturedQuery, "elements="));
-    }
-
-    [Fact]
-    public async Task GetItem_WithLanguageAndDepthAndElements_AllPreserved()
-    {
-        // Arrange
-        var mock = new MockHttpMessageHandler();
-        var itemJson = BuildMinimalItemJson("test_item");
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/items/test_item")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", itemJson);
-
-        var client = CreateClient(mock);
-
-        // Act
-        var result = await client.GetItem<IDynamicElements>("test_item")
-            .WithLanguage("es-ES")
-            .Depth(1)
-            .WithElements("title")
-            .ExecuteAsync();
-
-        // Assert
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("language=es-ES", capturedQuery);
-        Assert.Contains("depth=1", capturedQuery);
-        Assert.Contains("elements=title", capturedQuery);
-        Assert.Equal(1, CountOccurrences(capturedQuery, "elements="));
-    }
-
-    [Fact]
-    public async Task GetLanguages_OrderByDescending_SerializesOrderParameter()
-    {
-        var mock = new MockHttpMessageHandler();
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/languages")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", BuildMinimalLanguagesListingJson(["en-US"]));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetLanguages()
-            .OrderBy("system.name", OrderingMode.Descending)
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("order=system.name%5Bdesc%5D", capturedQuery);
-    }
-
-    [Fact]
-    public async Task GetLanguages_OrderByAscending_SerializesOrderParameter()
-    {
-        var mock = new MockHttpMessageHandler();
-        string? capturedQuery = null;
-
-        mock.When($"{BaseUrl}/languages")
-            .With(req =>
-            {
-                capturedQuery = req.RequestUri!.Query;
-                return true;
-            })
-            .Respond("application/json", BuildMinimalLanguagesListingJson(["en-US"]));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetLanguages()
-            .OrderBy("system.name", OrderingMode.Ascending)
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess, $"Request failed: {result.Error?.Message}");
-        Assert.NotNull(capturedQuery);
-        Assert.Contains("order=system.name%5Basc%5D", capturedQuery);
-    }
-
-    #endregion
-
-    #region Helper Methods
-
-    private static string BuildMinimalItemJson(string codename)
-    {
-        return $$"""
-            {
-                "item": {
-                    "system": {
-                        "id": "{{Guid.NewGuid()}}",
-                        "name": "{{codename}}",
-                        "codename": "{{codename}}",
-                        "language": "default",
-                        "type": "article",
-                        "collection": "default",
-                        "last_modified": "2024-01-01T00:00:00Z"
-                    },
-                    "elements": {}
-                },
-                "modular_content": {}
-            }
-            """;
-    }
-
-    private static string BuildMinimalItemsListingJson(IReadOnlyList<string> codenames)
-    {
-        var itemsJson = string.Join(",", codenames.Select(codename => $$"""
-            {
-                "system": {
-                    "id": "{{Guid.NewGuid()}}",
-                    "name": "{{codename}}",
-                    "codename": "{{codename}}",
-                    "language": "default",
-                    "type": "article",
-                    "collection": "default",
-                    "last_modified": "2024-01-01T00:00:00Z"
-                },
-                "elements": {}
-            }
-            """));
-
-        return $$"""
-            {
-                "items": [{{itemsJson}}],
-                "pagination": {
-                    "skip": 0,
-                    "limit": 100,
-                    "count": {{codenames.Count}},
-                    "next_page": ""
-                },
-                "modular_content": {}
-            }
-            """;
-    }
-
-    private static string BuildMinimalLanguagesListingJson(IReadOnlyList<string> codenames)
-    {
-        var languagesJson = string.Join(",", codenames.Select(codename => $$"""
-            {
-                "system": {
-                    "id": "{{Guid.NewGuid()}}",
-                    "name": "{{codename}}",
-                    "codename": "{{codename}}"
-                }
-            }
-            """));
-
-        return $$"""
-            {
-                "languages": [{{languagesJson}}],
-                "pagination": {
-                    "skip": 0,
-                    "limit": 100,
-                    "count": {{codenames.Count}},
-                    "next_page": ""
-                }
-            }
-            """;
-    }
-
-    private static int CountOccurrences(string input, string value)
-    {
-        if (string.IsNullOrEmpty(input) || string.IsNullOrEmpty(value))
+    public async Task OrderBy_PathWithTheOtherPrefix_Throws() =>
+        await CaptureAsync(client =>
         {
-            return 0;
-        }
+            Assert.Throws<ArgumentException>(() => client.GetItems<IDynamicElements>().OrderByElement("system.codename"));
+            Assert.Throws<ArgumentException>(() => client.GetItems<IDynamicElements>().OrderBySystem("elements.title"));
+            return Task.CompletedTask;
+        });
 
-        var count = 0;
-        var index = 0;
-        while ((index = input.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
-        {
-            count++;
-            index += value.Length;
-        }
-
-        return count;
-    }
-
-    private sealed class StaticTypeProvider : ITypeProvider
+    private static async Task<List<HttpRequestMessage>> CaptureAsync(Func<IDeliveryClient, Task> send)
     {
-        public Type? GetType(string contentType)
-            => string.Equals(contentType, "article", StringComparison.OrdinalIgnoreCase)
-                ? typeof(Article)
-                : null;
+        var handler = new RecordingHandler();
+        var services = new ServiceCollection();
+        services.AddSingleton<ITypeProvider, GeneratedTypeProvider>();
+        services.AddDeliveryClient(
+            new DeliveryOptions { EnvironmentId = EnvironmentId, EnableResilience = false },
+            d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => handler));
+        await using var provider = services.BuildServiceProvider();
 
-        public string? GetCodename(Type contentType)
-            => contentType == typeof(Article) ? "article" : null;
+        await send(provider.GetRequiredService<IDeliveryClient>());
+
+        return handler.Sent;
     }
 
-    #endregion
+    private sealed class RecordingHandler : HttpMessageHandler
+    {
+        public List<HttpRequestMessage> Sent { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Sent.Add(request);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request });
+        }
+    }
 }

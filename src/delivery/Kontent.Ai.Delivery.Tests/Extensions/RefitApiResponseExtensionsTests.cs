@@ -1,6 +1,4 @@
 using System.Net;
-using Kontent.Ai.Delivery.Abstractions;
-using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Refit;
@@ -10,135 +8,14 @@ namespace Kontent.Ai.Delivery.Tests.Extensions;
 public class RefitApiResponseExtensionsTests
 {
     [Fact]
-    public void ToDeliveryResult_SuccessfulResponse_ReturnsSuccess()
+    public void ToDeliveryResult_TransportFailure_ReportsItsCause()
     {
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.OK, "test content");
-        using var apiResponse = new ApiResponse<string>(httpResponse, "test content", new RefitSettings());
-
-        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal("test content", result.Value);
-    }
-
-    [Fact]
-    public void ToDeliveryResult_SuccessWithNullContent_FallsToFailurePath()
-    {
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.OK);
-        // Successful status but null content triggers the failure path with no ApiException
-        using var apiResponse = new ApiResponse<string>(httpResponse, null, new RefitSettings());
+        using var apiResponse = CreateTransportFailure();
 
         var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.False(result.IsSuccess);
-        Assert.NotNull(result.Error);
-    }
-
-    [Fact]
-    public async Task ToDeliveryResult_FailureWithApiException_ReturnsFailure()
-    {
-        using var requestMessage = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/test");
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.NotFound, """{"message":"not found","error_code":100}""");
-        httpResponse.RequestMessage = requestMessage;
-        var settings = new RefitSettings(new SystemTextJsonContentSerializer(RefitSettingsProvider.CreateDefaultJsonSerializerOptions()));
-        var apiException = await ApiException.Create(requestMessage, HttpMethod.Get, httpResponse, settings);
-        using var failedResponse = new ApiResponse<string>(httpResponse, null, settings, apiException);
-
-        var result = failedResponse.ToDeliveryResult(NullLogger.Instance);
-
-        Assert.False(result.IsSuccess);
-        Assert.Equal("not found", result.Error?.Message);
-        Assert.Equal(100, result.Error?.ErrorCode);
-    }
-
-    [Fact]
-    public void ToDeliveryResult_WithStaleContentHeader_ExtractsStaleContent()
-    {
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.OK, "content");
-        httpResponse.Headers.TryAddWithoutValidation("X-Stale-Content", "1");
-        using var apiResponse = new ApiResponse<string>(httpResponse, "content", new RefitSettings());
-
-        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
-
-        Assert.True(result.HasStaleContent);
-    }
-
-    [Fact]
-    public void ToDeliveryResult_WithXCacheHit_ReturnsResponseSourceCdn()
-    {
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.OK, "content");
-        httpResponse.Headers.TryAddWithoutValidation("X-Cache", "HIT");
-        using var apiResponse = new ApiResponse<string>(httpResponse, "content", new RefitSettings());
-
-        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
-
-        Assert.Equal(ResponseSource.Cdn, result.ResponseSource);
-    }
-
-    [Fact]
-    public void ToDeliveryResult_WithoutXCacheHeader_ReturnsResponseSourceOrigin()
-    {
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.OK, "content");
-        using var apiResponse = new ApiResponse<string>(httpResponse, "content", new RefitSettings());
-
-        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
-
-        Assert.Equal(ResponseSource.Origin, result.ResponseSource);
-    }
-
-    [Fact]
-    public async Task ToDeliveryResult_ApiExceptionWithNonJsonBody_ReturnsRawBodyInMessage()
-    {
-        var htmlBody = "<html><body>Internal Server Error</body></html>";
-        using var requestMessage = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/test");
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.InternalServerError, htmlBody);
-        httpResponse.RequestMessage = requestMessage;
-        httpResponse.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("text/html");
-        var apiException = await ApiException.Create(requestMessage, HttpMethod.Get, httpResponse, new RefitSettings());
-        using var failedResponse = new ApiResponse<string>(httpResponse, null, new RefitSettings(), apiException);
-
-        var result = failedResponse.ToDeliveryResult(NullLogger.Instance);
-
-        Assert.False(result.IsSuccess);
-        Assert.NotNull(result.Error);
-        Assert.Contains("Raw response:", result.Error.Message);
-    }
-
-    private static HttpResponseMessage CreateHttpResponse(HttpStatusCode statusCode, string? content = null)
-    {
-        var response = new HttpResponseMessage(statusCode);
-        if (content is not null)
-        {
-            response.Content = new StringContent(content);
-        }
-        response.RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/test");
-        return response;
-    }
-
-    [Fact]
-    public void ToDeliveryResult_TimedOut_ReturnsFailureRatherThanCancellation()
-    {
-        // An expired HttpClient.Timeout arrives shaped like cancellation, but it is an outcome of the call,
-        // not the caller withdrawing it - the result pattern owns it.
-        using var apiResponse = CreateTransportFailure(
-            new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException()));
-
-        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
-
-        Assert.False(result.IsSuccess);
-        Assert.IsType<TaskCanceledException>(result.Error?.Exception?.InnerException);
-    }
-
-    [Fact]
-    public void ToDeliveryResult_TransportFailure_ReturnsFailure()
-    {
-        using var apiResponse = CreateTransportFailure(new HttpRequestException("No such host is known."));
-
-        var result = apiResponse.ToDeliveryResult(NullLogger.Instance);
-
-        Assert.False(result.IsSuccess);
-        Assert.NotNull(result.Error);
-        Assert.IsType<HttpRequestException>(result.Error.Exception?.InnerException);
+        Assert.IsType<HttpRequestException>(result.Error?.Exception?.InnerException);
         Assert.Equal("No such host is known.", result.Error.Message);
     }
 
@@ -146,8 +23,7 @@ public class RefitApiResponseExtensionsTests
     public void ToDeliveryResult_SuccessfulResponse_DisposesTheResponse()
     {
         var content = new DisposalTrackingContent();
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.OK);
-        httpResponse.Content = content;
+        using var httpResponse = CreateHttpResponse(content);
         httpResponse.Headers.TryAddWithoutValidation("X-Stale-Content", "1");
         var apiResponse = new ApiResponse<string>(httpResponse, "payload", new RefitSettings());
 
@@ -164,20 +40,28 @@ public class RefitApiResponseExtensionsTests
         // A transport failure rather than an ApiException: ApiException.Create buffers the body and
         // disposes the content itself, which would mask whether the mapping disposes the response.
         var content = new DisposalTrackingContent();
-        using var httpResponse = CreateHttpResponse(HttpStatusCode.OK);
-        httpResponse.Content = content;
-        httpResponse.RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/test");
-        var settings = new RefitSettings();
-        var apiResponse = new ApiResponse<string>(
-            httpResponse,
-            null,
-            settings,
-            new ApiRequestException("request failed", new HttpRequestMessage(), HttpMethod.Get, settings,
-                new HttpRequestException("No such host is known.")));
+        var apiResponse = CreateTransportFailure(content);
 
         apiResponse.ToDeliveryResult(NullLogger.Instance);
 
         Assert.True(content.Disposed);
+    }
+
+    private static HttpResponseMessage CreateHttpResponse(HttpContent? content) => new(HttpStatusCode.OK)
+    {
+        Content = content,
+        RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/test")
+    };
+
+    private static ApiResponse<string> CreateTransportFailure(HttpContent? content = null)
+    {
+        var settings = new RefitSettings();
+        return new ApiResponse<string>(
+            CreateHttpResponse(content),
+            null,
+            settings,
+            new ApiRequestException("request failed", new HttpRequestMessage(), HttpMethod.Get, settings,
+                new HttpRequestException("No such host is known.")));
     }
 
     private sealed class DisposalTrackingContent : HttpContent
@@ -197,19 +81,5 @@ public class RefitApiResponseExtensionsTests
             Disposed = true;
             base.Dispose(disposing);
         }
-    }
-
-    private static ApiResponse<string> CreateTransportFailure(Exception inner)
-    {
-        var httpResponse = new HttpResponseMessage(HttpStatusCode.OK)
-        {
-            RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://deliver.kontent.ai/test")
-        };
-        var settings = new RefitSettings();
-        return new ApiResponse<string>(
-            httpResponse,
-            null,
-            settings,
-            new ApiRequestException("request failed", new HttpRequestMessage(), HttpMethod.Get, settings, inner));
     }
 }

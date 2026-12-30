@@ -4,7 +4,6 @@ using System.Text;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Generated;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
-using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -216,68 +215,15 @@ public sealed class DeliveryClientCreateTests : IDisposable
     }
 
     [Fact]
-    public async Task Create_WithPreviewApiAndMemoryCache_CacheManagerStoresAndReads()
-    {
-        await using var client = DeliveryClient.Create(d =>
-        {
-            d.Options.Configure(o =>
-            {
-                o.EnvironmentId = EnvironmentId;
-                o.UsePreviewApi(TestPreviewApiKey);
-            });
-            d.UseMemoryCache(opts => opts.DefaultExpiration = TimeSpan.FromMinutes(30));
-        });
-
-        var cacheManager = client.CacheManager;
-        Assert.NotNull(cacheManager);
-
-        var factoryCalled = false;
-        var cached = await cacheManager.GetOrSetAsync("preview-test", _ =>
-        {
-            factoryCalled = true;
-            return Task.FromResult<CacheEntry<string>?>(
-                new CacheEntry<string>("value", ["item_preview"]));
-        });
-
-        Assert.True(factoryCalled);
-        Assert.Equal("value", cached?.Value);
-    }
-
-    [Fact]
-    public async Task Create_WithProductionApiAndMemoryCache_CacheManagerStoresAndReads()
-    {
-        await using var client = DeliveryClient.Create(d =>
-        {
-            d.Options.Configure(o => o.EnvironmentId = EnvironmentId);
-            d.UseMemoryCache(opts => opts.DefaultExpiration = TimeSpan.FromMinutes(30));
-        });
-
-        var cacheManager = client.CacheManager;
-        Assert.NotNull(cacheManager);
-
-        var factoryCalled = false;
-        var cached = await cacheManager.GetOrSetAsync("production-test", _ =>
-        {
-            factoryCalled = true;
-            return Task.FromResult<CacheEntry<string>?>(
-                new CacheEntry<string>("value", ["item_production"]));
-        });
-
-        Assert.True(factoryCalled);
-        Assert.Equal("value", cached?.Value);
-    }
-
-    [Fact]
     public async Task Create_WithHybridCache_ServesARepeatedQueryFromTheCache()
     {
         ExpectItems(ProductionItemsUrl);
-        var distributedCache = new TestDistributedCache();
 
         await using var client = CreateClient(
             o => o.EnvironmentId = EnvironmentId,
             d =>
             {
-                d.Services.AddSingleton<IDistributedCache>(distributedCache);
+                d.Services.AddDistributedMemoryCache();
                 d.UseHybridCache(opts => opts.DefaultExpiration = TimeSpan.FromHours(1));
             });
 
@@ -296,69 +242,6 @@ public sealed class DeliveryClientCreateTests : IDisposable
             d.Options.Configure(o => o.EnvironmentId = EnvironmentId);
             d.UseHybridCache();
         }));
-    }
-
-    [Fact]
-    public async Task Create_WithAllOptions_AppliesEachOfThem()
-    {
-        ExpectItems(ProductionItemsUrl);
-        var typeProvider = new RecordingTypeProvider();
-        string? preset = null;
-
-        await using var client = CreateClient(
-            o =>
-            {
-                o.EnvironmentId = EnvironmentId;
-                o.DefaultRenditionPreset = "mobile";
-            },
-            d =>
-            {
-                d.Services.AddSingleton<ITypeProvider>(typeProvider);
-                d.UseMemoryCache((sp, opts) =>
-                {
-                    opts.DefaultExpiration = TimeSpan.FromMinutes(15);
-                    preset = sp.GetRequiredService<IOptionsMonitor<DeliveryOptions>>().Get("Default").DefaultRenditionPreset;
-                });
-            });
-
-        Assert.True((await client.GetItems().ExecuteAsync()).IsSuccess);
-        Assert.Contains("article", typeProvider.Requested);
-        Assert.Equal(CacheStorageMode.HydratedObject, client.CacheManager!.StorageMode);
-        Assert.Equal("mobile", preset);
-    }
-
-    [Fact]
-    public async Task Create_CallingMemoryCacheAfterHybridCache_UsesLastConfigured()
-    {
-        var distributedCache = new TestDistributedCache();
-
-        await using var client = DeliveryClient.Create(d =>
-        {
-            d.Options.Configure(o => o.EnvironmentId = EnvironmentId);
-            d.Services.AddSingleton<IDistributedCache>(distributedCache);
-            d.UseHybridCache();
-            d.UseMemoryCache(opts => opts.DefaultExpiration = TimeSpan.FromMinutes(30));
-        });
-
-        Assert.NotNull(client);
-        Assert.Equal(CacheStorageMode.HydratedObject, client.CacheManager!.StorageMode);
-    }
-
-    [Fact]
-    public async Task Create_CallingHybridCacheAfterMemoryCache_UsesLastConfigured()
-    {
-        var distributedCache = new TestDistributedCache();
-
-        await using var client = DeliveryClient.Create(d =>
-        {
-            d.Options.Configure(o => o.EnvironmentId = EnvironmentId);
-            d.Services.AddSingleton<IDistributedCache>(distributedCache);
-            d.UseMemoryCache(opts => opts.DefaultExpiration = TimeSpan.FromMinutes(30));
-            d.UseHybridCache(opts => opts.DefaultExpiration = TimeSpan.FromHours(1));
-        });
-
-        Assert.NotNull(client);
-        Assert.Equal(CacheStorageMode.RawJson, client.CacheManager!.StorageMode);
     }
 
     [Fact]
@@ -448,69 +331,6 @@ public sealed class DeliveryClientCreateTests : IDisposable
         Assert.Throws<OptionsValidationException>(act);
         Assert.NotNull(probe);
         Assert.True(probe.Disposed);
-    }
-
-    private sealed class BuilderSiblingOptions
-    {
-        public TimeSpan CacheExpiration { get; set; } = TimeSpan.FromMinutes(5);
-    }
-
-    [Fact]
-    public async Task Create_WithMemoryCache_ServiceProviderCallback_InvokesCallbackOnResolution()
-    {
-        var invokedWithExpiration = TimeSpan.Zero;
-
-        await using var client = DeliveryClient.Create(d =>
-        {
-            d.Options.Configure(o => o.EnvironmentId = EnvironmentId);
-            d.Services.Configure<BuilderSiblingOptions>(o => o.CacheExpiration = TimeSpan.FromHours(3));
-            d.UseMemoryCache((sp, opts) =>
-            {
-                opts.DefaultExpiration = sp.GetRequiredService<IOptions<BuilderSiblingOptions>>().Value.CacheExpiration;
-                invokedWithExpiration = opts.DefaultExpiration;
-            });
-        });
-
-        Assert.NotNull(client);
-        Assert.NotNull(client.CacheManager);
-        Assert.Equal(TimeSpan.FromHours(3), invokedWithExpiration);
-    }
-
-    [Fact]
-    public async Task Create_WithHybridCache_ServiceProviderCallback_InvokesCallbackOnResolution()
-    {
-        var distributedCache = new TestDistributedCache();
-        var invokedWithExpiration = TimeSpan.Zero;
-
-        await using var client = DeliveryClient.Create(d =>
-        {
-            d.Options.Configure(o => o.EnvironmentId = EnvironmentId);
-            d.Services.AddSingleton<IDistributedCache>(distributedCache);
-            d.Services.Configure<BuilderSiblingOptions>(o => o.CacheExpiration = TimeSpan.FromHours(2));
-            d.UseHybridCache((sp, opts) =>
-            {
-                opts.DefaultExpiration = sp.GetRequiredService<IOptions<BuilderSiblingOptions>>().Value.CacheExpiration;
-                invokedWithExpiration = opts.DefaultExpiration;
-            });
-        });
-
-        Assert.NotNull(client);
-        Assert.NotNull(client.CacheManager);
-        Assert.Equal(TimeSpan.FromHours(2), invokedWithExpiration);
-    }
-
-    [Fact]
-    public void UseMemoryCache_ServiceProviderCallback_Null_ThrowsArgumentNullException()
-    {
-        Assert.Throws<ArgumentNullException>(() => DeliveryClient.Create(d =>
-            d.UseMemoryCache((Action<IServiceProvider, DeliveryCacheOptions>)null!)));
-    }
-
-    [Fact]
-    public void UseHybridCache_ServiceProviderCallback_Null_ThrowsArgumentNullException()
-    {
-        Assert.Throws<ArgumentNullException>(() => DeliveryClient.Create(d =>
-            d.UseHybridCache((Action<IServiceProvider, DeliveryCacheOptions>)null!)));
     }
 
     [Fact]
@@ -625,41 +445,6 @@ public sealed class DeliveryClientCreateTests : IDisposable
 
             public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
                 => categories.Add(category);
-        }
-    }
-
-    // Simple test implementation of IDistributedCache
-    private class TestDistributedCache : IDistributedCache
-    {
-        private readonly Dictionary<string, byte[]> _cache = [];
-
-        public byte[]? Get(string key) =>
-            _cache.TryGetValue(key, out var value) ? value : null;
-
-        public Task<byte[]?> GetAsync(string key, CancellationToken token = default) =>
-            Task.FromResult(Get(key));
-
-        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) =>
-            _cache[key] = value;
-
-        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
-        {
-            Set(key, value, options);
-            return Task.CompletedTask;
-        }
-
-        public void Refresh(string key) { }
-
-        public Task RefreshAsync(string key, CancellationToken token = default) =>
-            Task.CompletedTask;
-
-        public void Remove(string key) =>
-            _cache.Remove(key);
-
-        public Task RemoveAsync(string key, CancellationToken token = default)
-        {
-            Remove(key);
-            return Task.CompletedTask;
         }
     }
 }

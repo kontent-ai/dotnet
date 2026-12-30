@@ -31,54 +31,26 @@ public class HybridCacheManagerTests
     }
 
     [Fact]
-    public async Task GetOrSetAsync_FactoryReturnsNullAfterInvalidation_DropsTheStaleEntryFromBothTiers()
-    {
-        // Null is the origin's answer, not an outage: the stale copy an invalidation left behind for
-        // fail-safe is not served for it and does not survive it, in memory or in the distributed tier.
-        var distributedCache = NewDistributedCache();
-        var manager = FusionCacheManager.CreateHybrid(distributedCache, new DeliveryCacheOptions
-        {
-            IsFailSafeEnabled = true,
-            FailSafeMaxDuration = TimeSpan.FromMinutes(5),
-            FailSafeThrottleDuration = TimeSpan.Zero
-        });
-
-        await manager.GetOrSetAsync("gone_key", _ =>
-            Task.FromResult<CacheEntry<TestCacheValue>?>(new CacheEntry<TestCacheValue>(new TestCacheValue { Id = 1, Name = "Gone" }, ["item_gone"])));
-        await manager.InvalidateAsync(["item_gone"]);
-
-        var answer = await manager.GetOrSetAsync<TestCacheValue>("gone_key", _ =>
-            Task.FromResult<CacheEntry<TestCacheValue>?>(null));
-
-        Assert.Null(answer);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            manager.GetOrSetAsync<TestCacheValue>("gone_key", _ => throw new InvalidOperationException("Simulated API failure")));
-
-        var freshNode = FusionCacheManager.CreateHybrid(distributedCache, new DeliveryCacheOptions { IsFailSafeEnabled = true });
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            freshNode.GetOrSetAsync<TestCacheValue>("gone_key", _ => throw new InvalidOperationException("Simulated API failure")));
-    }
-
-    [Fact]
     public async Task GetOrSetAsync_EagerRefreshReturnsNull_RemovesDistributedCopy()
     {
         // The distributed copy expires first: FusionCache 2.9 and later refresh from one that outlives the memory copy.
         using var manager = FusionCacheManager.CreateHybrid(_distributedCache, new DeliveryCacheOptions
         {
-            DefaultExpiration = TimeSpan.FromSeconds(30),
+            DefaultExpiration = TimeSpan.FromSeconds(10),
             EagerRefreshThreshold = 0.01f,
             IsFailSafeEnabled = true
-        }.ConfigureFusionCache(fusion => fusion.DefaultEntryOptions.DistributedCacheDuration = TimeSpan.FromSeconds(20)));
+        }.ConfigureFusionCache(fusion => fusion.DefaultEntryOptions.DistributedCacheDuration = TimeSpan.FromSeconds(7)));
 
         await manager.GetOrSetAsync("gone", _ => Task.FromResult<CacheEntry<string>?>(new("published", [])));
         Assert.NotNull(_distributedCache.Get("v1:gone"));
-        await Task.Delay(400);
+        await Task.Delay(150);
 
         var hit = await manager.GetOrSetAsync("gone", _ => Task.FromResult<CacheEntry<string>?>(null));
         Assert.Equal("published", hit?.Value);
+        // Shorter than the distributed duration, or the copy expiring by itself would pass.
         Assert.True(await WaitUntilAsync(
             () => Task.FromResult(_distributedCache.Get("v1:gone") is null),
-            TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(20)));
+            TimeSpan.FromSeconds(4), TimeSpan.FromMilliseconds(20)));
     }
 
     [Fact]

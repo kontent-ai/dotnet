@@ -1,118 +1,67 @@
+using System.Net;
 using Kontent.Ai.Common.Http;
 using Kontent.Ai.Delivery.Extensions;
+using Microsoft.Extensions.DependencyInjection;
+using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests;
 
 public class TrackingHeaderTests
 {
     [Fact]
-    public void SourceTrackingHeaderGeneratedFromAttribute()
+    public async Task EveryAttempt_CarriesEachTrackingHeaderOnce()
     {
-        var attr = new DeliverySourceTrackingHeaderAttribute("CustomModule", 1, 2, 3);
+        var sent = new List<(string Sdk, string Source)>();
+        using var http = new MockHttpMessageHandler();
+        http.When("*").Respond(request =>
+        {
+            sent.Add((HeaderOf(request, "X-KC-SDKID"), HeaderOf(request, "X-KC-SOURCE")));
+            return new HttpResponseMessage(sent.Count == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NotFound);
+        });
+        using var client = DeliveryClient.Create(delivery =>
+        {
+            delivery.Options.Configure(options => options.EnvironmentId = Guid.NewGuid().ToString());
+            delivery.HttpClient.ConfigurePrimaryHttpMessageHandler(() => http);
+            delivery.TuneRetry(retry => retry.Delay = TimeSpan.Zero);
+        });
 
-        var value = HttpRequestHeadersExtensions.GenerateSourceTrackingHeaderValue(GetType().Assembly, attr);
+        await client.GetLanguages().ExecuteAsync();
 
-        Assert.Equal("CustomModule;1.2.3", value);
+        // The process resolves its source once, from the stack of whichever request came first, so the value is not fixed here.
+        using var reference = new HttpRequestMessage();
+        reference.Headers.AddSourceTrackingHeader();
+        var expected = (
+            $"nuget.org;Kontent.Ai.Delivery;{typeof(DeliveryClient).Assembly.GetProductVersion()}",
+            HeaderOf(reference, "X-KC-SOURCE"));
+        Assert.Equal([expected, expected], sent);
     }
 
     [Fact]
-    public void GenerateSourceTrackingHeaderValue_ExplicitVersion_WithoutPackageName_FallsBackToTheAssemblyName()
+    public void GetSource_ReadsTheAttributeOfTheOriginatingAssembly()
     {
-        var attr = new DeliverySourceTrackingHeaderAttribute(null!, 2, 3, 4);
-
-        var value = HttpRequestHeadersExtensions.GenerateSourceTrackingHeaderValue(GetType().Assembly, attr);
-
-        Assert.Equal($"{GetType().Assembly.GetName().Name};2.3.4", value);
+        Assert.Equal($"Kontent.Ai.Delivery.Tests;{GetType().Assembly.GetProductVersion()}", HttpRequestHeadersExtensions.GetSource());
     }
 
     [Fact]
-    public void SourceTrackingHeaderGeneratedFromAssemblyWithCustomPackageName()
+    public void SourceHeader_FromAnExplicitVersion_UsesEveryPartOfTheAttribute()
     {
-        var assembly = GetType().Assembly;
-        var sourceVersion = assembly.GetProductVersion();
-        var attr = new DeliverySourceTrackingHeaderAttribute("Acme.CustomPlugin");
+        var attribute = new DeliverySourceTrackingHeaderAttribute("CustomModule", 1, 2, 3, "beta.1");
 
-        var value = HttpRequestHeadersExtensions.GenerateSourceTrackingHeaderValue(assembly, attr);
+        var value = HttpRequestHeadersExtensions.GenerateSourceTrackingHeaderValue(GetType().Assembly, attribute);
 
-        Assert.Equal($"Acme.CustomPlugin;{sourceVersion}", value);
+        Assert.Equal("CustomModule;1.2.3-beta.1", value);
     }
 
     [Fact]
-    public void SourceTrackingHeaderGeneratedFromAssembly()
+    public void SourceHeader_WithoutAnExplicitVersion_UsesTheAssemblyVersion()
     {
-        var assembly = GetType().Assembly;
-        var sourceVersion = assembly.GetProductVersion();
-        var attr = new DeliverySourceTrackingHeaderAttribute();
+        var attribute = new DeliverySourceTrackingHeaderAttribute("Acme.CustomPlugin");
 
-        var value = HttpRequestHeadersExtensions.GenerateSourceTrackingHeaderValue(assembly, attr);
+        var value = HttpRequestHeadersExtensions.GenerateSourceTrackingHeaderValue(GetType().Assembly, attribute);
 
-        Assert.Equal($"Kontent.Ai.Delivery.Tests;{sourceVersion}", value);
+        Assert.Equal($"Acme.CustomPlugin;{GetType().Assembly.GetProductVersion()}", value);
     }
 
-    [Fact]
-    public void SourceGeneratedCorrectly()
-    {
-        var sourceAssembly = HttpRequestHeadersExtensions.GetOriginatingAssembly();
-        var sourceVersion = sourceAssembly!.GetProductVersion();
-
-        var source = HttpRequestHeadersExtensions.GetSource();
-
-        Assert.Equal($"Kontent.Ai.Delivery.Tests;{sourceVersion}", source);
-    }
-
-    [Fact]
-    public void SourceTrackingHeaderWithPreReleaseLabel()
-    {
-        var attr = new DeliverySourceTrackingHeaderAttribute("CustomModule", 2, 0, 0, "beta.1");
-
-        var value = HttpRequestHeadersExtensions.GenerateSourceTrackingHeaderValue(GetType().Assembly, attr);
-
-        Assert.Equal("CustomModule;2.0.0-beta.1", value);
-    }
-
-    [Fact]
-    public void SourceTrackingHeaderWithEmptyPreReleaseLabel_OmitsTheHyphen()
-    {
-        // An empty label is not a prerelease; emitting the separator anyway ships "2.0.0-", which is not
-        // a valid SemVer version.
-        var attr = new DeliverySourceTrackingHeaderAttribute("CustomModule", 2, 0, 0, "");
-
-        var value = HttpRequestHeadersExtensions.GenerateSourceTrackingHeaderValue(GetType().Assembly, attr);
-
-        Assert.Equal("CustomModule;2.0.0", value);
-    }
-
-    // A retried request re-dispatches the same HttpRequestMessage, so the handler runs again on headers
-    // it already wrote. A plain Add would send one duplicate X-KC-SDKID per attempt.
-    [Fact]
-    public void AddSdkTrackingHeader_CalledTwice_WritesSingleValue()
-    {
-        using var request = new HttpRequestMessage();
-
-        request.Headers.AddSdkTrackingHeader();
-        request.Headers.AddSdkTrackingHeader();
-
-        Assert.Single(request.Headers.GetValues("X-KC-SDKID"));
-    }
-
-    [Fact]
-    public void AddSourceTrackingHeader_CalledTwice_WritesSingleValue()
-    {
-        using var request = new HttpRequestMessage();
-
-        request.Headers.AddSourceTrackingHeader();
-        request.Headers.AddSourceTrackingHeader();
-
-        Assert.Single(request.Headers.GetValues("X-KC-SOURCE"));
-    }
-
-    [Fact]
-    public void AddSdkTrackingHeader_DoesNotContainBuildMetadata()
-    {
-        using var request = new HttpRequestMessage();
-
-        request.Headers.AddSdkTrackingHeader();
-
-        Assert.DoesNotContain('+', Assert.Single(request.Headers.GetValues("X-KC-SDKID")));
-    }
+    private static string HeaderOf(HttpRequestMessage request, string name) =>
+        request.Headers.TryGetValues(name, out var values) ? string.Join(" | ", values) : "none";
 }

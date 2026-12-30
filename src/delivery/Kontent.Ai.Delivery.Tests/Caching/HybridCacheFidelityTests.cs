@@ -181,6 +181,7 @@ public class HybridCacheFidelityTests
     [Theory]
     [InlineData("on_roasts", "onroast_recursive_linked_items.json")]
     [InlineData("tasting_at_home", "rich_text_all_blocks.json")]
+    [InlineData("brazil_natural_barra_grande", "brazil_natural_barra_grande.json")] // no linked items
     public async Task ItemHit_EqualsTheUncachedResult_ForTheWholeGraph(string codename, string fixture)
     {
         var env = Guid.NewGuid().ToString();

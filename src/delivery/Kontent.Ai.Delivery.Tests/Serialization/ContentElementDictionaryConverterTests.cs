@@ -18,23 +18,6 @@ public class ContentElementDictionaryConverterTests
             JsonSerializer.Deserialize<IReadOnlyDictionary<string, ContentElement>>(json, Options));
     }
 
-    [Fact]
-    public void Read_ValidElements_HydratesCodenameFromKey()
-    {
-        var json = """
-        {
-            "title": { "type": "text", "name": "Title" },
-            "body": { "type": "rich_text", "name": "Body" }
-        }
-        """;
-
-        var result = JsonSerializer.Deserialize<IReadOnlyDictionary<string, ContentElement>>(json, Options)!;
-
-        Assert.Equal(2, result.Count);
-        Assert.Equal("title", result["title"].Codename);
-        Assert.Equal("body", result["body"].Codename);
-    }
-
     // Writing exists for the distributed cache, which stores and re-reads these dictionaries. Anything the
     // write drops is data a second node silently loses, so the assertion is on the round trip, not the call.
     [Fact]

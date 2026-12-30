@@ -1,1371 +1,93 @@
 using System.Net;
+using System.Text;
 using System.Text.Json.Serialization;
+using System.Web;
 using Kontent.Ai.Delivery.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
-using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests.QueryBuilders;
 
 /// <summary>
-/// Comprehensive pagination tests to ensure FetchNextPageAsync works correctly
-/// and produces identical results to fetching all at once.
+/// Paging through the listings (skip and limit) and the feeds (continuation token), page by page and as a walk.
 /// </summary>
 public sealed class PaginationIntegrationTests
 {
-    #region ItemListing (GetItems) Tests
-
-    [Fact]
-    public async Task ItemListing_FetchAllAtOnce_Vs_FetchPageByPage_ProducesIdenticalResults()
-    {
-        // Arrange: 5 items, fetch all at once vs limit=1 with FetchNextPage
-        var allCodenames = new[] { "item_a", "item_b", "item_c", "item_d", "item_e" };
-
-        // Mock for "fetch all" - single request, no pagination
-        var envAll = Guid.NewGuid().ToString();
-        var mockForAll = new MockHttpMessageHandler();
-        mockForAll.When($"https://deliver.kontent.ai/{envAll}/items")
-            .Respond("application/json", BuildItemsListingJson(
-                skip: 0,
-                limit: 100,
-                totalCount: 5,
-                codenames: allCodenames));
-
-        var clientAll = BuildClient(envAll, mockForAll);
-
-        // Mock for "fetch page by page" - limit=1, using FetchNextPageAsync
-        var envPaged = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{envPaged}/items";
-        var mockForPaged = new MockHttpMessageHandler();
-
-        // Use Expect for ordered assertions
-        mockForPaged.Expect(itemsUrl)
-            .WithQueryString("limit", "1")
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 1, totalCount: 5, codenames: [allCodenames[0]], hasNextPage: true));
-
-        for (var i = 1; i < 5; i++)
-        {
-            mockForPaged.Expect(itemsUrl)
-                .WithQueryString("skip", i.ToString())
-                .WithQueryString("limit", "1")
-                .Respond("application/json", BuildItemsListingJson(skip: i, limit: 1, totalCount: 5, codenames: [allCodenames[i]], hasNextPage: i < 4));
-        }
-
-        var clientPaged = BuildClient(envPaged, mockForPaged);
-
-        // Act: Fetch all at once
-        var allResult = await clientAll.GetItems<TestArticle>().ExecuteAsync();
-        Assert.True(allResult.IsSuccess, $"Fetch all failed: {allResult.Error?.Message}");
-        var allItems = allResult.Value.Items;
-
-        // Act: Fetch page by page
-        var pagedItems = new List<IContentItem<TestArticle>>();
-        var firstPage = await clientPaged.GetItems<TestArticle>().Limit(1).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess, $"First page failed: {firstPage.Error?.Message}");
-
-        pagedItems.AddRange(firstPage.Value.Items);
-        var currentPage = firstPage.Value;
-
-        while (currentPage.HasNextPage)
-        {
-            var nextResult = await currentPage.FetchNextPageAsync();
-            Assert.NotNull(nextResult);
-            Assert.True(nextResult.IsSuccess, $"Page fetch failed: {nextResult.Error?.Message}");
-            pagedItems.AddRange(nextResult.Value.Items);
-            currentPage = nextResult.Value;
-        }
-
-        // Assert: Both approaches produce identical results
-        Assert.Equal(allItems.Count, pagedItems.Count);
-        Assert.Equal(
-            [.. allItems.Select(i => i.System.Codename)],
-            [.. pagedItems.Select(i => i.System.Codename)]);
-
-        // Verify elements were deserialized correctly
-        for (var i = 0; i < allItems.Count; i++)
-        {
-            Assert.Equal(allItems[i].Elements.Title, pagedItems[i].Elements.Title);
-        }
-
-        mockForPaged.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemListing_DynamicQuery_FetchPageByPage_WorksCorrectly()
-    {
-        var env = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{env}/items";
-        var allCodenames = new[] { "dyn_1", "dyn_2", "dyn_3", "dyn_4" };
-
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("limit", "1")
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 1, totalCount: 4, codenames: [allCodenames[0]], hasNextPage: true));
-
-        for (var i = 1; i < 4; i++)
-        {
-            mockHttp.Expect(itemsUrl)
-                .WithQueryString("skip", i.ToString())
-                .WithQueryString("limit", "1")
-                .Respond("application/json", BuildItemsListingJson(skip: i, limit: 1, totalCount: 4, codenames: [allCodenames[i]], hasNextPage: i < 3));
-        }
-
-        var client = BuildClient(env, mockHttp);
-
-        var accumulatedItems = new List<IContentItem>();
-        var firstPage = await client.GetItems().Limit(1).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.Equal(4, firstPage.Value.Pagination.TotalCount);
-
-        accumulatedItems.AddRange(firstPage.Value.Items);
-        var currentPage = firstPage.Value;
-
-        while (currentPage.HasNextPage)
-        {
-            var nextResult = await currentPage.FetchNextPageAsync();
-            Assert.NotNull(nextResult);
-            Assert.True(nextResult.IsSuccess);
-            accumulatedItems.AddRange(nextResult.Value.Items);
-            currentPage = nextResult.Value;
-        }
-
-        Assert.Equal(4, accumulatedItems.Count);
-        Assert.Equal(allCodenames, accumulatedItems.Select(i => i.System.Codename).ToArray());
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemListing_DynamicQuery_FetchNextPage_CarriesDependencyKeys()
-    {
-        var env = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{env}/items";
-
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("limit", "1")
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["dyn_first"], hasNextPage: true));
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .Respond("application/json", BuildItemsListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["dyn_second"]));
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetItems().Limit(1).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.NotNull(firstPage.DependencyKeys);
-        Assert.Contains("item_dyn_first", firstPage.DependencyKeys);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-
-        Assert.NotNull(secondPage.DependencyKeys);
-        Assert.Contains(DeliveryCacheDependencies.ItemsListScope, secondPage.DependencyKeys);
-        Assert.Contains("item_dyn_second", secondPage.DependencyKeys);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemListing_SingleItem_HasNextPage_IsFalse()
-    {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items")
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 100, totalCount: 1, codenames: ["only_one"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-        var result = await client.GetItems<TestArticle>().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Single(result.Value.Items);
-        Assert.False(result.Value.HasNextPage);
-        Assert.Null(await result.Value.FetchNextPageAsync());
-    }
-
-    [Fact]
-    public async Task ItemListing_EmptyResult_HasNextPage_IsFalse()
-    {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items")
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 100, totalCount: 0, codenames: [], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-        var result = await client.GetItems<TestArticle>().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Empty(result.Value.Items);
-        Assert.False(result.Value.HasNextPage);
-        Assert.Null(await result.Value.FetchNextPageAsync());
-    }
-
-    [Fact]
-    public async Task ItemListing_WithFilters_PreservedAcrossPages()
-    {
-        var env = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{env}/items";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("limit", "1")
-            .WithQueryString("system.type[eq]", "article")
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["a1"], hasNextPage: true));
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .WithQueryString("system.type[eq]", "article")
-            .Respond("application/json", BuildItemsListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["a2"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetItems<TestArticle>()
-            .Limit(1)
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .ExecuteAsync();
-
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-        Assert.False(secondPage.Value.HasNextPage);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemListing_FetchNextPage_WaitOverrideFalse_OmitsHeaderAcrossPages()
-    {
-        var env = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{env}/items";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["a1"], hasNextPage: true));
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildItemsListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["a2"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetItems<TestArticle>()
-            .Limit(1)
-            .WaitForLoadingNewContent(false)
-            .ExecuteAsync();
-
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-        Assert.False(secondPage.Value.HasNextPage);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemListing_FetchNextPage_UsesPaginationOffset_WhenNextPageUrlIsMalformed()
-    {
-        var env = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{env}/items";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("limit", "1")
-            .Respond("application/json",
-                BuildItemsListingJson(
-                    skip: 0,
-                    limit: 1,
-                    totalCount: 2,
-                    codenames: ["a1"],
-                    hasNextPage: true)
-                    .Replace("https://deliver.kontent.ai/items?skip=1&limit=1", "this-is-not-a-valid-url"));
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .Respond("application/json", BuildItemsListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["a2"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetItems<TestArticle>().Limit(1).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-        Assert.False(secondPage.Value.HasNextPage);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemListing_FetchNextPage_UsesSnapshotFromFirstExecution_WhenSourceQueryMutates()
-    {
-        var env = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{env}/items";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["a1"], hasNextPage: true));
-
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildItemsListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["a2"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var query = client.GetItems<TestArticle>()
-            .Limit(1)
-            .WaitForLoadingNewContent(false);
-
-        var firstPage = await query.ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-
-        // Mutate original query after first execution. Next-page fetch should ignore these changes.
-        query.Limit(5).WaitForLoadingNewContent();
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    #endregion
-
-    #region ItemsFeed (GetItemsFeed) Tests
-
-    [Fact]
-    public async Task ItemsFeed_EnumerateAsync_Vs_FetchPageByPage_ProducesIdenticalResults()
-    {
-        var allCodenames = new[] { "async_1", "async_2", "async_3" };
-
-        var envAsync = Guid.NewGuid().ToString();
-        var feedUrlAsync = $"https://deliver.kontent.ai/{envAsync}/items-feed";
-        var mockForAsync = new MockHttpMessageHandler();
-        mockForAsync.Expect(feedUrlAsync).Respond(req => CreateFeedResponse([allCodenames[0]], "t1"));
-        mockForAsync.Expect(feedUrlAsync).WithHeaders("X-Continuation", "t1").Respond(req => CreateFeedResponse([allCodenames[1]], "t2"));
-        mockForAsync.Expect(feedUrlAsync).WithHeaders("X-Continuation", "t2").Respond(req => CreateFeedResponse([allCodenames[2]], null));
-
-        var clientAsync = BuildClient(envAsync, mockForAsync);
-
-        var envManual = Guid.NewGuid().ToString();
-        var feedUrlManual = $"https://deliver.kontent.ai/{envManual}/items-feed";
-        var mockForManual = new MockHttpMessageHandler();
-        mockForManual.Expect(feedUrlManual).Respond(req => CreateFeedResponse([allCodenames[0]], "t1"));
-        mockForManual.Expect(feedUrlManual).WithHeaders("X-Continuation", "t1").Respond(req => CreateFeedResponse([allCodenames[1]], "t2"));
-        mockForManual.Expect(feedUrlManual).WithHeaders("X-Continuation", "t2").Respond(req => CreateFeedResponse([allCodenames[2]], null));
-
-        var clientManual = BuildClient(envManual, mockForManual);
-
-        var asyncItems = new List<IContentItem<TestArticle>>();
-        await foreach (var item in clientAsync.GetItemsFeed<TestArticle>().EnumerateAsync())
-            asyncItems.Add(item);
-
-        var manualItems = new List<IContentItem<TestArticle>>();
-        var page = await clientManual.GetItemsFeed<TestArticle>().ExecuteAsync();
-        Assert.True(page.IsSuccess);
-        manualItems.AddRange(page.Value.Items);
-
-        while (page.Value.HasNextPage)
-        {
-            var next = await page.Value.FetchNextPageAsync();
-            Assert.NotNull(next);
-            Assert.True(next.IsSuccess);
-            manualItems.AddRange(next.Value.Items);
-            page = next;
-        }
-
-        Assert.Equal(asyncItems.Count, manualItems.Count);
-        Assert.Equal(asyncItems.Select(i => i.System.Codename).ToArray(), manualItems.Select(i => i.System.Codename).ToArray());
-
-        mockForAsync.VerifyNoOutstandingExpectation();
-        mockForManual.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemsFeed_DynamicQuery_FetchPageByPage_WorksCorrectly()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.Expect(feedUrl).Respond(req => CreateFeedResponse(["d1", "d2"], "cont"));
-        mockHttp.Expect(feedUrl).WithHeaders("X-Continuation", "cont").Respond(req => CreateFeedResponse(["d3"], null));
-
-        var client = BuildClient(env, mockHttp);
-
-        var items = new List<IContentItem>();
-        var page = await client.GetItemsFeed().ExecuteAsync();
-        Assert.True(page.IsSuccess);
-        items.AddRange(page.Value.Items);
-
-        while (page.Value.HasNextPage)
-        {
-            var next = await page.Value.FetchNextPageAsync();
-            Assert.NotNull(next);
-            Assert.True(next.IsSuccess);
-            items.AddRange(next.Value.Items);
-            page = next;
-        }
-
-        Assert.Equal(3, items.Count);
-        Assert.Equal(["d1", "d2", "d3"], items.Select(i => i.System.Codename).ToArray());
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemsFeed_SinglePage_HasNextPage_IsFalse()
-    {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items-feed").Respond(req => CreateFeedResponse(["single"], null));
-
-        var client = BuildClient(env, mockHttp);
-        var result = await client.GetItemsFeed<TestArticle>().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Single(result.Value.Items);
-        Assert.False(result.Value.HasNextPage);
-        Assert.Null(await result.Value.FetchNextPageAsync());
-    }
-
-    [Fact]
-    public async Task ItemsFeed_EmptyResult_HasNextPage_IsFalse()
-    {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items-feed").Respond(req => CreateFeedResponse([], null));
-
-        var client = BuildClient(env, mockHttp);
-        var result = await client.GetItemsFeed<TestArticle>().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Empty(result.Value.Items);
-        Assert.False(result.Value.HasNextPage);
-        Assert.Null(await result.Value.FetchNextPageAsync());
-    }
-
-    [Fact]
-    public async Task ItemsFeed_WithFilters_PreservedAcrossPages()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl).WithQueryString("system.type[eq]", "article").Respond(req => CreateFeedResponse(["f1"], "token"));
-        mockHttp.Expect(feedUrl).WithQueryString("system.type[eq]", "article").WithHeaders("X-Continuation", "token").Respond(req => CreateFeedResponse(["f2"], null));
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetItemsFeed<TestArticle>().Where(f => f.System("type").IsEqualTo("article")).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-        Assert.False(secondPage.Value.HasNextPage);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemsFeed_FetchNextPage_UsesFirstPageRequest_WhenSourceQueryMutates()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES&system.type[eq]=article")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond(req => CreateFeedResponse(["f1"], "token"));
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES&system.type[eq]=article")
-            .WithHeaders("X-Continuation", "token")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond(req => CreateFeedResponse(["f2"], null));
-
-        var client = BuildClient(env, mockHttp);
-
-        var query = client.GetItemsFeed<TestArticle>().WithLanguage("es-ES");
-
-        var firstPage = await query.ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-
-        // Mutate original query after the first page. Its next-page fetch should ignore these changes.
-        query.WithLanguage("de-DE").Where(f => f.Element("title").IsEqualTo("other")).WaitForLoadingNewContent();
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemsFeed_DynamicQuery_FetchNextPage_UsesFirstPageRequest_WhenSourceQueryMutates()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES")
-            .Respond(req => CreateFeedResponse(["d1"], "token"));
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES")
-            .WithHeaders("X-Continuation", "token")
-            .Respond(req => CreateFeedResponse(["d2"], null));
-
-        var client = BuildClient(env, mockHttp);
-
-        var query = client.GetItemsFeed().WithLanguage("es-ES");
-
-        var firstPage = await query.ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-
-        query.WithLanguage("de-DE").Where(f => f.Element("title").IsEqualTo("other"));
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemsFeed_Walk_UsesFirstPageRequest_WhenSourceQueryMutates()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES&system.type[eq]=article")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond(req => CreateFeedResponse(["f1"], "token"));
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES&system.type[eq]=article")
-            .WithHeaders("X-Continuation", "token")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond(req => CreateFeedResponse(["f2"], null));
-
-        var client = BuildClient(env, mockHttp);
-        var query = client.GetItemsFeed<TestArticle>().WithLanguage("es-ES");
-
-        var codenames = new List<string>();
-        await foreach (var item in query.EnumerateAsync())
-        {
-            codenames.Add(item.System.Codename);
-            if (item.System.Codename == "f1")
-            {
-                query.WithLanguage("de-DE").Where(f => f.Element("title").IsEqualTo("other")).WaitForLoadingNewContent();
-            }
-        }
-
-        Assert.Equal(["f1", "f2"], codenames);
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemsFeed_DynamicQuery_Walk_UsesFirstPageRequest_WhenSourceQueryMutates()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES")
-            .Respond(req => CreateFeedResponse(["d1"], "token"));
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES")
-            .WithHeaders("X-Continuation", "token")
-            .Respond(req => CreateFeedResponse(["d2"], null));
-
-        var client = BuildClient(env, mockHttp);
-        var query = client.GetItemsFeed().WithLanguage("es-ES");
-
-        var codenames = new List<string>();
-        await foreach (var item in query.EnumerateAsync())
-        {
-            codenames.Add(item.System.Codename);
-            if (item.System.Codename == "d1")
-            {
-                query.WithLanguage("de-DE").Where(f => f.Element("title").IsEqualTo("other"));
-            }
-        }
-
-        Assert.Equal(["d1", "d2"], codenames);
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemsFeed_EnumeratedAgain_SecondWalkUsesTheBuilderAsItStands()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=es-ES&system.type[eq]=article")
-            .Respond(req => CreateFeedResponse(["es"], null));
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString("language=de-DE&system.type[eq]=article")
-            .Respond(req => CreateFeedResponse(["de"], null));
-
-        var client = BuildClient(env, mockHttp);
-        var query = client.GetItemsFeed<TestArticle>().WithLanguage("es-ES");
-        var walk = query.EnumerateAsync();
-
-        var first = new List<string>();
-        await foreach (var item in walk)
-        {
-            first.Add(item.System.Codename);
-        }
-
-        query.WithLanguage("de-DE");
-
-        var second = new List<string>();
-        await foreach (var item in walk)
-        {
-            second.Add(item.System.Codename);
-        }
-
-        Assert.Equal(["es"], first);
-        Assert.Equal(["de"], second);
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    #endregion
-
-    #region Large Dataset Tests
-
-    [Fact]
-    public async Task ItemListing_LargeDataset_100Items_PagedCorrectly()
-    {
-        var env = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{env}/items";
-        const int totalItems = 100;
-        const int pageSize = 10;
-        var allCodenames = Enumerable.Range(0, totalItems).Select(i => $"item_{i:D3}").ToArray();
-
-        var mockHttp = new MockHttpMessageHandler();
-
-        // First page
-        mockHttp.Expect(itemsUrl)
-            .WithQueryString("limit", pageSize.ToString())
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: pageSize, totalCount: totalItems, codenames: allCodenames[..pageSize], hasNextPage: true));
-
-        // Subsequent pages
-        for (var page = 1; page < totalItems / pageSize; page++)
-        {
-            var skip = page * pageSize;
-            var pageCodenames = allCodenames.Skip(skip).Take(pageSize).ToArray();
-            var hasNext = skip + pageSize < totalItems;
-
-            mockHttp.Expect(itemsUrl)
-                .WithQueryString("skip", skip.ToString())
-                .WithQueryString("limit", pageSize.ToString())
-                .Respond("application/json", BuildItemsListingJson(skip: skip, limit: pageSize, totalCount: totalItems, codenames: pageCodenames, hasNextPage: hasNext));
-        }
-
-        var client = BuildClient(env, mockHttp);
-
-        var items = new List<IContentItem<TestArticle>>();
-        var firstPage = await client.GetItems<TestArticle>().Limit(pageSize).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        items.AddRange(firstPage.Value.Items);
-
-        var currentPage = firstPage.Value;
-        var pageCount = 1;
-
-        while (currentPage.HasNextPage)
-        {
-            var next = await currentPage.FetchNextPageAsync();
-            Assert.NotNull(next);
-            Assert.True(next.IsSuccess);
-            items.AddRange(next.Value.Items);
-            currentPage = next.Value;
-            pageCount++;
-        }
-
-        Assert.Equal(totalItems, items.Count);
-        Assert.Equal(totalItems / pageSize, pageCount);
-        Assert.Equal(allCodenames, items.Select(i => i.System.Codename).ToArray());
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task ItemsFeed_LargeDataset_50Items_PagedCorrectly()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        const int totalItems = 50;
-        const int itemsPerPage = 5;
-        var allCodenames = Enumerable.Range(0, totalItems).Select(i => $"feed_{i:D2}").ToArray();
-
-        var mockHttp = new MockHttpMessageHandler();
-
-        // First page
-        mockHttp.Expect(feedUrl).Respond(req => CreateFeedResponse(allCodenames[..itemsPerPage], "token_1"));
-
-        // Subsequent pages
-        for (var page = 1; page < totalItems / itemsPerPage; page++)
-        {
-            var pageCodenames = allCodenames.Skip(page * itemsPerPage).Take(itemsPerPage).ToArray();
-            var token = page < (totalItems / itemsPerPage) - 1 ? $"token_{page + 1}" : null;
-            mockHttp.Expect(feedUrl).WithHeaders("X-Continuation", $"token_{page}").Respond(req => CreateFeedResponse(pageCodenames, token));
-        }
-
-        var client = BuildClient(env, mockHttp);
-
-        var items = new List<IContentItem<TestArticle>>();
-        var firstPage = await client.GetItemsFeed<TestArticle>().ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        items.AddRange(firstPage.Value.Items);
-
-        var currentPage = firstPage.Value;
-        var pageCount = 1;
-
-        while (currentPage.HasNextPage)
-        {
-            var next = await currentPage.FetchNextPageAsync();
-            Assert.NotNull(next);
-            Assert.True(next.IsSuccess);
-            items.AddRange(next.Value.Items);
-            currentPage = next.Value;
-            pageCount++;
-        }
-
-        Assert.Equal(totalItems, items.Count);
-        Assert.Equal(totalItems / itemsPerPage, pageCount);
-        Assert.Equal(allCodenames, items.Select(i => i.System.Codename).ToArray());
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    #endregion
-
-    #region Error Handling Tests
-
-    [Fact]
-    public async Task ItemListing_ErrorOnSecondPage_ReturnsFailure()
-    {
-        var env = Guid.NewGuid().ToString();
-        var itemsUrl = $"https://deliver.kontent.ai/{env}/items";
-        var mockHttp = new MockHttpMessageHandler();
-
-        // First request (no skip) returns success with next page
-        mockHttp.When(itemsUrl)
-            .With(req => !req.RequestUri!.Query.Contains("skip="))
-            .Respond("application/json", BuildItemsListingJson(skip: 0, limit: 1, totalCount: 3, codenames: ["a"], hasNextPage: true));
-
-        // Second request (with skip) returns error
-        mockHttp.When(itemsUrl)
-            .With(req => req.RequestUri!.Query.Contains("skip="))
-            .Respond(HttpStatusCode.InternalServerError, "text/plain", "Server error");
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetItems<TestArticle>().Limit(1).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.False(secondPage.IsSuccess);
-        Assert.Equal(HttpStatusCode.InternalServerError, secondPage.StatusCode);
-    }
-
-    [Fact]
-    public async Task ItemsFeed_ErrorOnSecondPage_ReturnsFailure()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        // First request (no continuation header) returns success with continuation token
-        mockHttp.When(feedUrl)
-            .With(req => !req.Headers.Contains("X-Continuation"))
-            .Respond(req => CreateFeedResponse(["a"], "token"));
-
-        // Second request (with continuation header) returns error
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.Contains("X-Continuation"))
-            .Respond(HttpStatusCode.ServiceUnavailable);
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetItemsFeed<TestArticle>().ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.False(secondPage.IsSuccess);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, secondPage.StatusCode);
-    }
-
-    [Fact]
-    public async Task ItemsFeed_AsPages_ErrorOnSecondPage_ThrowsAfterYieldingTheGoodPage()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When(feedUrl)
-            .With(req => !req.Headers.Contains("X-Continuation"))
-            .Respond(req => CreateFeedResponse(["a"], "token"));
-
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.Contains("X-Continuation"))
-            .Respond(HttpStatusCode.ServiceUnavailable);
-
-        var client = BuildClient(env, mockHttp);
-        var pages = new List<DeliveryPage<IContentItem<TestArticle>>>();
-
-        var exception = await Assert.ThrowsAsync<DeliveryRequestException>(async () =>
-        {
-            await foreach (var page in client.GetItemsFeed<TestArticle>().EnumerateAsync().AsPages())
-            {
-                pages.Add(page);
-            }
-        });
-
-        // The good page still reached the caller; the failure is loud rather than a silent early stop.
-        Assert.Single(pages);
-        Assert.Single(pages[0].Items);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, exception.StatusCode);
-    }
-
-    [Fact]
-    public async Task ItemsFeed_EnumerateAsync_ErrorOnSecondPage_ThrowsRatherThanTruncating()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When(feedUrl)
-            .With(req => !req.Headers.Contains("X-Continuation"))
-            .Respond(req => CreateFeedResponse(["a"], "token"));
-
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.Contains("X-Continuation"))
-            .Respond(HttpStatusCode.ServiceUnavailable);
-
-        var client = BuildClient(env, mockHttp);
-        var items = new List<IContentItem<TestArticle>>();
-
-        await Assert.ThrowsAsync<DeliveryRequestException>(async () =>
-        {
-            await foreach (var item in client.GetItemsFeed<TestArticle>().EnumerateAsync())
-            {
-                items.Add(item);
-            }
-        });
-
-        Assert.Single(items);
-    }
-
-    [Fact]
-    public async Task DynamicItemsFeed_AsPages_ErrorOnSecondPage_ThrowsAfterYieldingTheGoodPage()
-    {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When(feedUrl)
-            .With(req => !req.Headers.Contains("X-Continuation"))
-            .Respond(req => CreateFeedResponse(["d1"], "token"));
-
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.Contains("X-Continuation"))
-            .Respond(HttpStatusCode.ServiceUnavailable);
-
-        var client = BuildClient(env, mockHttp);
-        var pages = new List<DeliveryPage<IContentItem>>();
-
-        var exception = await Assert.ThrowsAsync<DeliveryRequestException>(async () =>
-        {
-            await foreach (var page in client.GetItemsFeed().EnumerateAsync().AsPages())
-            {
-                pages.Add(page);
-            }
-        });
-
-        Assert.Single(pages);
-        Assert.Single(pages[0].Items);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, exception.StatusCode);
-    }
-
-    #endregion
-
-    #region Types Pagination Tests
-
-    [Fact]
-    public async Task TypesListing_FetchPageByPage_WorksCorrectly()
-    {
-        var env = Guid.NewGuid().ToString();
-        var typesUrl = $"https://deliver.kontent.ai/{env}/types";
-        var allCodenames = new[] { "article", "author", "category" };
-
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(typesUrl)
-            .WithQueryString("limit", "1")
-            .Respond("application/json", BuildTypesListingJson(skip: 0, limit: 1, totalCount: 3, codenames: [allCodenames[0]], hasNextPage: true));
-
-        for (var i = 1; i < 3; i++)
-        {
-            mockHttp.Expect(typesUrl)
-                .WithQueryString("skip", i.ToString())
-                .WithQueryString("limit", "1")
-                .Respond("application/json", BuildTypesListingJson(skip: i, limit: 1, totalCount: 3, codenames: [allCodenames[i]], hasNextPage: i < 2));
-        }
-
-        var client = BuildClient(env, mockHttp);
-
-        var types = new List<IContentType>();
-        var firstPage = await client.GetTypes().Limit(1).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.Equal(3, firstPage.Value.Pagination.TotalCount);
-        types.AddRange(firstPage.Value.Types);
-
-        var currentPage = firstPage.Value;
-        while (currentPage.HasNextPage)
-        {
-            var next = await currentPage.FetchNextPageAsync();
-            Assert.NotNull(next);
-            Assert.True(next.IsSuccess);
-            types.AddRange(next.Value.Types);
-            currentPage = next.Value;
-        }
-
-        Assert.Equal(3, types.Count);
-        Assert.Equal(allCodenames, types.Select(t => t.System.Codename).ToArray());
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task TypesQuery_FetchNextPage_PreservesFiltersAndWaitOverride()
-    {
-        var env = Guid.NewGuid().ToString();
-        var typesUrl = $"https://deliver.kontent.ai/{env}/types";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(typesUrl)
-            .WithQueryString("limit", "1")
-            .WithQueryString("system.codename[eq]", "article")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildTypesListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["article"], hasNextPage: true));
-
-        mockHttp.Expect(typesUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .WithQueryString("system.codename[eq]", "article")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildTypesListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["article"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetTypes()
-            .Limit(1)
-            .Where(f => f.System("codename").IsEqualTo("article"))
-            .WaitForLoadingNewContent()
-            .ExecuteAsync();
-
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-        Assert.False(secondPage.Value.HasNextPage);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task TypesQuery_FetchNextPage_UsesSnapshotFromFirstExecution_WhenSourceQueryMutates()
-    {
-        var env = Guid.NewGuid().ToString();
-        var typesUrl = $"https://deliver.kontent.ai/{env}/types";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(typesUrl)
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildTypesListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["article"], hasNextPage: true));
-
-        mockHttp.Expect(typesUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildTypesListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["author"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var query = client.GetTypes()
-            .Limit(1)
-            .WaitForLoadingNewContent(false);
-
-        var firstPage = await query.ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-
-        // Mutate original query after first execution. Next-page fetch should ignore these changes.
-        query.Limit(5).WaitForLoadingNewContent();
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    #endregion
-
-    #region Taxonomies Pagination Tests
-
-    [Fact]
-    public async Task TaxonomiesListing_FetchPageByPage_WorksCorrectly()
-    {
-        var env = Guid.NewGuid().ToString();
-        var taxonomiesUrl = $"https://deliver.kontent.ai/{env}/taxonomies";
-        var allCodenames = new[] { "personas", "categories", "tags" };
-
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(taxonomiesUrl)
-            .WithQueryString("limit", "1")
-            .Respond("application/json", BuildTaxonomiesListingJson(skip: 0, limit: 1, totalCount: 3, codenames: [allCodenames[0]], hasNextPage: true));
-
-        for (var i = 1; i < 3; i++)
-        {
-            mockHttp.Expect(taxonomiesUrl)
-                .WithQueryString("skip", i.ToString())
-                .WithQueryString("limit", "1")
-                .Respond("application/json", BuildTaxonomiesListingJson(skip: i, limit: 1, totalCount: 3, codenames: [allCodenames[i]], hasNextPage: i < 2));
-        }
-
-        var client = BuildClient(env, mockHttp);
-
-        var taxonomies = new List<ITaxonomyGroup>();
-        var firstPage = await client.GetTaxonomies().Limit(1).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.Equal(3, firstPage.Value.Pagination.TotalCount);
-        taxonomies.AddRange(firstPage.Value.Taxonomies);
-
-        var currentPage = firstPage.Value;
-        while (currentPage.HasNextPage)
-        {
-            var next = await currentPage.FetchNextPageAsync();
-            Assert.NotNull(next);
-            Assert.True(next.IsSuccess);
-            taxonomies.AddRange(next.Value.Taxonomies);
-            currentPage = next.Value;
-        }
-
-        Assert.Equal(3, taxonomies.Count);
-        Assert.Equal(allCodenames, taxonomies.Select(t => t.System.Codename).ToArray());
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task TaxonomiesQuery_FetchNextPage_PreservesFiltersAndWaitOverride()
-    {
-        var env = Guid.NewGuid().ToString();
-        var taxonomiesUrl = $"https://deliver.kontent.ai/{env}/taxonomies";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(taxonomiesUrl)
-            .WithQueryString("limit", "1")
-            .WithQueryString("system.codename[eq]", "personas")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildTaxonomiesListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["personas"], hasNextPage: true));
-
-        mockHttp.Expect(taxonomiesUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .WithQueryString("system.codename[eq]", "personas")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildTaxonomiesListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["personas"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetTaxonomies()
-            .Limit(1)
-            .Where(f => f.System("codename").IsEqualTo("personas"))
-            .WaitForLoadingNewContent()
-            .ExecuteAsync();
-
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-        Assert.False(secondPage.Value.HasNextPage);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task TaxonomiesQuery_FetchNextPage_UsesSnapshotFromFirstExecution_WhenSourceQueryMutates()
-    {
-        var env = Guid.NewGuid().ToString();
-        var taxonomiesUrl = $"https://deliver.kontent.ai/{env}/taxonomies";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(taxonomiesUrl)
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildTaxonomiesListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["personas"], hasNextPage: true));
-
-        mockHttp.Expect(taxonomiesUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildTaxonomiesListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["categories"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var query = client.GetTaxonomies()
-            .Limit(1)
-            .WaitForLoadingNewContent(false);
-
-        var firstPage = await query.ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-
-        // Mutate original query after first execution. Next-page fetch should ignore these changes.
-        query.Limit(5).WaitForLoadingNewContent();
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    #endregion
-
-    #region Languages Pagination Tests
-
-    [Fact]
-    public async Task LanguagesListing_FetchPageByPage_WorksCorrectly()
-    {
-        var env = Guid.NewGuid().ToString();
-        var languagesUrl = $"https://deliver.kontent.ai/{env}/languages";
-        var allCodenames = new[] { "en-US", "es-ES", "de-DE" };
-
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(languagesUrl)
-            .WithQueryString("limit", "1")
-            .Respond("application/json", BuildLanguagesListingJson(skip: 0, limit: 1, totalCount: 3, codenames: [allCodenames[0]], hasNextPage: true));
-
-        for (var i = 1; i < 3; i++)
-        {
-            mockHttp.Expect(languagesUrl)
-                .WithQueryString("skip", i.ToString())
-                .WithQueryString("limit", "1")
-                .Respond("application/json", BuildLanguagesListingJson(skip: i, limit: 1, totalCount: 3, codenames: [allCodenames[i]], hasNextPage: i < 2));
-        }
-
-        var client = BuildClient(env, mockHttp);
-
-        var languages = new List<ILanguage>();
-        var firstPage = await client.GetLanguages().Limit(1).ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-        Assert.Equal(3, firstPage.Value.Pagination.TotalCount);
-        languages.AddRange(firstPage.Value.Languages);
-
-        var currentPage = firstPage.Value;
-        while (currentPage.HasNextPage)
-        {
-            var next = await currentPage.FetchNextPageAsync();
-            Assert.NotNull(next);
-            Assert.True(next.IsSuccess);
-            languages.AddRange(next.Value.Languages);
-            currentPage = next.Value;
-        }
-
-        Assert.Equal(3, languages.Count);
-        Assert.Equal(allCodenames, languages.Select(l => l.System.Codename).ToArray());
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task LanguagesQuery_FetchNextPage_PreservesWaitOverrideAndPagination()
-    {
-        var env = Guid.NewGuid().ToString();
-        var languagesUrl = $"https://deliver.kontent.ai/{env}/languages";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(languagesUrl)
-            .WithQueryString("limit", "1")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildLanguagesListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["en-US"], hasNextPage: true));
-
-        mockHttp.Expect(languagesUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .With(req => req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildLanguagesListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["es-ES"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var firstPage = await client.GetLanguages()
-            .Limit(1)
-            .WaitForLoadingNewContent()
-            .ExecuteAsync();
-
-        Assert.True(firstPage.IsSuccess);
-        Assert.True(firstPage.Value.HasNextPage);
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-        Assert.False(secondPage.Value.HasNextPage);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task LanguagesQuery_FetchNextPage_UsesSnapshotFromFirstExecution_WhenSourceQueryMutates()
-    {
-        var env = Guid.NewGuid().ToString();
-        var languagesUrl = $"https://deliver.kontent.ai/{env}/languages";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(languagesUrl)
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildLanguagesListingJson(skip: 0, limit: 1, totalCount: 2, codenames: ["en-US"], hasNextPage: true));
-
-        mockHttp.Expect(languagesUrl)
-            .WithQueryString("skip", "1")
-            .WithQueryString("limit", "1")
-            .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json", BuildLanguagesListingJson(skip: 1, limit: 1, totalCount: 2, codenames: ["es-ES"], hasNextPage: false));
-
-        var client = BuildClient(env, mockHttp);
-
-        var query = client.GetLanguages()
-            .Limit(1)
-            .WaitForLoadingNewContent(false);
-
-        var firstPage = await query.ExecuteAsync();
-        Assert.True(firstPage.IsSuccess);
-
-        // Mutate original query after first execution. Next-page fetch should ignore these changes.
-        query.Limit(5).WaitForLoadingNewContent();
-
-        var secondPage = await firstPage.Value.FetchNextPageAsync();
-        Assert.NotNull(secondPage);
-        Assert.True(secondPage.IsSuccess);
-
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    #endregion
-
-    #region Builder changed during the request
+    private readonly PagedApi _api = new();
 
     [Theory]
     [InlineData("items")]
+    [InlineData("dynamic items")]
     [InlineData("types")]
     [InlineData("taxonomies")]
     [InlineData("languages")]
-    public async Task Listing_FetchNextPage_RepeatsTheRequestThatWasSent_WhenTheBuilderChangesMeanwhile(string endpoint)
+    public async Task Listing_PageByPage_RepeatsTheFirstRequestWithTheNextSkip_WhenTheBuilderChangesMeanwhile(string endpoint)
     {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        var requests = new List<HttpRequestMessage>();
-        Action changeBuilder = () => { };
+        var client = BuildClient();
 
-        mockHttp.When($"https://deliver.kontent.ai/{env}/{endpoint}").Respond(request =>
+        var received = await (endpoint switch
         {
-            requests.Add(request);
-            changeBuilder();
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(BuildPage(hasNextPage: requests.Count == 1), System.Text.Encoding.UTF8, "application/json"),
-            };
+            "items" => ReadAsync(
+                client.GetItems<TestArticle>().Limit(2).Where(f => f.System("name").IsEqualTo("original")).WaitForLoadingNewContent(),
+                query => query.Limit(5).Where(f => f.System("name").IsEqualTo("late")).WaitForLoadingNewContent(false),
+                query => query.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Pagination, page => page.Items.Select(i => i.Elements.Title)),
+            "dynamic items" => ReadAsync(
+                client.GetItems().Limit(2).Where(f => f.System("name").IsEqualTo("original")).WaitForLoadingNewContent(),
+                query => query.Limit(5).Where(f => f.System("name").IsEqualTo("late")).WaitForLoadingNewContent(false),
+                query => query.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Pagination, page => page.Items.Select(i => i.System.Codename)),
+            "types" => ReadAsync(
+                client.GetTypes().Limit(2).Where(f => f.System("name").IsEqualTo("original")).WaitForLoadingNewContent(),
+                query => query.Limit(5).Where(f => f.System("name").IsEqualTo("late")).WaitForLoadingNewContent(false),
+                query => query.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Pagination, page => page.Types.Select(t => t.System.Codename)),
+            "taxonomies" => ReadAsync(
+                client.GetTaxonomies().Limit(2).Where(f => f.System("name").IsEqualTo("original")).WaitForLoadingNewContent(),
+                query => query.Limit(5).Where(f => f.System("name").IsEqualTo("late")).WaitForLoadingNewContent(false),
+                query => query.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Pagination, page => page.Taxonomies.Select(t => t.System.Codename)),
+            _ => ReadAsync(
+                client.GetLanguages().Limit(2).WaitForLoadingNewContent(),
+                query => query.Limit(5).WaitForLoadingNewContent(false),
+                query => query.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Pagination, page => page.Languages.Select(l => l.System.Codename)),
         });
 
-        var client = BuildClient(env, mockHttp);
-
-        await (endpoint switch
-        {
-            "items" => FetchTwoPagesAsync(
-                client.GetItems<IDynamicElements>().Limit(1),
-                query => query.Limit(5).Where(f => f.System("codename").IsEqualTo("late")).WaitForLoadingNewContent(),
-                query => query.ExecuteAsync(),
-                page => page.FetchNextPageAsync()),
-            "types" => FetchTwoPagesAsync(
-                client.GetTypes().Limit(1),
-                query => query.Limit(5).Where(f => f.System("codename").IsEqualTo("late")).WaitForLoadingNewContent(),
-                query => query.ExecuteAsync(),
-                page => page.FetchNextPageAsync()),
-            "taxonomies" => FetchTwoPagesAsync(
-                client.GetTaxonomies().Limit(1),
-                query => query.Limit(5).Where(f => f.System("codename").IsEqualTo("late")).WaitForLoadingNewContent(),
-                query => query.ExecuteAsync(),
-                page => page.FetchNextPageAsync()),
-            _ => FetchTwoPagesAsync(
-                client.GetLanguages().Limit(1),
-                query => query.Limit(5).WaitForLoadingNewContent(),
-                query => query.ExecuteAsync(),
-                page => page.FetchNextPageAsync()),
-        });
-
-        Assert.Equal(2, requests.Count);
-        var nextPage = requests[1];
-        Assert.Contains("skip=1", nextPage.RequestUri!.Query);
-        Assert.Contains("limit=1", nextPage.RequestUri.Query);
-        Assert.DoesNotContain("late", nextPage.RequestUri.Query);
-        Assert.False(nextPage.Headers.Contains("X-KC-Wait-For-Loading-New-Content"));
-
-        async Task FetchTwoPagesAsync<TQuery, TPage>(
-            TQuery query,
-            Action<TQuery> change,
-            Func<TQuery, Task<IDeliveryResult<TPage>>> execute,
-            Func<TPage, Task<IDeliveryResult<TPage>?>> fetchNext)
-        {
-            changeBuilder = () => change(query);
-            var first = await execute(query);
-            Assert.True(first.IsSuccess);
-
-            var second = await fetchNext(first.Value);
-            Assert.True(second?.IsSuccess);
-        }
-
-        string BuildPage(bool hasNextPage) => endpoint switch
-        {
-            "items" => BuildItemsListingJson(0, 1, 2, ["one"], hasNextPage),
-            "types" => BuildTypesListingJson(0, 1, 2, ["one"], hasNextPage),
-            "taxonomies" => BuildTaxonomiesListingJson(0, 1, 2, ["one"], hasNextPage),
-            _ => BuildLanguagesListingJson(0, 1, 2, ["one"], hasNextPage),
-        };
+        Assert.Equal(PagedApi.Codenames, received);
+        var first = _api.Requests[0].Query;
+        Assert.StartsWith("limit=2", first);
+        Assert.Equal(endpoint != "languages", first.Contains("system.name[eq]=original", StringComparison.Ordinal));
+        Assert.Equal([first, $"skip=2&{first}", $"skip=4&{first}"], _api.Requests.Select(r => r.Query));
+        Assert.All(_api.Requests, r => Assert.True(r.WaitsForNewContent));
     }
 
-    #endregion
+    [Theory]
+    [InlineData("items-feed")]
+    [InlineData("dynamic items-feed")]
+    [InlineData("items-feed walk")]
+    [InlineData("dynamic items-feed walk")]
+    public async Task Feed_RepeatsTheFirstRequestWithTheNextToken_WhenTheBuilderChangesMeanwhile(string route)
+    {
+        var client = BuildClient();
+        var typed = client.GetItemsFeed<TestArticle>().WithLanguage("es-ES").Where(f => f.Element("title").IsEqualTo("original"));
+        var dynamic = client.GetItemsFeed().WithLanguage("es-ES").Where(f => f.Element("title").IsEqualTo("original"));
+        _api.DuringRequest = () =>
+        {
+            typed.WithLanguage("de-DE").Where(f => f.Element("title").IsEqualTo("late")).WaitForLoadingNewContent();
+            dynamic.WithLanguage("de-DE").Where(f => f.Element("title").IsEqualTo("late")).WaitForLoadingNewContent();
+        };
+
+        var received = route switch
+        {
+            "items-feed" => await StepAsync(typed.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Items.Select(i => i.Elements.Title)),
+            "dynamic items-feed" => await StepAsync(dynamic.ExecuteAsync(), page => page.FetchNextPageAsync(), page => page.Items.Select(i => i.System.Codename)),
+            "items-feed walk" => await typed.EnumerateAsync().Select(i => i.Elements.Title).ToListAsync(),
+            _ => await dynamic.EnumerateAsync().Select(i => (string?)i.System.Codename).ToListAsync(),
+        };
+
+        Assert.Equal(PagedApi.Codenames, received);
+        Assert.Equal([null, "2", "4"], _api.Requests.Select(r => r.Token));
+        var first = _api.Requests[0].Query;
+        Assert.Contains("language=es-ES", first);
+        Assert.Contains("elements.title[eq]=original", first);
+        Assert.All(_api.Requests, r => Assert.Equal(first, r.Query));
+        Assert.All(_api.Requests, r => Assert.False(r.WaitsForNewContent));
+    }
 
     [Theory]
     [InlineData("items")]
@@ -1377,252 +99,155 @@ public sealed class PaginationIntegrationTests
     [InlineData("languages")]
     public async Task FetchNextPage_ObservesItsToken_AndReturnsNullAfterTheLastPage(string query)
     {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        var isFirst = true;
-        Action duringRequest = () => { };
-        mockHttp.When($"https://deliver.kontent.ai/{env}/{query.Split(' ')[^1]}").Respond(_ =>
-        {
-            duringRequest();
-            var response = CreateFeedResponse([], isFirst ? "token" : null);
-            if (!query.EndsWith("feed", StringComparison.Ordinal))
-                response.Content = new StringContent(BuildPage(isFirst), System.Text.Encoding.UTF8, "application/json");
-            isFirst = false;
-            return response;
-        });
-
-        var client = BuildClient(env, mockHttp);
+        var client = BuildClient();
 
         await (query switch
         {
-            "items" => VerifyAsync(client.GetItems<TestArticle>().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
-            "dynamic items" => VerifyAsync(client.GetItems().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
-            "items-feed" => VerifyAsync(client.GetItemsFeed<TestArticle>().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
-            "dynamic items-feed" => VerifyAsync(client.GetItemsFeed().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
-            "types" => VerifyAsync(client.GetTypes().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
-            "taxonomies" => VerifyAsync(client.GetTaxonomies().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
-            _ => VerifyAsync(client.GetLanguages().ExecuteAsync(), (page, token) => page.FetchNextPageAsync(token)),
+            "items" => VerifyAsync(client.GetItems<TestArticle>().ExecuteAsync(), page => page.HasNextPage, (page, token) => page.FetchNextPageAsync(token)),
+            "dynamic items" => VerifyAsync(client.GetItems().ExecuteAsync(), page => page.HasNextPage, (page, token) => page.FetchNextPageAsync(token)),
+            "items-feed" => VerifyAsync(client.GetItemsFeed<TestArticle>().ExecuteAsync(), page => page.HasNextPage, (page, token) => page.FetchNextPageAsync(token)),
+            "dynamic items-feed" => VerifyAsync(client.GetItemsFeed().ExecuteAsync(), page => page.HasNextPage, (page, token) => page.FetchNextPageAsync(token)),
+            "types" => VerifyAsync(client.GetTypes().ExecuteAsync(), page => page.HasNextPage, (page, token) => page.FetchNextPageAsync(token)),
+            "taxonomies" => VerifyAsync(client.GetTaxonomies().ExecuteAsync(), page => page.HasNextPage, (page, token) => page.FetchNextPageAsync(token)),
+            _ => VerifyAsync(client.GetLanguages().ExecuteAsync(), page => page.HasNextPage, (page, token) => page.FetchNextPageAsync(token)),
         });
 
         async Task VerifyAsync<TPage>(
             Task<IDeliveryResult<TPage>> firstPage,
+            Func<TPage, bool> hasNext,
             Func<TPage, CancellationToken, Task<IDeliveryResult<TPage>?>> fetchNext)
         {
             var first = await firstPage;
+            Assert.True(hasNext(first.Value));
 
             using var cancellation = new CancellationTokenSource();
-            duringRequest = cancellation.Cancel;
+            _api.DuringRequest = cancellation.Cancel;
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetchNext(first.Value, cancellation.Token));
+            Assert.True(_api.Requests[^1].IsCancelled);
 
-            duringRequest = () => { };
-            var last = await fetchNext(first.Value, CancellationToken.None);
-            Assert.NotNull(last);
-            Assert.True(last.IsSuccess);
+            _api.DuringRequest = () => { };
+            var second = await fetchNext(first.Value, CancellationToken.None);
+            Assert.True(second?.IsSuccess);
+            var last = await fetchNext(second!.Value, CancellationToken.None);
+            Assert.True(last?.IsSuccess);
+            Assert.False(hasNext(last!.Value));
             Assert.Null(await fetchNext(last.Value, CancellationToken.None));
         }
-
-        string BuildPage(bool hasNextPage) => query switch
-        {
-            "types" => BuildTypesListingJson(0, 1, 2, [], hasNextPage),
-            "taxonomies" => BuildTaxonomiesListingJson(0, 1, 2, [], hasNextPage),
-            "languages" => BuildLanguagesListingJson(0, 1, 2, [], hasNextPage),
-            _ => BuildItemsListingJson(0, 1, 2, [], hasNextPage),
-        };
-    }
-
-    #region Enumeration contract
-
-    [Fact]
-    public async Task Enumeration_EnumeratedTwice_RestartsRatherThanResuming()
-    {
-        // Continuation state must live in the enumerator, never on the query or the enumeration.
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When(feedUrl)
-            .With(req => !req.Headers.Contains("X-Continuation"))
-            .Respond(req => CreateFeedResponse(["a"], "token"));
-
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.Contains("X-Continuation"))
-            .Respond(req => CreateFeedResponse(["b"], null));
-
-        var enumeration = BuildClient(env, mockHttp).GetItemsFeed<TestArticle>().EnumerateAsync();
-
-        var first = new List<string>();
-        await foreach (var item in enumeration)
-            first.Add(item.System.Codename);
-
-        var second = new List<string>();
-        await foreach (var item in enumeration)
-            second.Add(item.System.Codename);
-
-        Assert.Equal(["a", "b"], first);
-        Assert.Equal(first, second);
     }
 
     [Fact]
-    public async Task Enumeration_AsPagesWithDifferentTokens_DoNotShareState()
+    public async Task DynamicItems_FetchNextPage_CarriesDependencyKeys()
     {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
+        var first = await BuildClient().GetItems().Limit(2).ExecuteAsync();
+        Assert.Contains("item_a", first.DependencyKeys!);
 
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.TryGetValues("X-Continuation", out var v) && v.First() == "token_a")
-            .Respond(req => CreateFeedResponse(["from_a"], null));
+        var second = await first.Value.FetchNextPageAsync();
 
-        mockHttp.When(feedUrl)
-            .With(req => req.Headers.TryGetValues("X-Continuation", out var v) && v.First() == "token_b")
-            .Respond(req => CreateFeedResponse(["from_b"], null));
-
-        var enumeration = BuildClient(env, mockHttp).GetItemsFeed<TestArticle>().EnumerateAsync();
-
-        var fromA = new List<string>();
-        await foreach (var page in enumeration.AsPages("token_a"))
-            fromA.AddRange(page.Items.Select(i => i.System.Codename));
-
-        var fromB = new List<string>();
-        await foreach (var page in enumeration.AsPages("token_b"))
-            fromB.AddRange(page.Items.Select(i => i.System.Codename));
-
-        Assert.Equal(["from_a"], fromA);
-        Assert.Equal(["from_b"], fromB);
+        Assert.Contains(DeliveryCacheDependencies.ItemsListScope, second!.DependencyKeys!);
+        Assert.Contains("item_c", second.DependencyKeys!);
+        Assert.DoesNotContain("item_a", second.DependencyKeys!);
     }
 
     [Fact]
-    public async Task Enumeration_ItemWalk_CancelsWhenEitherTokenFires()
+    public async Task FetchNextPage_FailedPage_ReturnsTheFailure()
     {
-        // The token captured by EnumerateAsync and the one supplied at enumeration time are linked, not overridden.
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items-feed")
-            .Respond(req => CreateFeedResponse(["a"], "token"));
+        _api.FailsAfterTheFirstPage = true;
+        var client = BuildClient();
 
-        var client = BuildClient(env, mockHttp);
+        var listing = await client.GetItems<TestArticle>().Limit(2).ExecuteAsync();
+        var feed = await client.GetItemsFeed<TestArticle>().ExecuteAsync();
 
-        using var captured = new CancellationTokenSource();
-        await captured.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-        {
-            await foreach (var _ in client.GetItemsFeed<TestArticle>().EnumerateAsync(captured.Token))
-            {
-                // The first pull is expected to throw; nothing should reach the body.
-            }
-        });
-
-        using var enumeration = new CancellationTokenSource();
-        await enumeration.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-        {
-            await foreach (var _ in client.GetItemsFeed<TestArticle>().EnumerateAsync().WithCancellation(enumeration.Token))
-            {
-                // The first pull is expected to throw; nothing should reach the body.
-            }
-        });
+        Assert.Equal(HttpStatusCode.BadRequest, (await listing.Value.FetchNextPageAsync())?.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await feed.Value.FetchNextPageAsync())?.StatusCode);
     }
 
     [Fact]
-    public async Task Enumeration_PageWalk_CancelsWhenEitherTokenFires()
+    public async Task FeedWalk_FailedPage_ThrowsAfterYieldingTheGoodPage()
     {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items-feed")
-            .Respond(req => CreateFeedResponse(["a"], "token"));
-
-        var client = BuildClient(env, mockHttp);
-
-        using var captured = new CancellationTokenSource();
-        await captured.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-        {
-            await foreach (var _ in client.GetItemsFeed<TestArticle>().EnumerateAsync(captured.Token).AsPages())
-            {
-                // The first pull is expected to throw; nothing should reach the body.
-            }
-        });
-
-        using var enumeration = new CancellationTokenSource();
-        await enumeration.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-        {
-            await foreach (var _ in client.GetItemsFeed<TestArticle>().EnumerateAsync().AsPages().WithCancellation(enumeration.Token))
-            {
-                // The first pull is expected to throw; nothing should reach the body.
-            }
-        });
-    }
-
-    [Fact]
-    public async Task FeedResponse_HasNextPage_AgreesWithContinuationToken()
-    {
-        // Two public views of one fact; they must never drift.
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl).Respond(req => CreateFeedResponse(["a"], "token"));
-        mockHttp.Expect(feedUrl).Respond(req => CreateFeedResponse(["b"], null));
-
-        var query = BuildClient(env, mockHttp).GetItemsFeed<TestArticle>();
-
-        var first = (await query.ExecuteAsync()).Value;
-        Assert.Equal(!string.IsNullOrEmpty(first.ContinuationToken), first.HasNextPage);
-        Assert.True(first.HasNextPage);
-
-        var last = (await query.ExecuteAsync(first.ContinuationToken!)).Value;
-        Assert.Equal(!string.IsNullOrEmpty(last.ContinuationToken), last.HasNextPage);
-        Assert.False(last.HasNextPage);
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task FeedWalk_EmptyContinuationHeader_EndsTheWalkAndReportsNoToken()
-    {
-        // A present-but-empty X-Continuation means "no next page". If it leaked through as "", a consumer following
-        // the documented `ContinuationToken is not null` contract would re-request the first page forever.
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items-feed")
-            .Respond(req =>
-            {
-                var response = CreateFeedResponse(["only"], null);
-                response.Headers.Add("X-Continuation", string.Empty);
-                return response;
-            });
-
-        var query = BuildClient(env, mockHttp).GetItemsFeed<TestArticle>();
-
+        _api.FailsAfterTheFirstPage = true;
         var pages = new List<DeliveryPage<IContentItem<TestArticle>>>();
-        await foreach (var page in query.EnumerateAsync().AsPages())
-            pages.Add(page);
 
-        Assert.Single(pages);
-        Assert.Null(pages[0].ContinuationToken);
+        var exception = await Assert.ThrowsAsync<DeliveryRequestException>(async () =>
+        {
+            await foreach (var page in BuildClient().GetItemsFeed<TestArticle>().EnumerateAsync().AsPages())
+            {
+                pages.Add(page);
+            }
+        });
 
-        var single = (await query.ExecuteAsync()).Value;
+        Assert.Equal(["a", "b"], Assert.Single(pages).Items.Select(i => i.System.Codename));
+        Assert.Equal(HttpStatusCode.BadRequest, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task FeedWalk_EnumeratedAgain_RestartsWithTheBuilderAsItStands()
+    {
+        var query = BuildClient().GetItemsFeed().WithLanguage("es-ES");
+        var walk = query.EnumerateAsync();
+
+        var first = await walk.Select(i => i.System.Codename).ToListAsync();
+        query.WithLanguage("de-DE");
+        var second = await walk.Select(i => i.System.Codename).ToListAsync();
+
+        Assert.Equal(PagedApi.Codenames, first);
+        Assert.Equal(PagedApi.Codenames, second);
+        Assert.Equal(
+            [("language=es-ES", null), ("language=es-ES", "2"), ("language=es-ES", "4"), ("language=de-DE", null), ("language=de-DE", "2"), ("language=de-DE", "4")],
+            _api.Requests.Select(r => (r.Query, r.Token)));
+    }
+
+    [Theory]
+    [InlineData("4", new[] { "e" })]
+    [InlineData("2", new[] { "c", "d", "e" })]
+    [InlineData("", new[] { "a", "b", "c", "d", "e" })]
+    public async Task AsPages_StartsFromTheGivenToken(string token, string[] expected)
+    {
+        var walk = BuildClient().GetItemsFeed().EnumerateAsync();
+
+        // An earlier walk of the same enumeration must not leave its position behind.
+        await walk.AsPages("4").CountAsync();
+        var pages = await walk.AsPages(token).ToListAsync();
+
+        Assert.Equal(expected, pages.SelectMany(p => p.Items).Select(i => i.System.Codename));
+    }
+
+    [Theory]
+    [InlineData("items-feed")]
+    [InlineData("dynamic items-feed")]
+    [InlineData("item used-in")]
+    [InlineData("asset used-in")]
+    public async Task ExecuteAsync_WithAToken_FetchesThatPage(string query)
+    {
+        var client = BuildClient();
+
+        var (codenames, next) = query switch
+        {
+            "items-feed" => Read((await client.GetItemsFeed<TestArticle>().ExecuteAsync("2")).Value, p => (p.Items.Select(i => i.System.Codename), p.ContinuationToken)),
+            "dynamic items-feed" => Read((await client.GetItemsFeed().ExecuteAsync("2")).Value, p => (p.Items.Select(i => i.System.Codename), p.ContinuationToken)),
+            "item used-in" => Read((await client.GetItemUsedIn("x").ExecuteAsync("2")).Value, p => (p.Items.Select(i => i.System.Codename), p.ContinuationToken)),
+            _ => Read((await client.GetAssetUsedIn("x").ExecuteAsync("2")).Value, p => (p.Items.Select(i => i.System.Codename), p.ContinuationToken)),
+        };
+
+        Assert.Equal(["c", "d"], codenames);
+        Assert.Equal("4", next);
+
+        static (IEnumerable<string>, string?) Read<TPage>(TPage page, Func<TPage, (IEnumerable<string>, string?)> read) => read(page);
+    }
+
+    [Fact]
+    public async Task Feed_EmptyContinuationHeader_EndsTheWalkAndReportsNoToken()
+    {
+        // If the empty header leaked through as "", a consumer following the documented
+        // `ContinuationToken is not null` contract would re-request the first page forever.
+        _api.SendsEmptyTokenAfterTheLastPage = true;
+        var query = BuildClient().GetItemsFeed<TestArticle>();
+
+        var pages = await query.EnumerateAsync().AsPages("4").ToListAsync();
+        var single = (await query.ExecuteAsync("4")).Value;
+
+        Assert.Null(Assert.Single(pages).ContinuationToken);
         Assert.Null(single.ContinuationToken);
         Assert.False(single.HasNextPage);
-    }
-
-    [Fact]
-    public async Task AsPages_EmptyToken_StartsFromTheFirstPage()
-    {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.Expect($"https://deliver.kontent.ai/{env}/items-feed")
-            .With(req => !req.Headers.Contains("X-Continuation"))
-            .Respond(req => CreateFeedResponse(["first"], null));
-
-        var enumeration = BuildClient(env, mockHttp).GetItemsFeed<TestArticle>().EnumerateAsync();
-
-        var items = new List<string>();
-        await foreach (var page in enumeration.AsPages(string.Empty))
-            items.AddRange(page.Items.Select(i => i.System.Codename));
-
-        Assert.Equal(["first"], items);
-        mockHttp.VerifyNoOutstandingExpectation();
     }
 
     [Fact]
@@ -1634,89 +259,126 @@ public sealed class PaginationIntegrationTests
             new DeliveryPage<string> { Items = ["c"], ContinuationToken = null },
         ]);
 
-        var items = new List<string>();
-        await foreach (var item in enumeration)
-            items.Add(item);
-
-        Assert.Equal(["a", "b", "c"], items);
+        Assert.Equal(["a", "b", "c"], await enumeration.ToListAsync());
     }
 
-    #endregion
+    private Task<List<string?>> ReadAsync<TQuery, TPage>(
+        TQuery query,
+        Action<TQuery> change,
+        Func<TQuery, Task<IDeliveryResult<TPage>>> execute,
+        Func<TPage, Task<IDeliveryResult<TPage>?>> fetchNext,
+        Func<TPage, IPagination> pagination,
+        Func<TPage, IEnumerable<string?>> read)
+    {
+        _api.DuringRequest = () => change(query);
+        return StepAsync(execute(query), fetchNext, page =>
+        {
+            Assert.Equal(PagedApi.Codenames.Length, pagination(page).TotalCount);
+            return read(page);
+        });
+    }
 
-    #region Helpers
+    private static async Task<List<string?>> StepAsync<TPage>(
+        Task<IDeliveryResult<TPage>> firstPage,
+        Func<TPage, Task<IDeliveryResult<TPage>?>> fetchNext,
+        Func<TPage, IEnumerable<string?>> read)
+    {
+        var received = new List<string?>();
+        for (var page = await firstPage; page is not null; page = await fetchNext(page.Value))
+        {
+            Assert.True(page.IsSuccess, page.Error?.Message);
+            received.AddRange(read(page.Value));
+            Assert.True(received.Count <= PagedApi.Codenames.Length, "Paging does not advance.");
+        }
 
-    private static IDeliveryClient BuildClient(
-        string env,
-        MockHttpMessageHandler mockHttp,
-        DeliveryOptions? options = null)
+        return received;
+    }
+
+    private IDeliveryClient BuildClient()
     {
         var services = new ServiceCollection();
         services.AddSingleton<ITypeProvider, TestArticleTypeProvider>();
-        options ??= new DeliveryOptions { EnvironmentId = env };
-        services.AddDeliveryClient(options, d =>
-        {
-            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp);
-            d.TuneRetry(retry => retry.Delay = TimeSpan.FromMilliseconds(1));
-        });
+        services.AddDeliveryClient(
+            new DeliveryOptions { EnvironmentId = Guid.NewGuid().ToString() },
+            d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => _api));
 
         return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
     }
 
-    private static string BuildItemsListingJson(int skip, int limit, int totalCount, IReadOnlyList<string> codenames, bool hasNextPage = false)
+    private sealed record SentRequest(string Query, string? Token, bool WaitsForNewContent, bool IsCancelled);
+
+    /// <summary>
+    /// Serves five entries of any endpoint in pages of two, and records the requests. The continuation token of
+    /// a page is the number of entries before it.
+    /// </summary>
+    private sealed class PagedApi : HttpMessageHandler
     {
-        var itemsJson = string.Join(",", codenames.Select(codename =>
-            $"{{\"system\": {{\"id\": \"{Guid.NewGuid()}\", \"name\": \"{codename}\", \"codename\": \"{codename}\", \"language\": \"default\", \"type\": \"article\", \"collection\": \"default\", \"last_modified\": \"2024-01-01T00:00:00Z\"}}, \"elements\": {{\"title\": {{\"type\": \"text\", \"name\": \"Title\", \"value\": \"Title for {codename}\"}}}}}}"
-        ));
+        private const int PageSize = 2;
 
-        var nextPageUrl = hasNextPage ? $"https://deliver.kontent.ai/items?skip={skip + limit}&limit={limit}" : "";
+        public static readonly string[] Codenames = ["a", "b", "c", "d", "e"];
 
-        return $"{{\"items\": [{itemsJson}], \"pagination\": {{\"skip\": {skip}, \"limit\": {limit}, \"count\": {codenames.Count}, \"total_count\": {totalCount}, \"next_page\": \"{nextPageUrl}\"}}, \"modular_content\": {{}}}}";
-    }
+        public List<SentRequest> Requests { get; } = [];
 
-    private static HttpResponseMessage CreateFeedResponse(IReadOnlyList<string> codenames, string? continuationToken)
-    {
-        var itemsJson = string.Join(",", codenames.Select(codename =>
-            $"{{\"system\": {{\"id\": \"{Guid.NewGuid()}\", \"name\": \"{codename}\", \"codename\": \"{codename}\", \"language\": \"default\", \"type\": \"article\", \"collection\": \"default\", \"last_modified\": \"2024-01-01T00:00:00Z\"}}, \"elements\": {{\"title\": {{\"type\": \"text\", \"name\": \"Title\", \"value\": \"Title for {codename}\"}}}}}}"
-        ));
+        public Action DuringRequest { get; set; } = () => { };
 
-        var json = $"{{\"items\": [{itemsJson}], \"modular_content\": {{}}}}";
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
-        if (!string.IsNullOrEmpty(continuationToken))
-            response.Headers.Add("X-Continuation", continuationToken);
-        return response;
-    }
+        public bool FailsAfterTheFirstPage { get; set; }
 
-    private static string BuildTypesListingJson(int skip, int limit, int totalCount, IReadOnlyList<string> codenames, bool hasNextPage = false)
-    {
-        var typesJson = string.Join(",", codenames.Select(codename =>
-            $"{{\"system\": {{\"id\": \"{Guid.NewGuid()}\", \"name\": \"{codename}\", \"codename\": \"{codename}\", \"last_modified\": \"2024-01-01T00:00:00Z\"}}, \"elements\": {{}}}}"
-        ));
+        public bool SendsEmptyTokenAfterTheLastPage { get; set; }
 
-        var nextPageUrl = hasNextPage ? $"https://deliver.kontent.ai/types?skip={skip + limit}&limit={limit}" : "";
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            DuringRequest();
+            var query = HttpUtility.UrlDecode(request.RequestUri!.Query.TrimStart('?'));
+            var token = request.Headers.TryGetValues("X-Continuation", out var values) ? values.Single() : null;
+            Requests.Add(new SentRequest(
+                query, token, request.Headers.Contains("X-KC-Wait-For-Loading-New-Content"), cancellationToken.IsCancellationRequested));
+            cancellationToken.ThrowIfCancellationRequested();
 
-        return $"{{\"types\": [{typesJson}], \"pagination\": {{\"skip\": {skip}, \"limit\": {limit}, \"count\": {codenames.Count}, \"total_count\": {totalCount}, \"next_page\": \"{nextPageUrl}\"}}}}";
-    }
+            var skip = int.Parse(token ?? HttpUtility.ParseQueryString(query)["skip"] ?? "0");
+            if (skip > 0 && FailsAfterTheFirstPage)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest) { RequestMessage = request });
+            }
 
-    private static string BuildTaxonomiesListingJson(int skip, int limit, int totalCount, IReadOnlyList<string> codenames, bool hasNextPage = false)
-    {
-        var taxonomiesJson = string.Join(",", codenames.Select(codename =>
-            $"{{\"system\": {{\"id\": \"{Guid.NewGuid()}\", \"name\": \"{codename}\", \"codename\": \"{codename}\", \"last_modified\": \"2024-01-01T00:00:00Z\"}}, \"terms\": []}}"
-        ));
+            var endpoint = request.RequestUri.Segments[^1];
+            var next = skip + PageSize < Codenames.Length ? $"{skip + PageSize}" : null;
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new StringContent(BuildPage(endpoint, skip, next is not null), Encoding.UTF8, "application/json"),
+            };
+            if (endpoint is "items-feed" or "used-in" && (next is not null || SendsEmptyTokenAfterTheLastPage))
+            {
+                response.Headers.Add("X-Continuation", next ?? "");
+            }
 
-        var nextPageUrl = hasNextPage ? $"https://deliver.kontent.ai/taxonomies?skip={skip + limit}&limit={limit}" : "";
+            return Task.FromResult(response);
+        }
 
-        return $"{{\"taxonomies\": [{taxonomiesJson}], \"pagination\": {{\"skip\": {skip}, \"limit\": {limit}, \"count\": {codenames.Count}, \"total_count\": {totalCount}, \"next_page\": \"{nextPageUrl}\"}}}}";
-    }
+        private static string BuildPage(string endpoint, int skip, bool hasNextPage)
+        {
+            var codenames = Codenames.Skip(skip).Take(PageSize).ToArray();
+            var entries = codenames.Select(codename => $$"""
+                {
+                  "system": {
+                    "id": "{{Guid.NewGuid()}}", "name": "{{codename}}", "codename": "{{codename}}", "language": "default", "type": "article",
+                    "collection": "default", "last_modified": "2024-01-01T00:00:00Z", "workflow": "default", "workflow_step": "published"
+                  },
+                  "elements": { "title": { "type": "text", "name": "Title", "value": "{{codename}}" } },
+                  "terms": []
+                }
+                """);
+            var collection = endpoint is "items-feed" or "used-in" ? "items" : endpoint;
+            var nextPage = hasNextPage ? $"https://deliver.kontent.ai/{endpoint}?skip={skip + PageSize}&limit={PageSize}" : "";
 
-    private static string BuildLanguagesListingJson(int skip, int limit, int totalCount, IReadOnlyList<string> codenames, bool hasNextPage = false)
-    {
-        var languagesJson = string.Join(",", codenames.Select(codename =>
-            $"{{\"system\": {{\"id\": \"{Guid.NewGuid()}\", \"name\": \"{codename}\", \"codename\": \"{codename}\"}}}}"
-        ));
-
-        var nextPageUrl = hasNextPage ? $"https://deliver.kontent.ai/languages?skip={skip + limit}&limit={limit}" : "";
-
-        return $"{{\"languages\": [{languagesJson}], \"pagination\": {{\"skip\": {skip}, \"limit\": {limit}, \"count\": {codenames.Count}, \"total_count\": {totalCount}, \"next_page\": \"{nextPageUrl}\"}}}}";
+            return $$"""
+                {
+                  "{{collection}}": [{{string.Join(",", entries)}}],
+                  "modular_content": {},
+                  "pagination": { "skip": {{skip}}, "limit": {{PageSize}}, "count": {{codenames.Length}}, "total_count": {{Codenames.Length}}, "next_page": "{{nextPage}}" }
+                }
+                """;
+        }
     }
 
     private sealed class TestArticleTypeProvider : ITypeProvider
@@ -1730,6 +392,4 @@ public sealed class PaginationIntegrationTests
         [JsonPropertyName("title")]
         public string? Title { get; init; }
     }
-
-    #endregion
 }

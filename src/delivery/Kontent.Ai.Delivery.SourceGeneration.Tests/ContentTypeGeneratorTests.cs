@@ -1,14 +1,19 @@
-using System.Collections.Immutable;
+using System.Reflection;
 using AwesomeAssertions;
+using Kontent.Ai.Delivery.Abstractions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Kontent.Ai.Delivery.SourceGeneration.Tests;
 
 public class ContentTypeGeneratorTests
 {
-    private static IReadOnlyList<string> LastRunTrees { get; set; } = [];
+    private static readonly MetadataReference[] References =
+    [
+        MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
+        MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location),
+        MetadataReference.CreateFromFile(typeof(ITypeProvider).Assembly.Location),
+    ];
 
     [Fact]
     public void Generator_EmitsTheMarkerAttributeAsInternal()
@@ -16,40 +21,31 @@ public class ContentTypeGeneratorTests
         // Every referencing assembly gets its own copy of this attribute. A public one puts the same
         // type name in each of them, so two such projects referencing each other stop compiling with
         // CS0436/CS0433 - and the fix would be for the consumer to drop a project reference.
-        RunGenerator("namespace TestApp.Models;");
+        var result = RunGenerator("");
 
-        var attribute = LastRunTrees.Single(tree => tree.Contains("class ContentTypeCodenameAttribute", StringComparison.Ordinal));
-
-        attribute.Should().Contain("internal sealed class ContentTypeCodenameAttribute");
-        attribute.Should().NotContain("public sealed class ContentTypeCodenameAttribute");
+        result.Compilation.Assembly.GetTypeByMetadataName("Kontent.Ai.Delivery.Attributes.ContentTypeCodenameAttribute")!
+            .DeclaredAccessibility.Should().Be(Accessibility.Internal);
     }
 
-    [Fact]
-    public void Generator_WithValidContentTypes_GeneratesRegistry()
+    [Theory]
+    [InlineData("""[ContentTypeCodename("article")] public class Article { }""", "TestApp.Models.Article")]
+    [InlineData("""[ContentTypeCodename("article")] public record Article { }""", "TestApp.Models.Article")]
+    [InlineData("""[ContentTypeCodename("article")] internal class Article { }""", "TestApp.Models.Article")]
+    [InlineData("""public class Outer { [ContentTypeCodename("article")] public class Article { } }""", "TestApp.Models.Outer+Article")]
+    [InlineData("""internal class Outer { [ContentTypeCodename("article")] protected internal class Article { } }""", "TestApp.Models.Outer+Article")]
+    public void Generator_WithSupportedType_MapsItBothWays(string declaration, string typeName)
     {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
+        var result = RunGenerator(declaration);
 
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("article")]
-            public class Article { }
-
-            [ContentTypeCodename("home")]
-            public record Home { }
-            """;
-
-        // Act
-        var (diagnostics, output) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Should().BeEmpty();
-        output.Should().Contain("class GeneratedTypeProvider : ITypeProvider");
-        output.Should().Contain("\"article\"");
-        output.Should().Contain("\"home\"");
-        output.Should().Contain("typeof(global::TestApp.Models.Article)");
-        output.Should().Contain("typeof(global::TestApp.Models.Home)");
+        result.Diagnostics.Should().BeEmpty();
+        var provider = result.LoadProvider();
+        var type = provider.GetType("article");
+        type.Should().NotBeNull();
+        type.FullName.Should().Be(typeName);
+        provider.GetCodename(type).Should().Be("article");
+        provider.GetType("ARTICLE").Should().Be(type);
+        provider.GetType("unknown").Should().BeNull();
+        provider.GetCodename(typeof(string)).Should().BeNull();
     }
 
     [Fact]
@@ -57,256 +53,56 @@ public class ContentTypeGeneratorTests
     {
         // Runtime discovery checks the app before its references. An empty provider in an app whose models live in
         // a referenced project would be found first and map nothing.
-        var source = """
-            namespace TestApp.Models;
+        var result = RunGenerator("public class Article { }");
 
-            public class Article { }
-            """;
-
-        var (diagnostics, output) = RunGenerator(source);
-
-        diagnostics.Should().BeEmpty();
-        output.Should().BeEmpty();
-        LastRunTrees.Should().ContainSingle(tree => tree.Contains("class ContentTypeCodenameAttribute", StringComparison.Ordinal));
+        result.Diagnostics.Should().BeEmpty();
+        result.ProviderSource.Should().BeNull();
     }
 
     [Fact]
-    public void Generator_WithEveryModelRejected_ReportsDiagnosticsAndEmitsNoProvider()
+    public void Generator_WithCodenamesDifferingOnlyInCase_ReportsBothAndMapsTheRest()
     {
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
+        var result = RunGenerator("""
+            [ContentTypeCodename("Article")] public class First { }
+            [ContentTypeCodename("ARTICLE")] public class Second { }
+            [ContentTypeCodename("home")] public class Home { }
+            """);
 
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("")]
-            public class Article { }
-
-            [ContentTypeCodename("home")]
-            public struct Home { }
-            """;
-
-        var (diagnostics, output) = RunGenerator(source);
-
-        diagnostics.Select(d => d.Id).Should().BeEquivalentTo("KDSG002", "KDSG003");
-        output.Should().BeEmpty();
-    }
-
-    [Fact]
-    public void Generator_WithDuplicateCodename_ReportsError()
-    {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("article")]
-            public class Article { }
-
-            [ContentTypeCodename("article")]
-            public class ArticleDuplicate { }
-            """;
-
-        // Act
-        var (diagnostics, _) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Any(d => d.Id == "KDSG001").Should().BeTrue();
-        diagnostics.Any(d => d.GetMessage().Contains("Duplicate codename 'article'")).Should().BeTrue();
-    }
-
-    [Fact]
-    public void Generator_WithEmptyCodename_ReportsError()
-    {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("")]
-            public class Article { }
-            """;
-
-        // Act
-        var (diagnostics, _) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Any(d => d.Id == "KDSG002").Should().BeTrue();
-    }
-
-    [Fact]
-    public void Generator_WithWhitespaceCodename_ReportsError()
-    {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("   ")]
-            public class Article { }
-            """;
-
-        // Act
-        var (diagnostics, _) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Any(d => d.Id == "KDSG002").Should().BeTrue();
-    }
-
-    [Fact]
-    public void Generator_WithInterface_ReportsError()
-    {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("article")]
-            public interface IArticle { }
-            """;
-
-        // Act
-        var (diagnostics, _) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Any(d => d.Id == "KDSG003").Should().BeTrue();
-        diagnostics.Any(d => d.GetMessage().Contains("IArticle")).Should().BeTrue();
-    }
-
-    [Fact]
-    public void Generator_WithAbstractClass_ReportsError()
-    {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("article")]
-            public abstract class Article { }
-            """;
-
-        // Act
-        var (diagnostics, _) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Any(d => d.Id == "KDSG003").Should().BeTrue();
-        diagnostics.Any(d => d.GetMessage().Contains("Article")).Should().BeTrue();
-    }
-
-    [Fact]
-    public void Generator_WithStruct_ReportsUnsupportedTargetType()
-    {
-        // A struct compiles and deserializes, but the SDK hydrates elements on the deserialized instance and
-        // a struct's would be lost in a copy - so it is refused at build time rather than emptied at runtime.
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("article")]
-            public struct Article { }
-            """;
-
-        var (diagnostics, output) = RunGenerator(source);
-
-        diagnostics.Should().ContainSingle(d => d.Id == "KDSG003").Which.GetMessage().Should().Contain("Article");
-        output.Should().NotContain("typeof(global::TestApp.Models.Article)");
-    }
-
-    [Fact]
-    public void Generator_CaseInsensitiveCodenameComparison_DetectsDuplicates()
-    {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("Article")]
-            public class Article { }
-
-            [ContentTypeCodename("ARTICLE")]
-            public class ArticleUpperCase { }
-            """;
-
-        // Act
-        var (diagnostics, _) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Any(d => d.Id == "KDSG001").Should().BeTrue();
-    }
-
-    [Fact]
-    public void Generator_OrdersEntriesAlphabetically()
-    {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            [ContentTypeCodename("zebra")]
-            public class Zebra { }
-
-            [ContentTypeCodename("apple")]
-            public class Apple { }
-
-            [ContentTypeCodename("mango")]
-            public class Mango { }
-            """;
-
-        // Act
-        var (diagnostics, output) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Should().BeEmpty();
-        var appleIndex = output.IndexOf("\"apple\"");
-        var mangoIndex = output.IndexOf("\"mango\"");
-        var zebraIndex = output.IndexOf("\"zebra\"");
-
-        appleIndex.Should().BeLessThan(mangoIndex);
-        mangoIndex.Should().BeLessThan(zebraIndex);
-    }
-
-    [Fact]
-    public void Generator_WithNestedClass_GeneratesFullyQualifiedName()
-    {
-        // Arrange
-        var source = """
-            using Kontent.Ai.Delivery.Attributes;
-
-            namespace TestApp.Models;
-
-            public class Outer
-            {
-                [ContentTypeCodename("nested_article")]
-                public class NestedArticle { }
-            }
-            """;
-
-        // Act
-        var (diagnostics, output) = RunGenerator(source);
-
-        // Assert
-        diagnostics.Should().BeEmpty();
-        output.Should().Contain("\"nested_article\"");
-        output.Should().Contain("typeof(global::TestApp.Models.Outer.NestedArticle)");
+        result.Diagnostics.Should().AllSatisfy(d =>
+        {
+            d.Id.Should().Be("KDSG001");
+            d.GetMessage().Should().Be("Duplicate codename 'Article' used by: First, Second");
+        });
+        result.Diagnostics.Select(result.TextAt).Should().BeEquivalentTo(
+            """ContentTypeCodename("Article")""",
+            """ContentTypeCodename("ARTICLE")""");
+        var provider = result.LoadProvider();
+        provider.GetType("article").Should().BeNull();
+        provider.GetType("home").Should().NotBeNull();
     }
 
     [Theory]
+    [InlineData("null")]
+    [InlineData("\"\"")]
+    [InlineData("\"   \"")]
+    public void Generator_WithBlankCodename_ReportsInvalidCodename(string codename)
+    {
+        var result = RunGenerator($"[ContentTypeCodename({codename})] public class Article {{ }}");
+
+        result.Diagnostics.Should().ContainSingle().Which.Id.Should().Be("KDSG002");
+        result.ProviderSource.Should().BeNull();
+    }
+
+    // A struct compiles and deserializes, but the SDK hydrates elements on the deserialized instance and
+    // a struct's would be lost in a copy - so it is refused at build time rather than emptied at runtime.
+    [Theory]
+    [InlineData("""[ContentTypeCodename("article")] public interface Article { }""")]
+    [InlineData("""[ContentTypeCodename("article")] public abstract class Article { }""")]
+    [InlineData("""[ContentTypeCodename("article")] public struct Article { }""")]
     [InlineData("""[ContentTypeCodename("article")] public class Article<T> { }""")]
     [InlineData("""public class Outer<T> { [ContentTypeCodename("article")] public class Article { } }""")]
-    public void Generator_WithGenericType_ReportsUnsupportedTargetType(string declaration)
-    {
-        var (diagnostics, output) = RunGenerator(ModelSource(declaration));
-
-        diagnostics.Should().ContainSingle(d => d.Id == "KDSG003").Which.GetMessage().Should().Contain("Article");
-        output.Should().NotContain("\"article\"");
-    }
+    public void Generator_WithUnsupportedType_ReportsUnsupportedTargetType(string declaration) =>
+        AssertRejected(declaration, "KDSG003");
 
     [Theory]
     [InlineData("""public class Outer { [ContentTypeCodename("article")] private class Article { } }""")]
@@ -314,93 +110,88 @@ public class ContentTypeGeneratorTests
     [InlineData("""public class Outer { [ContentTypeCodename("article")] private protected class Article { } }""")]
     [InlineData("""public class Outer { private class Inner { [ContentTypeCodename("article")] public class Article { } } }""")]
     [InlineData("""[ContentTypeCodename("article")] file class Article { }""")]
-    public void Generator_WithInaccessibleType_ReportsInaccessibleTargetType(string declaration)
-    {
-        var (diagnostics, output) = RunGenerator(ModelSource(declaration));
+    public void Generator_WithInaccessibleType_ReportsInaccessibleTargetType(string declaration) =>
+        AssertRejected(declaration, "KDSG004");
 
-        diagnostics.Should().ContainSingle(d => d.Id == "KDSG004").Which.GetMessage().Should().Contain("Article");
-        output.Should().NotContain("\"article\"");
+    [Fact]
+    public void Generator_OrdersEntriesByCodenameIgnoringCase()
+    {
+        var source = RunGenerator("""
+            [ContentTypeCodename("Zebra")] public class Zebra { }
+            [ContentTypeCodename("mango")] public class Mango { }
+            [ContentTypeCodename("apple")] public class Apple { }
+            """).ProviderSource;
+
+        source.Should().NotBeNull();
+        string[] codenames = ["Zebra", "mango", "apple"];
+        codenames.OrderBy(codename => source.IndexOf($"\"{codename}\"", StringComparison.Ordinal))
+            .Should().Equal("apple", "mango", "Zebra");
     }
 
-    [Theory]
-    [InlineData("""[ContentTypeCodename("article")] internal class Article { }""", "global::TestApp.Models.Article")]
-    [InlineData("""public class Outer { [ContentTypeCodename("article")] protected internal class Article { } }""", "global::TestApp.Models.Outer.Article")]
-    [InlineData("""internal class Outer { [ContentTypeCodename("article")] internal class Article { } }""", "global::TestApp.Models.Outer.Article")]
-    public void Generator_WithTypeTheAssemblyCanAccess_GeneratesRegistry(string declaration, string typeName)
+    [Fact]
+    public void Generator_WithCodenameThatNeedsEscaping_MapsItVerbatim()
     {
-        var (diagnostics, output) = RunGenerator(ModelSource(declaration));
+        const string codename = "quote \" back\\slash \r\n \t \0 \u2028 \u0085 café";
 
-        diagnostics.Should().BeEmpty();
-        output.Should().Contain($"typeof({typeName})");
+        var provider = RunGenerator(
+            $"[ContentTypeCodename({SymbolDisplay.FormatLiteral(codename, quote: true)})] public class Article {{ }}").LoadProvider();
+
+        var type = provider.GetType(codename);
+        type.Should().NotBeNull();
+        provider.GetCodename(type).Should().Be(codename);
     }
 
-    [Theory]
-    [InlineData("say \"hi\"")]
-    [InlineData(@"back\slash")]
-    [InlineData("line\nbreak")]
-    [InlineData("carriage\r\nreturn")]
-    [InlineData("tab\tand\0null")]
-    [InlineData("line\u2028separator")]
-    [InlineData("next\u0085line")]
-    [InlineData("café 😀")]
-    public void Generator_WithAnyCodenameString_EmitsItVerbatim(string codename)
+    private static void AssertRejected(string declaration, string diagnosticId)
     {
-        var (diagnostics, output) = RunGenerator(ModelSource(
-            $"[ContentTypeCodename({SymbolDisplay.FormatLiteral(codename, quote: true)})] public class Article {{ }}"));
+        var result = RunGenerator(declaration);
 
-        diagnostics.Should().BeEmpty();
-        CSharpSyntaxTree.ParseText(output).GetRoot().DescendantNodes()
-            .OfType<LiteralExpressionSyntax>()
-            .Where(literal => literal.IsKind(SyntaxKind.StringLiteralExpression))
-            .Select(literal => literal.Token.ValueText)
-            .Should().Equal(codename, codename);
+        var diagnostic = result.Diagnostics.Should().ContainSingle().Subject;
+        diagnostic.Id.Should().Be(diagnosticId);
+        diagnostic.GetMessage().Should().Contain("'Article'");
+        result.ProviderSource.Should().BeNull();
     }
 
-    private static string ModelSource(string declaration) => $"""
-        using Kontent.Ai.Delivery.Attributes;
-
-        namespace TestApp.Models;
-
-        {declaration}
-        """;
-
-    private static (ImmutableArray<Diagnostic> Diagnostics, string Output) RunGenerator(string source)
+    private static GeneratorResult RunGenerator(string declarations)
     {
-        var syntaxTree = CSharpSyntaxTree.ParseText(source);
+        var source = $"""
+            using Kontent.Ai.Delivery.Attributes;
 
-        var references = AppDomain.CurrentDomain.GetAssemblies()
-            .Where(a => !a.IsDynamic && !string.IsNullOrEmpty(a.Location))
-            .Select(a => MetadataReference.CreateFromFile(a.Location))
-            .Cast<MetadataReference>()
-            .ToList();
+            namespace TestApp.Models;
 
-        // Add reference to Abstractions assembly for ITypeProvider
-        references.Add(MetadataReference.CreateFromFile(typeof(Abstractions.ITypeProvider).Assembly.Location));
-
+            {declarations}
+            """;
         var compilation = CSharpCompilation.Create(
             assemblyName: "TestAssembly",
-            syntaxTrees: [syntaxTree],
-            references: references,
+            syntaxTrees: [CSharpSyntaxTree.ParseText(source)],
+            references: References,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        var generator = new ContentTypeGenerator();
+        var runResult = CSharpGeneratorDriver.Create(new ContentTypeGenerator())
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics)
+            .GetRunResult();
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out var diagnostics);
+        return new GeneratorResult(
+            source,
+            output,
+            diagnostics,
+            runResult.GeneratedTrees
+                .SingleOrDefault(tree => tree.FilePath.EndsWith("GeneratedTypeProvider.g.cs", StringComparison.Ordinal))?.ToString());
+    }
 
-        var runResult = driver.GetRunResult();
+    private sealed record GeneratorResult(
+        string Source, Compilation Compilation, IReadOnlyList<Diagnostic> Diagnostics, string? ProviderSource)
+    {
+        public string TextAt(Diagnostic diagnostic) =>
+            Source.Substring(diagnostic.Location.SourceSpan.Start, diagnostic.Location.SourceSpan.Length);
 
-        // Whatever the generator emits must compile. Errors in a test's own source - an attribute on an interface is
-        // CS0592 - are that test's business.
-        outputCompilation.GetDiagnostics()
-            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Location.SourceTree is { } tree && runResult.GeneratedTrees.Contains(tree))
-            .Should().BeEmpty();
-        LastRunTrees = [.. runResult.GeneratedTrees.Select(tree => tree.GetText().ToString())];
-        var generatedSource = runResult.GeneratedTrees
-            .Select(tree => tree.GetText().ToString())
-            .FirstOrDefault(text => text.Contains("class GeneratedTypeProvider", StringComparison.Ordinal))
-            ?? string.Empty;
+        public ITypeProvider LoadProvider()
+        {
+            using var stream = new MemoryStream();
+            Compilation.Emit(stream).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Should().BeEmpty();
 
-        return (diagnostics, generatedSource);
+            var provider = Assembly.Load(stream.ToArray())
+                .GetType("Kontent.Ai.Delivery.Generated.GeneratedTypeProvider", throwOnError: true)!;
+            return (ITypeProvider)Activator.CreateInstance(provider)!;
+        }
     }
 }

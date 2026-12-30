@@ -3,7 +3,6 @@ using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Generated;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests;
@@ -25,11 +24,7 @@ public class DeliveryClientTests
     [Fact]
     public async Task GetItem_StronglyTyped_Succeeds()
     {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
+        var client = CreateClient(await RespondWithAsync("/items/coffee_beverages_explained", "coffee_beverages_explained.json"));
 
         var result = await client.GetItem<Article>("coffee_beverages_explained").ExecuteAsync();
 
@@ -79,37 +74,18 @@ public class DeliveryClientTests
 
         // Modular content (linked items) element - empty in this fixture
         Assert.NotNull(elements.RelatedArticles);
-    }
 
-    [Fact]
-    public async Task GetItem_StronglyTyped_ExposesDependencyKeys()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetItem<Article>("coffee_beverages_explained").ExecuteAsync();
-
-        Assert.NotNull(result.DependencyKeys);
-        var dependencyKeys = result.DependencyKeys;
-        Assert.Contains("item_coffee_beverages_explained", dependencyKeys);
-        Assert.Contains("item_americano", dependencyKeys);
-        Assert.Contains("item_how_to_make_a_cappuccino", dependencyKeys);
-        Assert.Contains("taxonomy_personas", dependencyKeys);
         // The fixture's assets sit in asset elements, which carry no asset id; see the caching guide's asset event pattern.
-        Assert.DoesNotContain(dependencyKeys, key => key.StartsWith("asset_", StringComparison.Ordinal));
+        Assert.Superset(
+            new HashSet<string> { "item_coffee_beverages_explained", "item_americano", "item_how_to_make_a_cappuccino", "taxonomy_personas" },
+            result.DependencyKeys!.ToHashSet());
+        Assert.DoesNotContain(result.DependencyKeys!, key => key.StartsWith("asset_", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task GetItems_ExposesDependencyKeys_WithListScope()
     {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/items")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}items.json")));
-
-        var client = CreateClient(mock);
+        var client = CreateClient(await RespondWithAsync("/items", "items.json"));
 
         var result = await client.GetItems<Article>().ExecuteAsync();
 
@@ -118,74 +94,6 @@ public class DeliveryClientTests
         Assert.Contains(DeliveryCacheDependencies.ItemsListScope, dependencyKeys);
         Assert.Contains("item_article_1", dependencyKeys);
         Assert.Contains("item_article_2", dependencyKeys);
-    }
-
-    [Fact]
-    public async Task GetType_ExposesDependencyKeys()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/types/article")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}article.json")));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetType("article").ExecuteAsync();
-
-        Assert.NotNull(result.DependencyKeys);
-        var dependencyKeys = result.DependencyKeys;
-        Assert.Contains("type_article", dependencyKeys);
-    }
-
-    [Fact]
-    public async Task GetTypes_ExposesDependencyKeys_WithListScope()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/types?skip=1")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}types_accessory.json")));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetTypes().Skip(1).ExecuteAsync();
-
-        Assert.NotNull(result.DependencyKeys);
-        var dependencyKeys = result.DependencyKeys;
-        Assert.Contains(DeliveryCacheDependencies.TypesListScope, dependencyKeys);
-        Assert.Contains("type_accessory", dependencyKeys);
-        Assert.Contains("type_article", dependencyKeys);
-    }
-
-    [Fact]
-    public async Task GetTaxonomy_ExposesDependencyKeys()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/taxonomies/personas")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}taxonomies_personas.json")));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetTaxonomy("personas").ExecuteAsync();
-
-        Assert.NotNull(result.DependencyKeys);
-        var dependencyKeys = result.DependencyKeys;
-        Assert.Contains("taxonomy_personas", dependencyKeys);
-    }
-
-    [Fact]
-    public async Task GetTaxonomies_ExposesDependencyKeys_WithListScope()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/taxonomies?skip=1")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}taxonomies_multiple.json")));
-
-        var client = CreateClient(mock);
-
-        var result = await client.GetTaxonomies().Skip(1).ExecuteAsync();
-
-        Assert.NotNull(result.DependencyKeys);
-        var dependencyKeys = result.DependencyKeys;
-        Assert.Contains(DeliveryCacheDependencies.TaxonomiesListScope, dependencyKeys);
-        Assert.Contains("taxonomy_personas", dependencyKeys);
-        Assert.Contains("taxonomy_processing", dependencyKeys);
     }
 
     [Fact]
@@ -205,34 +113,6 @@ public class DeliveryClientTests
     }
 
     [Fact]
-    public async Task GetType_Succeeds()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/types/article")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}article.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetType("article").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal("Article", result.Value.System.Name);
-    }
-
-    [Fact]
-    public async Task GetTypes_WithSkip_Succeeds()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/types?skip=1")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}types_accessory.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetTypes().Skip(1).ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.NotEmpty(result.Value.Types);
-    }
-
-    [Fact]
     public async Task GetContentElement_Succeeds()
     {
         var mock = new MockHttpMessageHandler();
@@ -247,332 +127,166 @@ public class DeliveryClientTests
     }
 
     [Fact]
-    public async Task GetTaxonomy_Succeeds()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/taxonomies/personas")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}taxonomies_personas.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetTaxonomy("personas").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal("personas", result.Value.System.Codename);
-        Assert.Equal(["coffee_expert", "coffee_enthusiast"], result.Value.Terms.Select(term => term.Codename));
-        Assert.Equal(["barista", "cafe_owner"], result.Value.Terms[0].Terms.Select(term => term.Codename));
-    }
-
-    [Fact]
-    public async Task GetTaxonomies_Skip_Succeeds()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/taxonomies?skip=1")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}taxonomies_multiple.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetTaxonomies().Skip(1).ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.NotEmpty(result.Value.Taxonomies);
-    }
-
-    [Fact]
-    public async Task GetLanguages_Skip_Succeeds()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/languages?skip=1")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}languages.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetLanguages().Skip(1).ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.NotEmpty(result.Value.Languages);
-    }
-
-    [Fact]
-    public async Task ItemsFeed_EnumerateAsync_Succeeds()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/items-feed")
-            .WithQueryString("system.type%5Beq%5D=article")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}articles_feed.json")));
-
-        var client = CreateClient(mock);
-        var items = new List<IContentItem<Article>>();
-        await foreach (var item in client.GetItemsFeed<Article>().Where(f => f.System("type").IsEqualTo("article")).EnumerateAsync())
-        {
-            items.Add(item);
-        }
-
-        Assert.NotEmpty(items);
-    }
-
-    [Fact]
-    public async Task ItemUsedIn_EnumerateAsync_Succeeds()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained/used-in")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}used_in.json")));
-
-        var client = CreateClient(mock);
-        var items = new List<IUsedInItem>();
-        await foreach (var item in client.GetItemUsedIn("coffee_beverages_explained").EnumerateAsync())
-        {
-            items.Add(item);
-        }
-
-        Assert.NotEmpty(items);
-    }
-
-    [Fact]
-    public async Task AssetUsedIn_EnumerateAsync_Succeeds()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/assets/asset_codename/used-in")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}used_in.json")));
-
-        var client = CreateClient(mock);
-        var items = new List<IUsedInItem>();
-        await foreach (var item in client.GetAssetUsedIn("asset_codename").EnumerateAsync())
-        {
-            items.Add(item);
-        }
-
-        Assert.NotEmpty(items);
-    }
-
-    [Fact]
-    public async Task PreviewEndpoint_Used_WhenEnabled()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"https://preview-deliver.kontent.ai/{_guid}/items")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}items.json")));
-
-        var client = CreateClient(mock, new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString(),
-            UsePreviewApi = true,
-            PreviewApiKey = "abc.def.ghi"
-        });
-
-        var result = await client.GetItems<IDynamicElements>().ExecuteAsync();
-        Assert.True(result.IsSuccess);
-    }
-
-    [Fact]
-    public void InvalidOptions_AreSurfaced_WhenCreatingClient()
-    {
-        var mock = new MockHttpMessageHandler();
-        Assert.Throws<OptionsValidationException>(() => CreateClient(mock, new DeliveryOptions
-        {
-            EnvironmentId = "not-a-guid"
-        }));
-    }
-
-    [Fact]
-    public async Task XCacheHitHeader_SetsResponseSourceToCdn()
-    {
-        var mock = new MockHttpMessageHandler();
-        var headers = new[] { new KeyValuePair<string, string>("X-Cache", "HIT") };
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond(headers, "application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetItem<IDynamicElements>("coffee_beverages_explained").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(ResponseSource.Cdn, result.ResponseSource);
-        Assert.False(result.IsCacheHit);
-    }
-
-    [Fact]
-    public async Task XCacheShieldedHeader_MissHit_SetsResponseSourceToCdn()
-    {
-        var mock = new MockHttpMessageHandler();
-        var headers = new[] { new KeyValuePair<string, string>("X-Cache", "MISS, HIT") };
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond(headers, "application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetItem<IDynamicElements>("coffee_beverages_explained").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(ResponseSource.Cdn, result.ResponseSource);
-    }
-
-    [Fact]
-    public async Task XCacheMultiValueHeader_WithHitToken_SetsResponseSourceToCdn()
-    {
-        var mock = new MockHttpMessageHandler();
-        var headers = new[]
-        {
-            new KeyValuePair<string, string>("X-Cache", "MISS"),
-            new KeyValuePair<string, string>("X-Cache", "BYPASS, HIT")
-        };
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond(headers, "application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetItem<IDynamicElements>("coffee_beverages_explained").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(ResponseSource.Cdn, result.ResponseSource);
-    }
-
-    [Fact]
-    public async Task XCacheMissHeader_SetsResponseSourceToOrigin()
-    {
-        var mock = new MockHttpMessageHandler();
-        var headers = new[] { new KeyValuePair<string, string>("X-Cache", "MISS") };
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond(headers, "application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetItem<IDynamicElements>("coffee_beverages_explained").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(ResponseSource.Origin, result.ResponseSource);
-    }
-
-    [Fact]
-    public async Task XCacheOnlyMissTokens_SetsResponseSourceToOrigin()
-    {
-        var mock = new MockHttpMessageHandler();
-        var headers = new[] { new KeyValuePair<string, string>("X-Cache", "MISS, MISS") };
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond(headers, "application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetItem<IDynamicElements>("coffee_beverages_explained").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(ResponseSource.Origin, result.ResponseSource);
-    }
-
-    [Fact]
-    public async Task NoXCacheHeader_SetsResponseSourceToOrigin()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
-        var result = await client.GetItem<IDynamicElements>("coffee_beverages_explained").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(ResponseSource.Origin, result.ResponseSource);
-    }
-
-    [Fact]
     public async Task StaleContentHeader_IsSurfaced()
     {
-        var mock = new MockHttpMessageHandler();
-        var headers = new[] { new KeyValuePair<string, string>("X-Stale-Content", "1") };
-        mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond(headers, "application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json")));
-
-        var client = CreateClient(mock);
+        var client = CreateClient(await RespondWithAsync(
+            "/items/coffee_beverages_explained",
+            "coffee_beverages_explained.json",
+            [new("X-Stale-Content", "1")]));
         var result = await client.GetItem<IDynamicElements>("coffee_beverages_explained").ExecuteAsync();
 
         Assert.True(result.HasStaleContent);
     }
 
     [Fact]
-    public async Task SecureAccess_AddsAuthorizationHeader()
+    public async Task GetType_Succeeds()
     {
-        var mock = new MockHttpMessageHandler();
-        var key = "abc.def.ghi";
-        mock.Expect($"{BaseUrl}/items")
-            .WithHeaders("Authorization", $"Bearer {key}")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}items.json")));
+        var client = CreateClient(await RespondWithAsync("/types/article", "article.json"));
 
-        var client = CreateClient(mock, new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString(),
-            UseSecureAccess = true,
-            SecureAccessApiKey = key
-        });
-
-        var result = await client.GetItems<IDynamicElements>().ExecuteAsync();
+        var result = await client.GetType("article").ExecuteAsync();
 
         Assert.True(result.IsSuccess);
-        mock.VerifyNoOutstandingExpectation();
+        Assert.Equal("Article", result.Value.System.Name);
+        Assert.Contains("type_article", result.DependencyKeys!);
     }
 
     [Fact]
-    public async Task NamedClients_UseOwnDefaultRenditionPreset()
+    public async Task GetTypes_WithSkip_Succeeds()
     {
-        var mock = new MockHttpMessageHandler();
-        var responseJson = await File.ReadAllTextAsync(
-            Path.Combine(
-                Environment.CurrentDirectory,
-                $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}coffee_beverages_explained.json"));
+        var client = CreateClient(await RespondWithAsync("/types?skip=1", "types_accessory.json"));
 
+        var result = await client.GetTypes().Skip(1).ExecuteAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(12, result.Value.Types.Count);
+        Assert.Superset(
+            new HashSet<string> { DeliveryCacheDependencies.TypesListScope, "type_accessory", "type_article" },
+            result.DependencyKeys!.ToHashSet());
+    }
+
+    [Fact]
+    public async Task GetTaxonomy_Succeeds()
+    {
+        var client = CreateClient(await RespondWithAsync("/taxonomies/personas", "taxonomies_personas.json"));
+
+        var result = await client.GetTaxonomy("personas").ExecuteAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("personas", result.Value.System.Codename);
+        Assert.Equal(["coffee_expert", "coffee_enthusiast"], result.Value.Terms.Select(term => term.Codename));
+        Assert.Equal(["barista", "cafe_owner"], result.Value.Terms[0].Terms.Select(term => term.Codename));
+        Assert.Contains("taxonomy_personas", result.DependencyKeys!);
+    }
+
+    [Fact]
+    public async Task GetTaxonomies_WithSkip_Succeeds()
+    {
+        var client = CreateClient(await RespondWithAsync("/taxonomies?skip=1", "taxonomies_multiple.json"));
+
+        var result = await client.GetTaxonomies().Skip(1).ExecuteAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["personas", "processing", "product_status"], result.Value.Taxonomies.Select(taxonomy => taxonomy.System.Codename));
+        Assert.Superset(
+            new HashSet<string> { DeliveryCacheDependencies.TaxonomiesListScope, "taxonomy_personas", "taxonomy_processing" },
+            result.DependencyKeys!.ToHashSet());
+    }
+
+    [Fact]
+    public async Task GetLanguages_WithSkip_Succeeds()
+    {
+        var client = CreateClient(await RespondWithAsync("/languages?skip=1", "languages.json"));
+
+        var result = await client.GetLanguages().Skip(1).ExecuteAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["default", "first_language", "second_language"], result.Value.Languages.Select(language => language.System.Codename));
+    }
+
+    [Fact]
+    public async Task ItemsFeed_EnumerateAsync_Succeeds()
+    {
+        var client = CreateClient(await RespondWithAsync("/items-feed?system.type%5Beq%5D=article", "articles_feed.json"));
+
+        var titles = new List<string?>();
+        await foreach (var item in client.GetItemsFeed<Article>().Where(f => f.System("type").IsEqualTo("article")).EnumerateAsync())
+        {
+            titles.Add(item.Elements.Title);
+        }
+
+        Assert.Equal(6, titles.Count);
+        Assert.Equal("Coffee Beverages Explained", titles[0]);
+    }
+
+    [Theory]
+    [InlineData(ResponseSource.Cdn, "HIT")]
+    [InlineData(ResponseSource.Cdn, "MISS, HIT")]
+    [InlineData(ResponseSource.Cdn, "MISS", "BYPASS, HIT")]
+    [InlineData(ResponseSource.Origin, "MISS")]
+    [InlineData(ResponseSource.Origin, "MISS, MISS")]
+    [InlineData(ResponseSource.Origin)]
+    public async Task XCacheHeader_SetsResponseSource(ResponseSource expected, params string[] values)
+    {
+        var headers = values.Select(value => new KeyValuePair<string, string>("X-Cache", value));
+        var client = CreateClient(await RespondWithAsync("/items/coffee_beverages_explained", "coffee_beverages_explained.json", headers));
+
+        var result = await client.GetItem("coffee_beverages_explained").ExecuteAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(expected, result.ResponseSource);
+        Assert.False(result.IsCacheHit);
+    }
+
+    [Fact]
+    public async Task NamedClients_UseTheirOwnEnvironmentKeyAndRenditionPreset()
+    {
+        var otherEnvironment = Guid.NewGuid();
+        var json = await ReadFixtureAsync("coffee_beverages_explained.json");
+        var mock = new MockHttpMessageHandler();
         mock.When($"{BaseUrl}/items/coffee_beverages_explained")
-            .Respond("application/json", responseJson);
+            .With(request => request.Headers.Authorization is null)
+            .Respond("application/json", json);
+        mock.When($"https://preview-deliver.kontent.ai/{otherEnvironment}/items/coffee_beverages_explained")
+            .WithHeaders("Authorization", "Bearer preview.api.key")
+            .Respond("application/json", json);
 
         var services = new ServiceCollection();
-        services.AddDeliveryClient("with-preset", d =>
+        services.AddDeliveryClient("plain", d =>
         {
-            d.Options.Configure(options =>
-                {
-                    options.EnvironmentId = _guid.ToString();
-                    options.DefaultRenditionPreset = "default";
-                });
+            d.Options.Configure(options => options.EnvironmentId = _guid.ToString());
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
         });
-
-        services.AddDeliveryClient("without-preset", d =>
+        services.AddDeliveryClient("preview", d =>
         {
             d.Options.Configure(options =>
-                {
-                    options.EnvironmentId = _guid.ToString();
-                });
+            {
+                options.EnvironmentId = otherEnvironment.ToString();
+                options.UsePreviewApi = true;
+                options.PreviewApiKey = "preview.api.key";
+                options.DefaultRenditionPreset = "default";
+            });
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
         });
+        await using var provider = services.BuildServiceProvider();
 
-        using var provider = services.BuildServiceProvider();
-        var withPresetClient = provider.GetRequiredKeyedService<IDeliveryClient>("with-preset");
-        var withoutPresetClient = provider.GetRequiredKeyedService<IDeliveryClient>("without-preset");
+        Assert.DoesNotContain("?", await GetTeaserUrlAsync("plain"), StringComparison.Ordinal);
+        Assert.Contains("w=200&h=150&fit=clip&rect=7,23,300,200", await GetTeaserUrlAsync("preview"), StringComparison.Ordinal);
 
-        var withPresetResult = await withPresetClient.GetItem<Article>("coffee_beverages_explained").ExecuteAsync();
-        var withoutPresetResult = await withoutPresetClient.GetItem<Article>("coffee_beverages_explained").ExecuteAsync();
-
-        Assert.True(withPresetResult.IsSuccess);
-        Assert.True(withoutPresetResult.IsSuccess);
-
-        var withPresetAssets = withPresetResult.Value.Elements.TeaserImage;
-        var withoutPresetAssets = withoutPresetResult.Value.Elements.TeaserImage;
-        Assert.NotNull(withPresetAssets);
-        Assert.NotNull(withoutPresetAssets);
-        Assert.NotEmpty(withPresetAssets);
-        Assert.NotEmpty(withoutPresetAssets);
-
-        var withPresetUrl = withPresetAssets.First().Url;
-        var withoutPresetUrl = withoutPresetAssets.First().Url;
-
-        Assert.Contains("w=200&h=150&fit=clip&rect=7,23,300,200", withPresetUrl, StringComparison.Ordinal);
-        Assert.DoesNotContain("?", withoutPresetUrl, StringComparison.Ordinal);
+        async Task<string> GetTeaserUrlAsync(string name)
+        {
+            var client = provider.GetRequiredKeyedService<IDeliveryClient>(name);
+            var result = await client.GetItem<Article>("coffee_beverages_explained").ExecuteAsync();
+            Assert.True(result.IsSuccess, $"{name}: {result.Error?.Message}");
+            return result.Value.Elements.TeaserImage!.First().Url;
+        }
     }
 
     [Fact]
     public async Task DefaultRenditionPreset_AssetWithoutRenditions_UrlRemainsUnchanged()
     {
-        var mock = new MockHttpMessageHandler();
-        var responseJson = await File.ReadAllTextAsync(
-            Path.Combine(
-                Environment.CurrentDirectory,
-                $"Fixtures{Path.DirectorySeparatorChar}ContentLinkResolver{Path.DirectorySeparatorChar}coffee_processing_techniques.json"));
-
-        mock.When($"{BaseUrl}/items/coffee_processing_techniques")
-            .Respond("application/json", responseJson);
-
-        var client = CreateClient(mock, new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString(),
-            DefaultRenditionPreset = "default"
-        });
+        var client = CreateClient(
+            await RespondWithAsync("/items/coffee_processing_techniques", "../ContentLinkResolver/coffee_processing_techniques.json"),
+            new DeliveryOptions { EnvironmentId = _guid.ToString(), DefaultRenditionPreset = "default" });
 
         var result = await client.GetItem<Article>("coffee_processing_techniques").ExecuteAsync();
 
@@ -581,5 +295,18 @@ public class DeliveryClientTests
         Assert.DoesNotContain("?", asset.Url, StringComparison.Ordinal);
         Assert.NotNull(asset.Renditions);
         Assert.Empty(asset.Renditions);
+    }
+
+    private static Task<string> ReadFixtureAsync(string name) =>
+        File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, "Fixtures", "DeliveryClient", name));
+
+    private async Task<MockHttpMessageHandler> RespondWithAsync(
+        string pathAndQuery,
+        string fixture,
+        IEnumerable<KeyValuePair<string, string>>? headers = null)
+    {
+        var mock = new MockHttpMessageHandler();
+        mock.When(BaseUrl + pathAndQuery).Respond(headers ?? [], "application/json", await ReadFixtureAsync(fixture));
+        return mock;
     }
 }

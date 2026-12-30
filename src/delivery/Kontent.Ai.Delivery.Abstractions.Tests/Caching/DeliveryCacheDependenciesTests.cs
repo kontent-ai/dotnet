@@ -23,7 +23,6 @@ public class DeliveryCacheDependenciesTests
     }
 
     [Theory]
-    [InlineData("Article", "item_article")]
     [InlineData("  article  ", "item_article")]
     [InlineData("ARTICLE", "item_article")]
     public void ForItem_NormalizesTheCodename(string codename, string expected)

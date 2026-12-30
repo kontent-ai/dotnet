@@ -8,25 +8,23 @@ namespace Kontent.Ai.Delivery.Tests.RichText;
 public class RichTextExtensionsTests
 {
     [Fact]
-    public void GetEmbeddedContent_Generic_TraversesNestedBlocks()
+    public void GetEmbeddedContentAndElements_TraverseNestedBlocks()
     {
         var richText = CreateNestedRichTextWithEmbedded(new RichTextTestModel { Title = "Nested item" });
 
-        var embedded = richText.GetEmbeddedContent<RichTextTestModel>().ToList();
-
-        embedded.Should().ContainSingle();
-        embedded[0].Elements.Title.Should().Be("Nested item");
+        richText.GetEmbeddedContent<RichTextTestModel>().Should().ContainSingle()
+            .Which.Elements.Title.Should().Be("Nested item");
+        richText.GetEmbeddedElements<RichTextTestModel>().Should().ContainSingle()
+            .Which.Title.Should().Be("Nested item");
     }
 
     [Fact]
-    public void GetEmbeddedElements_Generic_TraversesNestedBlocks()
+    public void GetEmbeddedContentOfType_LooksOnlyAtTheGivenBlocks()
     {
         var richText = CreateNestedRichTextWithEmbedded(new RichTextTestModel { Title = "Nested item" });
 
-        var elements = richText.GetEmbeddedElements<RichTextTestModel>().ToList();
-
-        elements.Should().ContainSingle();
-        elements[0].Title.Should().Be("Nested item");
+        richText.GetEmbeddedContentOfType<RichTextTestModel>().Should().BeEmpty();
+        ((HtmlNode)richText[0]).Children.GetEmbeddedContentOfType<RichTextTestModel>().Should().ContainSingle();
     }
 
     private static RichTextContent CreateNestedRichTextWithEmbedded(RichTextTestModel model)

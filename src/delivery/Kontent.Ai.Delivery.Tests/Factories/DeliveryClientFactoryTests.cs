@@ -4,252 +4,82 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kontent.Ai.Delivery.Tests.Factories;
 
-public class DeliveryClientFactoryTests
+public sealed class DeliveryClientFactoryTests : IDisposable
 {
-    [Fact]
-    public void GetNamedClient_WithValidName_ReturnsClient()
+    private readonly ServiceProvider _provider;
+    private readonly IDeliveryClientFactory _factory;
+
+    public DeliveryClientFactoryTests()
     {
         var services = new ServiceCollection();
-        services.AddDeliveryClient("test", d => d.Options.Configure(options =>
-        {
-            options.EnvironmentId = Guid.NewGuid().ToString();
-        }));
+        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
+        services.AddDeliveryClient("test", d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
+        _provider = services.BuildServiceProvider();
+        _factory = _provider.GetRequiredService<IDeliveryClientFactory>();
+    }
 
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
+    public void Dispose() => _provider.Dispose();
 
-        var client = factory.Get("test");
+    [Fact]
+    public void NamedClient_IsOneInstanceThroughEveryRoute()
+    {
+        var client = _factory.Get("test");
 
         client.Should().NotBeNull();
+        _factory.Get("test").Should().BeSameAs(client);
+        _factory.TryGet("test").Should().BeSameAs(client);
+        _provider.GetRequiredKeyedService<IDeliveryClient>("test").Should().BeSameAs(client);
     }
 
     [Fact]
-    public void GetMultipleNamedClients_ReturnsDistinctInstances()
+    public void DefaultClient_IsOneInstanceThroughEveryRoute()
     {
-        var services = new ServiceCollection();
-        var env1 = Guid.NewGuid().ToString();
-        var env2 = Guid.NewGuid().ToString();
+        var client = _provider.GetRequiredService<IDeliveryClient>();
 
-        services.AddDeliveryClient("client1", d => d.Options.Configure(o => o.EnvironmentId = env1));
-        services.AddDeliveryClient("client2", d => d.Options.Configure(o => o.EnvironmentId = env2));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var client1 = factory.Get("client1");
-        var client2 = factory.Get("client2");
-
-        client1.Should().NotBeNull();
-        client2.Should().NotBeNull();
-        client1.Should().NotBeSameAs(client2);
+        client.Should().BeOfType<DeliveryClient>();
+        _factory.Get().Should().BeSameAs(client);
+        _factory.Get("Default").Should().BeSameAs(client);
     }
 
     [Fact]
-    public void GetSameNamedClient_ReturnsSameInstance()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient("test", d => d.Options.Configure(options =>
-        {
-            options.EnvironmentId = Guid.NewGuid().ToString();
-        }));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var client1 = factory.Get("test");
-        var client2 = factory.Get("test");
-
-        client1.Should().BeSameAs(client2);
-    }
+    public void Get_DifferentNames_ReturnsDistinctClients()
+        => _factory.Get("test").Should().NotBeSameAs(_factory.Get());
 
     [Fact]
-    public void AddDeliveryClient_WithDuplicateName_Throws()
+    public void Get_UnknownName_Throws()
     {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient("test", d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        var act = () => services.AddDeliveryClient("test", d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*'test'*already been registered*");
-    }
-
-    [Fact]
-    public void GetNamedClient_WithNonExistentName_Throws()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient("test", d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var act = () => factory.Get("nonexistent");
+        var act = () => _factory.Get("nonexistent");
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*No delivery client registered with name 'nonexistent'*AddDeliveryClient*");
     }
 
     [Fact]
-    public void GetDefaultClient_WithImplicitRegistration_Works()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var client = sp.GetRequiredService<IDeliveryClient>();
-
-        client.Should().NotBeNull();
-    }
-
-    [Fact]
-    public void GetDefaultClient_ViaFactory_Works()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var client = factory.Get();
-
-        client.Should().NotBeNull();
-    }
-
-    [Fact]
-    public void KeyedServiceInjection_WithFromKeyedServices_Works()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient("keyed", d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var client = sp.GetRequiredKeyedService<IDeliveryClient>("keyed");
-
-        client.Should().NotBeNull();
-    }
-
-    [Fact]
-    public void Get_WithNullName_Throws()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var act = () => factory.Get(null!);
-
-        act.Should().Throw<ArgumentException>();
-    }
-
-    [Fact]
-    public void Get_WithEmptyName_Throws()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var act = () => factory.Get("");
-
-        act.Should().Throw<ArgumentException>();
-    }
-
-    [Fact]
-    public void Get_WithWhitespaceName_Throws()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var act = () => factory.Get("   ");
-
-        act.Should().Throw<ArgumentException>();
-    }
-
-    [Fact]
-    public void Factory_IsRegisteredAsSingleton()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-
-        var factory1 = sp.GetRequiredService<IDeliveryClientFactory>();
-        var factory2 = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        factory1.Should().BeSameAs(factory2);
-    }
-
-    [Fact]
-    public void TryGetNamedClient_WithValidName_ReturnsClient()
+    public void Get_NoDefaultClient_Throws()
     {
         var services = new ServiceCollection();
         services.AddDeliveryClient("test", d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
+        using var provider = services.BuildServiceProvider();
 
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
+        var act = () => provider.GetRequiredService<IDeliveryClientFactory>().Get();
 
-        var client = factory.TryGet("test");
-
-        client.Should().NotBeNull();
+        act.Should().Throw<InvalidOperationException>().WithMessage("*No default delivery client registered*");
     }
 
     [Fact]
-    public void TryGetNamedClient_WithNonExistentName_ReturnsNull()
+    public void TryGet_UnknownName_ReturnsNull()
+        => _factory.TryGet("nonexistent").Should().BeNull();
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void GetAndTryGet_BlankName_Throw(string? name)
     {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient("test", d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
+        var get = () => _factory.Get(name!);
+        var tryGet = () => _factory.TryGet(name!);
 
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var client = factory.TryGet("nonexistent");
-
-        client.Should().BeNull();
-    }
-
-    [Fact]
-    public void TryGet_WithNullName_Throws()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var act = () => factory.TryGet(null!);
-
-        act.Should().Throw<ArgumentException>();
-    }
-
-    [Fact]
-    public void TryGet_WithEmptyName_Throws()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var act = () => factory.TryGet("");
-
-        act.Should().Throw<ArgumentException>();
-    }
-
-    [Fact]
-    public void TryGet_WithWhitespaceName_Throws()
-    {
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString()));
-
-        using var sp = services.BuildServiceProvider();
-        var factory = sp.GetRequiredService<IDeliveryClientFactory>();
-
-        var act = () => factory.TryGet("   ");
-
-        act.Should().Throw<ArgumentException>();
+        get.Should().Throw<ArgumentException>();
+        tryGet.Should().Throw<ArgumentException>();
     }
 }

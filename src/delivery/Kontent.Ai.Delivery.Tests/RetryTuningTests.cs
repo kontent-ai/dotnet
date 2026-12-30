@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
+using Polly;
 using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests;
@@ -59,6 +60,8 @@ public sealed class RetryTuningTests
             {
                 retry.MaxRetryAttempts.Should().Be(3);
                 retry.Delay.Should().Be(TimeSpan.FromSeconds(1));
+                retry.BackoffType.Should().Be(DelayBackoffType.Exponential);
+                retry.UseJitter.Should().BeTrue();
                 retry.MaxRetryAttempts = 5;
                 invoked = true;
             });

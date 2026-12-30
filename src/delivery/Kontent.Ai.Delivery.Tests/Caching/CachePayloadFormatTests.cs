@@ -5,7 +5,7 @@ using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.ContentTypes;
-using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging.Abstractions;
 using ZiggyCreatures.Caching.Fusion;
 using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
@@ -51,17 +51,30 @@ public class CachePayloadFormatTests
         stored.Should().Be("""{"itemsJson":["{}"],"modularContentJson":{},"pagination":null}""");
     }
 
+    // A damaged linked item fails the restore rather than going missing from it.
+    [Theory]
+    [InlineData("{ this is not valid json }")]
+    [InlineData("")]
+    public void ParseModularContent_WithACorruptedEntry_ThrowsNamingIt(string corrupted)
+    {
+        var modularContent = new Dictionary<string, string> { ["valid"] = """{"system":{}}""", ["damaged"] = corrupted };
+
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => CachePayloadHelper.ParseModularContent(modularContent, NullLogger.Instance));
+
+        Assert.Contains("damaged", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task HybridManager_VersionsTheKeysItWritesToTheDistributedStore()
     {
-        var store = new KeyRecordingDistributedCache();
+        var store = CacheManagerTestHelpers.NewDistributedCache();
         using var manager = FusionCacheManager.CreateHybrid(store, new DeliveryCacheOptions { KeyPrefix = "prefix" });
 
         await manager.GetOrSetAsync("item|hero", _ => Task.FromResult<CacheEntry<string>?>(new("value", ["item_hero"])));
 
-        store.Keys.Should().NotBeEmpty();
         // Bumping DistributedFormatVersion retires every entry a previous format wrote.
-        store.Keys.Should().AllSatisfy(key => key.Should().StartWith("prefix:v1:"));
+        store.Get("prefix:v1:item|hero").Should().NotBeNull();
     }
 
     // A custom RawJson manager stores type queries as the type it is given, with whatever serializer options it has.
@@ -84,37 +97,4 @@ public class CachePayloadFormatTests
     [Fact]
     public void FusionCache_StillWritesTheFormatTheKeyVersionStandsFor()
         => FusionCacheOptions.DistributedCacheWireFormatVersion.Should().Be("v2");
-
-    private sealed class KeyRecordingDistributedCache : IDistributedCache
-    {
-        private readonly Dictionary<string, byte[]> _entries = [];
-
-        public IReadOnlyCollection<string> Keys
-        {
-            get { lock (_entries) { return [.. _entries.Keys]; } }
-        }
-
-        public byte[]? Get(string key)
-        {
-            lock (_entries) { return _entries.TryGetValue(key, out var value) ? value : null; }
-        }
-
-        public Task<byte[]?> GetAsync(string key, CancellationToken token = default) => Task.FromResult(Get(key));
-
-        public void Set(string key, byte[] value, DistributedCacheEntryOptions options)
-        {
-            lock (_entries) { _entries[key] = value; }
-        }
-
-        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
-        {
-            Set(key, value, options);
-            return Task.CompletedTask;
-        }
-
-        public void Refresh(string key) { }
-        public Task RefreshAsync(string key, CancellationToken token = default) => Task.CompletedTask;
-        public void Remove(string key) { lock (_entries) { _entries.Remove(key); } }
-        public Task RemoveAsync(string key, CancellationToken token = default) { Remove(key); return Task.CompletedTask; }
-    }
 }

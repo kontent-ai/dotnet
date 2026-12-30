@@ -7,23 +7,11 @@ namespace Kontent.Ai.Delivery.Tests.ContentItems.Mapping;
 public sealed class PropertyMappingInfoTests
 {
     [Fact]
-    public void CreateMappings_ExtractsJsonPropertyNames()
+    public void CreateMappings_MapsEveryPropertyExceptIgnoredOnes()
     {
         var mappings = PropertyMappingInfo.CreateMappings(typeof(TestModel));
 
-        Assert.Equal(4, mappings.Length);
-        Assert.Contains(mappings, m => m.ElementCodename == "title");
-        Assert.Contains(mappings, m => m.ElementCodename == "description");
-        Assert.Contains(mappings, m => m.ElementCodename == "items");
-        Assert.Contains(mappings, m => m.ElementCodename == "count");
-    }
-
-    [Fact]
-    public void CreateMappings_IgnoresPropertiesWithJsonIgnore()
-    {
-        var mappings = PropertyMappingInfo.CreateMappings(typeof(TestModel));
-
-        Assert.DoesNotContain(mappings, m => m.ElementCodename == "ignored");
+        Assert.Equal(["count", "description", "items", "title"], mappings.Select(m => m.ElementCodename).Order());
     }
 
     [Fact]
@@ -36,22 +24,6 @@ public sealed class PropertyMappingInfoTests
         titleMapping.SetValue(model, "Test Title");
 
         Assert.Equal("Test Title", model.Title);
-    }
-
-    [Fact]
-    public void CreateMappings_CachesResults()
-    {
-        // First call
-        var mappings1 = PropertyMappingInfo.CreateMappings(typeof(TestModel));
-
-        // Second call should return same array instance (due to ConcurrentDictionary caching in mapper)
-        var mappings2 = PropertyMappingInfo.CreateMappings(typeof(TestModel));
-
-        // Note: CreateMappings creates new arrays each time; caching is done at ContentItemMapper level
-        // This test verifies the method returns equivalent results
-        Assert.Equal(mappings1.Length, mappings2.Length);
-        Assert.All(mappings1, m1 =>
-            Assert.Contains(mappings2, m2 => m2.ElementCodename == m1.ElementCodename));
     }
 
     [Fact]
