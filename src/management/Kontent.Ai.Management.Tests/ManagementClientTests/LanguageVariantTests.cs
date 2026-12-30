@@ -53,9 +53,7 @@ public class LanguageVariantTests
 
         var identifier = Reference.ById(Guid.Parse("17ff8a28-ebe6-5c9d-95ea-18fe1ff86d2d"));
         var url = $"{MockClientFactory.BaseUrl}/types/{identifier.Id}/variants";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page2);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page3);
+        mock.ExpectPages(url, page1, page2, page3);
 
         var listResult = await client.ListLanguageVariantsByTypeAsync(identifier);
         listResult.IsSuccess.Should().BeTrue();
@@ -84,9 +82,7 @@ public class LanguageVariantTests
 
         var identifier = Reference.ById(Guid.Parse("17ff8a28-ebe6-5c9d-95ea-18fe1ff86d2d"));
         var url = $"{MockClientFactory.BaseUrl}/types/{identifier.Id}/components";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page2);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page3);
+        mock.ExpectPages(url, page1, page2, page3);
 
         var listResult = await client.ListLanguageVariantsOfContentTypeWithComponentsAsync(identifier);
         listResult.IsSuccess.Should().BeTrue();
@@ -115,9 +111,7 @@ public class LanguageVariantTests
 
         var identifier = Reference.ById(Guid.Parse("17ff8a28-ebe6-5c9d-95ea-18fe1ff86d2d"));
         var url = $"{MockClientFactory.BaseUrl}/collections/{identifier.Id}/variants";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page2);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page3);
+        mock.ExpectPages(url, page1, page2, page3);
 
         var listResult = await client.ListLanguageVariantsByCollectionAsync(identifier);
         listResult.IsSuccess.Should().BeTrue();
@@ -146,9 +140,7 @@ public class LanguageVariantTests
 
         var identifier = Reference.ById(Guid.Parse("f81647c8-778a-4b20-a47e-d09dc8541151"));
         var url = $"{MockClientFactory.BaseUrl}/spaces/{identifier.Id}/variants";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page2);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page3);
+        mock.ExpectPages(url, page1, page2, page3);
 
         var listResult = await client.ListLanguageVariantsBySpaceAsync(identifier);
         listResult.IsSuccess.Should().BeTrue();

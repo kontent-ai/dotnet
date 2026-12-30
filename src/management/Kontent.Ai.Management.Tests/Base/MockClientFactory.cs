@@ -13,9 +13,9 @@ namespace Kontent.Ai.Management.Tests.Base;
 /// Builds an <see cref="IManagementClient"/> whose Refit transport is backed by a
 /// <see cref="MockHttpMessageHandler"/>, installed as the primary handler through the same registration
 /// the SDK uses, so tests arrange responses and assert outgoing requests via MockHttp's fluent API.
-/// Resilience is switched off explicitly: a fixture answering 5xx must fail the call, not be retried. Supply a pre-registered
-/// <c>converter</c> for strongly-typed variant paths: the client's own converter would otherwise
-/// auto-scan the whole test assembly and trip the intentional codename collision among the test fixtures.
+/// Resilience is switched off explicitly: a fixture answering 5xx must fail the call, not be retried. Supply a
+/// <c>converter</c> to limit which content types the client knows; without one it scans the assembly of the
+/// model it reads, as a consumer's client does.
 /// </summary>
 internal static class MockClientFactory
 {

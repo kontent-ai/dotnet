@@ -32,9 +32,7 @@ public class AssetTests
         var page2 = Fixture("AssetsPage2.json");
         var page3 = Fixture("AssetsPage3.json");
         var url = $"{MockClientFactory.BaseUrl}/assets";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page2);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page3);
+        mock.ExpectPages(url, page1, page2, page3);
 
         var listResult = await client.ListAssetsAsync();
         listResult.IsSuccess.Should().BeTrue();

@@ -28,9 +28,7 @@ public class CustomAppTests
         var page1 = Fixture("CustomAppsPage1.json");
         var page2 = Fixture("CustomAppsPage2.json");
         var page3 = Fixture("CustomAppsPage3.json");
-        mock.Expect(HttpMethod.Get, CustomAppBaseUrl).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, CustomAppBaseUrl).Respond("application/json", page2);
-        mock.Expect(HttpMethod.Get, CustomAppBaseUrl).Respond("application/json", page3);
+        mock.ExpectPages(CustomAppBaseUrl, page1, page2, page3);
 
         var listResult = await client.ListCustomAppsAsync();
         listResult.IsSuccess.Should().BeTrue();

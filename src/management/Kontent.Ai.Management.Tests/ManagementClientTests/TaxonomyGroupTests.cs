@@ -24,8 +24,7 @@ public class TaxonomyGroupTests
         var page1 = Fixture("TaxonomyGroupsPage1.json");
         var page2 = Fixture("TaxonomyGroupsPage2.json");
         var url = $"{MockClientFactory.BaseUrl}/taxonomies";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page2);
+        mock.ExpectPages(url, page1, page2);
 
         var listResult = await client.ListTaxonomyGroupsAsync();
         listResult.IsSuccess.Should().BeTrue();

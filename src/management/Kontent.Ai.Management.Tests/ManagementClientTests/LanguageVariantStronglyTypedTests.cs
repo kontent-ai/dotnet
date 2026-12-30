@@ -6,6 +6,7 @@ using Kontent.Ai.Management.Tests.Base;
 using MyProject.Models;
 using RichardSzalay.MockHttp;
 using System.Net;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using CustomValue = Kontent.Ai.Management.Models.Content.CustomValue;
@@ -44,8 +45,8 @@ public class LanguageVariantStronglyTypedTests
     private static string VariantUrl =>
         $"{MockClientFactory.BaseUrl}/items/codename/my_article/variants/codename/en-US";
 
-    // The client's owned converter auto-scans typeof(T).Assembly; in the test assembly that trips the deliberate
-    // StubModels/MyProject codename collision. Inject a converter with just the types under test registered.
+    // Knows only the types under test, so these tests do not depend on the client scanning for models. The
+    // ComponentThrough tests cover the scan.
     private static ContentItemEnvelopeConverter Converter()
     {
         var registry = new ContentTypeRegistry();
@@ -255,8 +256,7 @@ public class LanguageVariantStronglyTypedTests
     {
         var (client, mock) = MockClientFactory.Create(ArticleConverter());
         var url = $"{MockClientFactory.BaseUrl}/types/{TypeIdentifier.Id}/variants";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", ArticleVariantsPage("next"));
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", ArticleVariantsPage(null));
+        mock.ExpectPages(url, ArticleVariantsPage("next"), ArticleVariantsPage(null));
 
         var result = await client.ListLanguageVariantsByTypeAsync<Article>(TypeIdentifier);
 
@@ -266,13 +266,14 @@ public class LanguageVariantStronglyTypedTests
     }
 
     [Fact]
-    public async Task ListLanguageVariantsByTypePageAsync_StronglyTyped_ReturnsOnePageWithToken()
+    public async Task ListLanguageVariantsByTypePageAsync_StronglyTyped_SendsTheTokenAndReturnsTheNext()
     {
         var (client, mock) = MockClientFactory.Create(ArticleConverter());
         mock.Expect(HttpMethod.Get, $"{MockClientFactory.BaseUrl}/types/{TypeIdentifier.Id}/variants")
+            .WithHeaders("x-continuation", "current")
             .Respond("application/json", ArticleVariantsPage("next"));
 
-        var page = (await client.ListLanguageVariantsByTypePageAsync<Article>(TypeIdentifier)).EnsureSuccess();
+        var page = (await client.ListLanguageVariantsByTypePageAsync<Article>(TypeIdentifier, "current")).EnsureSuccess();
 
         mock.VerifyNoOutstandingExpectation();
         page.ContinuationToken.Should().Be("next");
@@ -284,8 +285,7 @@ public class LanguageVariantStronglyTypedTests
     {
         var (client, mock) = MockClientFactory.Create(ArticleConverter());
         var url = $"{MockClientFactory.BaseUrl}/types/{TypeIdentifier.Id}/components";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", ArticleVariantsPage("next"));
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", ArticleVariantsPage(null));
+        mock.ExpectPages(url, ArticleVariantsPage("next"), ArticleVariantsPage(null));
 
         var result = await client.ListLanguageVariantsOfContentTypeWithComponentsAsync<Article>(TypeIdentifier);
 
@@ -295,13 +295,14 @@ public class LanguageVariantStronglyTypedTests
     }
 
     [Fact]
-    public async Task ListLanguageVariantsOfContentTypeWithComponentsPageAsync_StronglyTyped_ReturnsOnePageWithToken()
+    public async Task ListLanguageVariantsOfContentTypeWithComponentsPageAsync_StronglyTyped_SendsTheTokenAndReturnsTheNext()
     {
         var (client, mock) = MockClientFactory.Create(ArticleConverter());
         mock.Expect(HttpMethod.Get, $"{MockClientFactory.BaseUrl}/types/{TypeIdentifier.Id}/components")
+            .WithHeaders("x-continuation", "current")
             .Respond("application/json", ArticleVariantsPage("next"));
 
-        var page = (await client.ListLanguageVariantsOfContentTypeWithComponentsPageAsync<Article>(TypeIdentifier)).EnsureSuccess();
+        var page = (await client.ListLanguageVariantsOfContentTypeWithComponentsPageAsync<Article>(TypeIdentifier, "current")).EnsureSuccess();
 
         mock.VerifyNoOutstandingExpectation();
         page.ContinuationToken.Should().Be("next");
@@ -345,6 +346,55 @@ public class LanguageVariantStronglyTypedTests
         typed.Language.Should().Be(untyped.Language);
         typed.LastModified.Should().Be(untyped.LastModified);
         typed.Workflow.Should().Be(untyped.Workflow);
+    }
+
+    [Fact]
+    public async Task GetLanguageVariantAsync_ComponentThroughADefaultClient_IsTyped()
+    {
+        var (client, mock) = MockClientFactory.Create();
+        mock.Expect(HttpMethod.Get, VariantUrl).Respond("application/json", ArticleVariantWithCallout);
+
+        var variant = (await client.GetLanguageVariantAsync<Article>(Identifier())).EnsureSuccess();
+
+        variant.Elements.Content!.Components.Should().ContainSingle().Which.Content.Should().BeOfType<Callout>();
+    }
+
+    [Fact]
+    public void ToTyped_ComponentThroughAnotherClientImplementation_IsTyped()
+    {
+        var client = DispatchProxy.Create<IManagementClient, UnusedClient>();
+        var untyped = JsonSerializer.Deserialize<LanguageVariantModel>(ArticleVariantWithCallout, SharedTestJsonOptions.Default)!;
+
+        var typed = client.ToTyped<Article>(untyped);
+
+        typed.Elements.Content!.Components.Should().ContainSingle().Which.Content.Should().BeOfType<Callout>();
+    }
+
+    private static string ArticleVariantWithCallout
+    {
+        get
+        {
+            var variant = JsonNode.Parse(ArticleVariant)!;
+            variant["elements"]!.AsArray().Add(JsonNode.Parse("""
+                {
+                  "element": { "id": "7d4b95b0-76fc-552e-8931-c90dd2746399" },
+                  "value": "<p>body</p>",
+                  "components": [{
+                    "id": "44444444-4444-4444-4444-444444444444",
+                    "type": { "id": "72c5b04f-e316-5912-baf2-8ccd2f0ad7a2" },
+                    "elements": []
+                  }]
+                }
+                """));
+            return variant.ToJsonString();
+        }
+    }
+
+    // An IManagementClient that is not the SDK's. ToTyped sends no request, so no member is ever called.
+    private class UnusedClient : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            => throw new NotSupportedException(targetMethod?.Name);
     }
 
     [Fact]

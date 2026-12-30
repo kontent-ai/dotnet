@@ -24,9 +24,7 @@ public class ContentItemTests
         var page2 = Fixture("ContentItemPage2.json");
         var page3 = Fixture("ContentItemPage3.json");
         var url = $"{MockClientFactory.BaseUrl}/items";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page2);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page3);
+        mock.ExpectPages(url, page1, page2, page3);
 
         var listResult = await client.ListContentItemsAsync();
         listResult.IsSuccess.Should().BeTrue();

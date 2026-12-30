@@ -25,9 +25,7 @@ public class AssetRenditionTests
         var page3 = Fixture("AssetRenditionPage3.json");
         var identifier = Reference.ById(Guid.NewGuid());
         var url = $"{MockClientFactory.BaseUrl}/assets/{identifier.Id}/renditions";
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page1);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page2);
-        mock.Expect(HttpMethod.Get, url).Respond("application/json", page3);
+        mock.ExpectPages(url, page1, page2, page3);
 
         var listResult = await client.ListAssetRenditionsAsync(identifier);
         listResult.IsSuccess.Should().BeTrue();
