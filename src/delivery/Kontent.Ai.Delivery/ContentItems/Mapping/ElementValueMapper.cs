@@ -156,7 +156,6 @@ internal sealed class ElementValueMapper(
 
             var linked = getLinkedItem(codename!);
 
-            // ContentItem<T> implements IEmbeddedContent<T>, so we can cast directly.
             if (linked is IEmbeddedContent embeddedContent)
             {
                 items.Add(embeddedContent);

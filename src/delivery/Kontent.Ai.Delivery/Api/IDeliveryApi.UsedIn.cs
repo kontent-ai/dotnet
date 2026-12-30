@@ -10,11 +10,10 @@ internal partial interface IDeliveryApi
     /// Gets content items that use the specified content item.
     /// </summary>
     /// <param name="codename">The codename of the content item.</param>
-    /// <param name="filters">Optional filtering parameters.</param>
+    /// <param name="filters">Filters in the order they are sent.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
-    /// <param name="continuationToken">Continuation token for operations.</param>
+    /// <param name="continuationToken">Token of the page to fetch; none fetches the first.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
-    /// <returns>Response containing a batch of parent items and continuation token.</returns>
     [Get("/items/{codename}/used-in")]
     internal Task<IApiResponse<DeliveryUsedInResponse>> GetItemUsedInInternalAsync(
         string codename,
@@ -27,11 +26,10 @@ internal partial interface IDeliveryApi
     /// Gets content items that use the specified asset.
     /// </summary>
     /// <param name="codename">The codename of the asset.</param>
-    /// <param name="filters">Optional filtering parameters.</param>
+    /// <param name="filters">Filters in the order they are sent.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
-    /// <param name="continuationToken">Continuation token for operations.</param>
+    /// <param name="continuationToken">Token of the page to fetch; none fetches the first.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
-    /// <returns>Response containing a batch of parent items and continuation token.</returns>
     [Get("/assets/{codename}/used-in")]
     internal Task<IApiResponse<DeliveryUsedInResponse>> GetAssetUsedInInternalAsync(
         string codename,

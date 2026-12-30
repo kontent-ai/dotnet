@@ -12,11 +12,10 @@ internal partial interface IDeliveryApi
     /// Gets a single content type by its codename.
     /// </summary>
     /// <param name="codename">The codename of the content type.</param>
-    /// <param name="queryParameters">Query parameters as a dictionary.</param>
+    /// <param name="queryParameters">Query parameters.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
     /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
-    /// <returns>Raw JSON response containing the content type.</returns>
     [Get("/types/{codename}")]
     internal Task<IApiResponse<ContentType>> GetTypeInternalAsync(
         string codename,
@@ -28,12 +27,11 @@ internal partial interface IDeliveryApi
     /// <summary>
     /// Gets multiple content types with optional filtering.
     /// </summary>
-    /// <param name="queryParameters">Query parameters as a dictionary.</param>
+    /// <param name="queryParameters">Query parameters.</param>
     /// <param name="filters">Filters in the order they are sent.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
     /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
-    /// <returns>Raw JSON response containing the content types.</returns>
     [Get("/types")]
     internal Task<IApiResponse<DeliveryTypeListingResponse>> GetTypesInternalAsync(
         [Query] ListTypesParams? queryParameters = null,
@@ -49,7 +47,6 @@ internal partial interface IDeliveryApi
     /// <param name="contentElementCodename">The codename of the content element.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
-    /// <returns>Raw JSON response containing the content element.</returns>
     [Get("/types/{contentTypeCodename}/elements/{contentElementCodename}")]
     internal Task<IApiResponse<ContentElement>> GetContentElementInternalAsync(
         string contentTypeCodename,

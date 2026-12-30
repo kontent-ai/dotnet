@@ -24,7 +24,6 @@ internal sealed record DeliveryItemListingResponse<TModel> : IDeliveryItemListin
     [JsonIgnore]
     internal Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemListingResponse<TModel>>>>? NextPageFetcher { get; init; }
 
-    // Expose read-only view to the interface
     IReadOnlyList<IContentItem<TModel>> IDeliveryItemListingResponse<TModel>.Items => Items;
     IPagination IPageable.Pagination => Pagination;
 

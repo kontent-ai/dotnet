@@ -75,7 +75,7 @@ internal sealed class CachedRawItemsPayload
     }
 
     /// <summary>
-    /// Creates a cache payload by extracting raw JSON from a hydrated content item.
+    /// Creates a cache payload by extracting raw JSON from a fetched content item.
     /// </summary>
     internal static CachedRawItemsPayload FromItem<TModel>(
         IContentItem<TModel> item,

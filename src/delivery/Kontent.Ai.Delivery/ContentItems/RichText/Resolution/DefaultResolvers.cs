@@ -44,13 +44,11 @@ public static class DefaultResolvers
         {
             var innerHtml = await resolveChildren(block.Children).ConfigureAwait(false);
 
-            // Get pattern for this content type, or use fallback
             var contentType = block.Metadata?.ContentTypeCodename ?? string.Empty;
             var pattern = typePatterns.TryGetValue(contentType, out var typePattern)
                 ? typePattern
                 : fallbackPattern ?? "/content/{id}";
 
-            // Apply pattern with placeholder replacement
             var url = pattern
                 .Replace("{codename}", block.Metadata?.Codename ?? string.Empty)
                 .Replace("{type}", block.Metadata?.ContentTypeCodename ?? string.Empty)

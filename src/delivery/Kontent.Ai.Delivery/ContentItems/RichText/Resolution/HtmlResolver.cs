@@ -49,22 +49,18 @@ internal sealed class HtmlResolver(
 
             IInlineImage image => inlineImageResolver(image, NoChildren),
 
-            // Content item link resolution - type-specific takes precedence
             IContentItemLink { Metadata.ContentTypeCodename: { } contentType } link
                 when contentItemLinkResolvers.TryGetValue(contentType, out var typeResolver)
                 => typeResolver(link, resolveChildren),
 
-            // Fallback to global content item link resolver
             IContentItemLink link when contentItemLinkResolver is not null
                 => contentItemLinkResolver(link, resolveChildren),
 
-            // No resolver found for content item link
             IContentItemLink link => throwOnMissingResolver
                 ? throw new InvalidOperationException($"No resolver registered for IContentItemLink (type: {link.Metadata?.ContentTypeCodename ?? "unknown"}, item ID: {link.ItemId})")
                 : ValueTask.FromResult(
                     $"<!-- [Kontent.ai SDK] Missing resolver for link to a content type: \"{link.Metadata?.ContentTypeCodename ?? "unknown"}\" (item ID: {link.ItemId}) -->"),
 
-            // Embedded content (components/linked items) - type-based dispatch takes precedence
             IEmbeddedContent content => ResolveEmbeddedContentAsync(content),
 
             _ => throw new InvalidOperationException($"Unknown block type: {block.GetType().Name}")
@@ -85,26 +81,22 @@ internal sealed class HtmlResolver(
 
     private ValueTask<string> ResolveEmbeddedContentAsync(IEmbeddedContent content)
     {
-        // Priority 1: Type-based resolver (for strongly-typed embedded content)
         if (TryGetEmbeddedContentModelType(content, out var modelType) &&
             typeBasedContentResolvers.TryGetValue(modelType, out var typeResolver))
         {
             return typeResolver(content);
         }
 
-        // Priority 2: Codename-based resolver
         if (embeddedContentResolvers.TryGetValue(content.System.Type, out var codenameResolver))
         {
             return codenameResolver(content);
         }
 
-        // Priority 3: Fallback resolver
         if (fallbackContentResolver is not null)
         {
             return fallbackContentResolver(content);
         }
 
-        // Priority 4: Missing resolver handling
         return throwOnMissingResolver
             ? throw new InvalidOperationException($"No resolver registered for embedded content type: {content.System.Type}")
             : ValueTask.FromResult(

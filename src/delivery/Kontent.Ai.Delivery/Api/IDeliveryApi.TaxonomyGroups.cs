@@ -14,7 +14,6 @@ internal partial interface IDeliveryApi
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
     /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
-    /// <returns>Raw JSON response containing the taxonomy group.</returns>
     [Get("/taxonomies/{codename}")]
     internal Task<IApiResponse<TaxonomyGroup>> GetTaxonomyInternalAsync(
         string codename,
@@ -25,12 +24,11 @@ internal partial interface IDeliveryApi
     /// <summary>
     /// Gets multiple taxonomy groups with optional filtering.
     /// </summary>
-    /// <param name="queryParameters">Query parameters as a dictionary.</param>
+    /// <param name="queryParameters">Query parameters.</param>
     /// <param name="filters">Filters in the order they are sent.</param>
     /// <param name="waitForLoadingNewContent">Wait for loading new content header.</param>
     /// <param name="cachedOptions">Options captured for a cache fill.</param>
     /// <param name="cancellationToken">Cancellation token to cancel the request.</param>
-    /// <returns>Raw JSON response containing the taxonomy groups.</returns>
     [Get("/taxonomies")]
     internal Task<IApiResponse<DeliveryTaxonomyListingResponse>> GetTaxonomiesInternalAsync(
         [Query] ListTaxonomyGroupsParams? queryParameters = null,

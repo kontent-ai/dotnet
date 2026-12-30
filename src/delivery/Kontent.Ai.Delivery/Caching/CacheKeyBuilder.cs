@@ -7,27 +7,11 @@ using Kontent.Ai.Delivery.Api.Filtering;
 namespace Kontent.Ai.Delivery.Caching;
 
 /// <summary>
-/// Builds stable, deterministic cache keys from query parameters.
-/// Keys are order-independent and human-readable for debugging.
+/// Builds cache keys from query parameters: the query type and codename, then every parameter that is set.
 /// </summary>
 /// <remarks>
-/// Cache keys follow the format: {queryType}:{commonParams}:{hash(complexParams)}
-///
-/// Examples:
-/// <list type="bullet">
-/// <item>Single Item: <c>item:hero:lang=en-US:depth=2:elements=description|title</c></item>
-/// <item>List Items: <c>items:lang=en-US:depth=2:skip=0:limit=10:filters=A7F3E2B9</c></item>
-/// <item>Types: <c>types:skip=0:limit=25:elements=codename|name</c></item>
-/// <item>Taxonomies: <c>taxonomies:skip=0:limit=100</c></item>
-/// </list>
-///
-/// Keys are:
-/// <list type="bullet">
-/// <item><b>Deterministic:</b> Same parameters always produce the same key</item>
-/// <item><b>Order-independent:</b> Arrays and dictionaries in different orders produce the same key</item>
-/// <item><b>Human-readable:</b> Common parameters visible for debugging</item>
-/// <item><b>Efficient:</b> Minimal allocations using StringBuilder</item>
-/// </list>
+/// The order of filters and of element codenames does not matter. The model type and the filters are hashed, the
+/// rest is readable, for example <c>item:hero:lang=en-US:depth=2:elements=description|title</c>.
 /// </remarks>
 internal static class CacheKeyBuilder
 {
@@ -43,9 +27,8 @@ internal static class CacheKeyBuilder
     /// <param name="codename">The item codename.</param>
     /// <param name="parameters">The query parameters.</param>
     /// <param name="modelType">
-    /// Optional model type discriminator used to isolate hydrated-object caches for different generic model types.
+    /// Set when hydrated objects are cached, so that models do not share an entry.
     /// </param>
-    /// <returns>Cache key in format: <c>item:{codename}:lang={language}:depth={depth}:elements={sorted}:exclude={sorted}</c></returns>
     public static string BuildItemKey(string codename, SingleItemParams parameters, Type? modelType = null)
     {
         var builder = new StringBuilder(128);
@@ -64,11 +47,10 @@ internal static class CacheKeyBuilder
     /// Builds cache key for list items query.
     /// </summary>
     /// <param name="parameters">The query parameters.</param>
-    /// <param name="filters">The filter dictionary from fluent API.</param>
+    /// <param name="filters">The filters of the query. A key may repeat.</param>
     /// <param name="modelType">
-    /// Optional model type discriminator used to isolate hydrated-object caches for different generic model types.
+    /// Set when hydrated objects are cached, so that models do not share an entry.
     /// </param>
-    /// <returns>Cache key in format: <c>items:lang={language}:depth={depth}:skip={skip}:limit={limit}:filters={hash}</c></returns>
     public static string BuildItemsKey(
         ListItemsParams parameters,
         IReadOnlyList<KeyValuePair<string, string>> filters,
@@ -93,8 +75,7 @@ internal static class CacheKeyBuilder
     /// Builds cache key for types query.
     /// </summary>
     /// <param name="parameters">The query parameters.</param>
-    /// <param name="filters">The filter dictionary from fluent API.</param>
-    /// <returns>Cache key in format: <c>types:skip={skip}:limit={limit}:elements={sorted}:filters={hash}</c></returns>
+    /// <param name="filters">The filters of the query. A key may repeat.</param>
     public static string BuildTypesKey(ListTypesParams parameters, IReadOnlyList<KeyValuePair<string, string>> filters)
     {
         var builder = new StringBuilder(128);
@@ -112,7 +93,6 @@ internal static class CacheKeyBuilder
     /// </summary>
     /// <param name="codename">The type codename.</param>
     /// <param name="parameters">The query parameters.</param>
-    /// <returns>Cache key in format: <c>type:{codename}:elements={sorted}</c></returns>
     public static string BuildTypeKey(string codename, SingleTypeParams parameters)
     {
         var builder = new StringBuilder(128);
@@ -128,8 +108,7 @@ internal static class CacheKeyBuilder
     /// Builds cache key for taxonomies query.
     /// </summary>
     /// <param name="parameters">The query parameters.</param>
-    /// <param name="filters">The filter dictionary from fluent API.</param>
-    /// <returns>Cache key in format: <c>taxonomies:skip={skip}:limit={limit}:filters={hash}</c></returns>
+    /// <param name="filters">The filters of the query. A key may repeat.</param>
     public static string BuildTaxonomiesKey(ListTaxonomyGroupsParams parameters, IReadOnlyList<KeyValuePair<string, string>> filters)
     {
         var builder = new StringBuilder(128);
@@ -145,7 +124,6 @@ internal static class CacheKeyBuilder
     /// Builds cache key for single taxonomy query.
     /// </summary>
     /// <param name="codename">The taxonomy group codename.</param>
-    /// <returns>Cache key in format: <c>taxonomy:{codename}</c></returns>
     public static string BuildTaxonomyKey(string codename)
     {
         var builder = new StringBuilder(128);
