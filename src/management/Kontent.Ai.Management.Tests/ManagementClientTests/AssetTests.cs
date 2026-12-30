@@ -329,6 +329,24 @@ public class AssetTests
     }
 
     [Fact]
+    public async Task UpsertAssetAsync_NullDescription_SendsNull()
+    {
+        var (client, mock) = MockClientFactory.Create();
+
+        mock.Expect(HttpMethod.Put, $"{MockClientFactory.BaseUrl}/assets/codename/my-asset")
+            .CaptureBody(out var capturedBody)
+            .Respond("application/json", Asset);
+
+        await client.UpsertAssetAsync(Reference.ByCodename("my-asset"), new AssetUpsertModel
+        {
+            Descriptions = [new AssetDescription { Language = Reference.ByCodename("es-ES"), Description = null }],
+        });
+
+        mock.VerifyNoOutstandingExpectation();
+        capturedBody.Value.Should().Be("""{"descriptions":[{"language":{"codename":"es-ES"},"description":null}]}""");
+    }
+
+    [Fact]
     public async Task UpsertAssetAsync_IdentifierIsNull_Throws()
     {
         var (client, _) = MockClientFactory.Create();

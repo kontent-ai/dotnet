@@ -12,8 +12,9 @@ public sealed record AssetDescription
     public required Reference Language { get; init; }
 
     /// <summary>
-    /// Description text. Null in responses for languages without an assigned description.
+    /// Description text. Null in responses for languages without an assigned description; null in a request clears the description.
     /// </summary>
     [JsonPropertyName("description")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public string? Description { get; init; }
 }
