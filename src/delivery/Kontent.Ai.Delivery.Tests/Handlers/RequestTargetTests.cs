@@ -155,6 +155,30 @@ public class RequestTargetTests
     }
 
     [Fact]
+    public async Task SecureAccessTurnedOffBetweenAttempts_RetryCarriesNoKey()
+    {
+        var configuration = CreateConfiguration(("UseSecureAccess", "true"));
+        var recorder = new Recorder
+        {
+            Answer = (_, attempt) =>
+            {
+                if (attempt > 1)
+                {
+                    return HttpStatusCode.NotFound;
+                }
+
+                Reload(configuration, ("UseSecureAccess", "false"));
+                return HttpStatusCode.ServiceUnavailable;
+            }
+        };
+        await using var provider = BuildProvider(configuration, recorder);
+
+        await provider.GetRequiredService<IDeliveryClient>().GetItems().ExecuteAsync();
+
+        Assert.Equal([$"Bearer {SecureKey}", null], recorder.Sent.Select(sent => sent.Authorization));
+    }
+
+    [Fact]
     public async Task ReloadBetweenAttemptsOfACacheFill_KeepsTheOptionsThatAdmittedIt()
     {
         var configuration = CreateConfiguration(("UseSecureAccess", "true"), ("ProductionEndpoint", CustomA));

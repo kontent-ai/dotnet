@@ -1,102 +1,44 @@
-using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
-using Microsoft.Extensions.DependencyInjection;
-using RichardSzalay.MockHttp;
 
 namespace Kontent.Ai.Delivery.Tests.Caching;
 
-public sealed class QueryCacheExpirationValidationTests : IDisposable
+public sealed class QueryCacheExpirationValidationTests
 {
-    private const string ClientName = "test";
-    private readonly ServiceProvider _serviceProvider;
-    private readonly IDeliveryClient _client;
-
-    public QueryCacheExpirationValidationTests()
+    [Theory]
+    [InlineData("GetItem<T>()")]
+    [InlineData("GetItems<T>()")]
+    [InlineData("GetType()")]
+    [InlineData("GetTypes()")]
+    [InlineData("GetTaxonomy()")]
+    [InlineData("GetTaxonomies()")]
+    public async Task WithCacheExpiration_AcceptsNullAndPositive_AndNamesTheQueryOtherwise(string query)
     {
-        var services = new ServiceCollection();
-        var mockHttp = new MockHttpMessageHandler();
-
-        services.AddDeliveryClient(ClientName, d =>
+        await using var client = DeliveryClient.Create(d =>
         {
-            d.Options.Configure(options =>
-            {
-                options.EnvironmentId = Guid.NewGuid().ToString();
-            });
-            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp);
+            d.Options.Configure(o => o.EnvironmentId = Guid.NewGuid().ToString());
             d.UseMemoryCache();
         });
-
-        _serviceProvider = services.BuildServiceProvider();
-        _client = _serviceProvider.GetRequiredKeyedService<IDeliveryClient>(ClientName);
-    }
-
-    [Fact]
-    public void WithCacheExpiration_PositiveExpiration_DoesNotThrow_ForAllCacheableQueries()
-    {
-        foreach (var scenario in GetCacheableQueryScenarios())
+        object Apply(TimeSpan? expiration) => query switch
         {
-            var exception = Record.Exception(() => scenario.Apply(TimeSpan.FromMinutes(1)));
-            Assert.Null(exception);
-        }
-    }
+            "GetItem<T>()" => client.GetItem<Article>("codename").WithCacheExpiration(expiration),
+            "GetItems<T>()" => client.GetItems<Article>().WithCacheExpiration(expiration),
+            "GetType()" => client.GetType("codename").WithCacheExpiration(expiration),
+            "GetTypes()" => client.GetTypes().WithCacheExpiration(expiration),
+            "GetTaxonomy()" => client.GetTaxonomy("codename").WithCacheExpiration(expiration),
+            _ => client.GetTaxonomies().WithCacheExpiration(expiration),
+        };
 
-    [Fact]
-    public void WithCacheExpiration_NullExpiration_DoesNotThrow_ForAllCacheableQueries()
-    {
-        foreach (var scenario in GetCacheableQueryScenarios())
+        Apply(null);
+        Apply(TimeSpan.FromTicks(1));
+
+        foreach (var expiration in new[] { TimeSpan.Zero, TimeSpan.FromSeconds(-1) })
         {
-            var exception = Record.Exception(() => scenario.Apply(null));
-            Assert.Null(exception);
-        }
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void WithCacheExpiration_NonPositiveExpiration_ThrowsActionableException_ForAllCacheableQueries(int expirationSeconds)
-    {
-        var expiration = TimeSpan.FromSeconds(expirationSeconds);
-        var expectedValue = expiration.ToString("c");
-
-        foreach (var scenario in GetCacheableQueryScenarios())
-        {
-            var exception = Assert.Throws<ArgumentOutOfRangeException>(() => scenario.Apply(expiration));
+            var exception = Assert.Throws<ArgumentOutOfRangeException>(() => Apply(expiration));
 
             Assert.Equal("expiration", exception.ParamName);
-            Assert.Contains(scenario.QueryKind, exception.Message, StringComparison.Ordinal);
-            Assert.Contains(expectedValue, exception.Message, StringComparison.Ordinal);
+            Assert.Contains(query, exception.Message, StringComparison.Ordinal);
+            Assert.Contains(expiration.ToString("c"), exception.Message, StringComparison.Ordinal);
             Assert.Contains("Use null to use the cache manager default.", exception.Message, StringComparison.Ordinal);
         }
     }
-
-    public void Dispose() => _serviceProvider.Dispose();
-
-    private IEnumerable<CacheableQueryScenario> GetCacheableQueryScenarios()
-    {
-        yield return new CacheableQueryScenario(
-            "GetItem<T>()",
-            expiration => _client.GetItem<Article>("coffee_beverages_explained").WithCacheExpiration(expiration));
-
-        yield return new CacheableQueryScenario(
-            "GetItems<T>()",
-            expiration => _client.GetItems<Article>().WithCacheExpiration(expiration));
-
-        yield return new CacheableQueryScenario(
-            "GetType()",
-            expiration => _client.GetType("article").WithCacheExpiration(expiration));
-
-        yield return new CacheableQueryScenario(
-            "GetTypes()",
-            expiration => _client.GetTypes().WithCacheExpiration(expiration));
-
-        yield return new CacheableQueryScenario(
-            "GetTaxonomy()",
-            expiration => _client.GetTaxonomy("personas").WithCacheExpiration(expiration));
-
-        yield return new CacheableQueryScenario(
-            "GetTaxonomies()",
-            expiration => _client.GetTaxonomies().WithCacheExpiration(expiration));
-    }
-
-    private readonly record struct CacheableQueryScenario(string QueryKind, Func<TimeSpan?, object> Apply);
 }

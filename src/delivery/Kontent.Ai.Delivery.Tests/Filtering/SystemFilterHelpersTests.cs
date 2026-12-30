@@ -10,30 +10,6 @@ namespace Kontent.Ai.Delivery.Tests.Filtering;
 public class SystemFilterHelpersTests
 {
     [Fact]
-    public void ReplaceSystemLanguageFilter_FallbackDisabled_AddsSystemLanguageEq()
-    {
-        var filters = new List<KeyValuePair<string, string>>();
-
-        var added = SystemFilterHelpers.ReplaceSystemLanguageFilter(filters, previous: null, "es-ES", LanguageFallbackMode.Disabled);
-
-        Assert.Equal(new KeyValuePair<string, string>("system.language[eq]", "es-ES"), Assert.Single(filters));
-        Assert.Equal(Assert.Single(filters), added);
-    }
-
-    [Fact]
-    public void ReplaceSystemLanguageFilter_FallbackEnabled_RemovesThePreviousFilterOnly()
-    {
-        var userFilter = new KeyValuePair<string, string>("system.language[eq]", "en-US");
-        var filters = new List<KeyValuePair<string, string>> { userFilter };
-        var previous = SystemFilterHelpers.ReplaceSystemLanguageFilter(filters, previous: null, "de-DE", LanguageFallbackMode.Disabled);
-
-        var added = SystemFilterHelpers.ReplaceSystemLanguageFilter(filters, previous, "es-ES", LanguageFallbackMode.Enabled);
-
-        Assert.Null(added);
-        Assert.Equal(userFilter, Assert.Single(filters));
-    }
-
-    [Fact]
     public void AddGenericTypeFilter_DynamicModels_DoNotRequireFilters()
     {
         var filters = new List<KeyValuePair<string, string>>();

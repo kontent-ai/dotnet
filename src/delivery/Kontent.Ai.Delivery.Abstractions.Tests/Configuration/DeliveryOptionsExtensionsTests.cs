@@ -1,4 +1,3 @@
-
 namespace Kontent.Ai.Delivery.Abstractions.Tests.Configuration;
 
 public class DeliveryOptionsExtensionsTests
@@ -10,7 +9,7 @@ public class DeliveryOptionsExtensionsTests
     [Fact]
     public void UseProductionApi_ClearsPreviewAndSecureAccess()
     {
-        var options = new DeliveryOptions { EnvironmentId = EnvironmentId }.UsePreviewApi(PreviewApiKey);
+        var options = new DeliveryOptions { UsePreviewApi = true, UseSecureAccess = true };
 
         var returned = options.UseProductionApi();
 
@@ -20,9 +19,9 @@ public class DeliveryOptionsExtensionsTests
     }
 
     [Fact]
-    public void UseProductionApi_WithSecureAccessKey_EnablesSecureAccess()
+    public void UseProductionApi_WithSecureAccessKey_EnablesSecureAccessAndClearsPreview()
     {
-        var options = new DeliveryOptions { EnvironmentId = EnvironmentId };
+        var options = new DeliveryOptions { EnvironmentId = EnvironmentId }.UsePreviewApi(PreviewApiKey);
 
         var returned = options.UseProductionApi(SecureAccessApiKey);
 
@@ -126,11 +125,5 @@ public class DeliveryOptionsExtensionsTests
         Assert.Throws<ArgumentNullException>(() => options.UseProductionApi(SecureAccessApiKey));
         Assert.Throws<ArgumentNullException>(() => options.UsePreviewApi(PreviewApiKey));
         Assert.Throws<ArgumentNullException>(() => options.UseCustomEndpoint("https://custom.kontent.ai"));
-    }
-
-    [Fact]
-    public void NewOptions_HaveNoCustomAssetDomain()
-    {
-        Assert.Null(new DeliveryOptions().CustomAssetDomain);
     }
 }

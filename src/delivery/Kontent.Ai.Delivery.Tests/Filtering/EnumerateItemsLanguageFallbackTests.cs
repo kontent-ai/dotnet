@@ -6,101 +6,54 @@ namespace Kontent.Ai.Delivery.Tests.Filtering;
 
 public class EnumerateItemsLanguageFallbackTests
 {
-    [Fact]
-    public async Task ItemsFeed_WithLanguageFallbackDisabled_AddsSystemLanguageFilter()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var feedUrl = $"{baseUrl}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl)
-            .WithQueryString("language", "es-ES")
-            .WithQueryString("system.language[eq]", "es-ES")
-            .Respond("application/json",
-                await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory,
-                    $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}articles_feed.json")));
-
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
-
-        var provider = services.BuildServiceProvider();
-        var client = provider.GetRequiredService<IDeliveryClient>();
-
-        var items = new List<IContentItem>();
-        await foreach (var item in client.GetItemsFeed()
-            .WithLanguage("es-ES", LanguageFallbackMode.Disabled)
-            .EnumerateAsync())
-        {
-            items.Add(item);
-        }
-
-        Assert.NotEmpty(items);
-        mockHttp.VerifyNoOutstandingExpectation();
-    }
+    private readonly string _env = Guid.NewGuid().ToString();
+    private readonly MockHttpMessageHandler _mockHttp = new();
 
     [Theory]
     [InlineData(LanguageFallbackMode.Disabled, "language=es-ES&system.language[eq]=es-ES")]
     [InlineData(LanguageFallbackMode.Enabled, "language=es-ES")]
     public async Task ItemsFeed_WithLanguageCalledTwice_LastCallWins(LanguageFallbackMode secondMode, string expectedQuery)
     {
-        var env = Guid.NewGuid().ToString();
-        var feedUrl = $"https://deliver.kontent.ai/{env}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
+        ExpectFeed().WithExactQueryString(expectedQuery).Respond("application/json", EmptyFeed);
 
-        mockHttp.Expect(feedUrl)
-            .WithExactQueryString(expectedQuery)
-            .Respond("application/json",
-                await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory,
-                    $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}articles_feed.json")));
-
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
-
-        var client = services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
-
-        var result = await client.GetItemsFeed()
+        var result = await CreateClient().GetItemsFeed()
             .WithLanguage("en-US", LanguageFallbackMode.Disabled)
             .WithLanguage("es-ES", secondMode)
             .ExecuteAsync();
 
         Assert.True(result.IsSuccess);
-        mockHttp.VerifyNoOutstandingExpectation();
+        _mockHttp.VerifyNoOutstandingExpectation();
     }
 
     [Fact]
-    public async Task DynamicEnumerateItemsQuery_ChainedParameters_AreForwarded()
+    public async Task ItemsFeed_ChainedParameters_AreForwarded()
     {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var feedUrl = $"{baseUrl}/items-feed";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.Expect(feedUrl)
-            .WithQueryString("language", "es-ES")
-            .WithQueryString("elements", "title")
-            .WithQueryString("order", "system.name[desc]")
-            .WithQueryString("elements.title[eq]", "Coffee")
+        ExpectFeed()
+            .WithExactQueryString("language=es-ES&elements=title&order=system.name[desc]&elements.title[eq]=Coffee")
             .With(req => !req.Headers.Contains("X-KC-Wait-For-Loading-New-Content"))
-            .Respond("application/json",
-                await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory,
-                    $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}articles_feed.json")));
+            .Respond("application/json", EmptyFeed);
 
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
-
-        var provider = services.BuildServiceProvider();
-        var client = provider.GetRequiredService<IDeliveryClient>();
-
-        var result = await client.GetItemsFeed()
+        var result = await CreateClient().GetItemsFeed()
             .WithLanguage("es-ES")
             .WithElements("title")
             .OrderBy("system.name", OrderingMode.Descending)
+            .WaitForLoadingNewContent()
             .WaitForLoadingNewContent(false)
             .Where(f => f.Element("title").IsEqualTo("Coffee"))
             .ExecuteAsync();
 
         Assert.True(result.IsSuccess);
-        mockHttp.VerifyNoOutstandingExpectation();
+        _mockHttp.VerifyNoOutstandingExpectation();
+    }
+
+    private const string EmptyFeed = """{"items":[],"modular_content":{}}""";
+
+    private MockedRequest ExpectFeed() => _mockHttp.Expect($"https://deliver.kontent.ai/{_env}/items-feed");
+
+    private IDeliveryClient CreateClient()
+    {
+        var services = new ServiceCollection();
+        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = _env }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => _mockHttp));
+        return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
     }
 }

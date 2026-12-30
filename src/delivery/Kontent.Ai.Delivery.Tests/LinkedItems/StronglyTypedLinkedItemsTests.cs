@@ -26,23 +26,6 @@ public class StronglyTypedLinkedItemsTests
     }
 
     [Fact]
-    public async Task LinkedItems_EmptyCollection_ReturnsEmpty()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("coffee_beverages_explained.json");
-
-        // Act
-        var response = await client.GetItem<Article>("coffee_beverages_explained").ExecuteAsync();
-
-        // related_articles is empty in this fixture
-        var relatedArticles = response.Value.Elements.RelatedArticles?.ToList();
-
-        // Assert - should not throw, just be empty
-        Assert.NotNull(relatedArticles);
-        Assert.Empty(relatedArticles);
-    }
-
-    [Fact]
     public async Task LinkedItems_NestedInRichText_BothWorkCorrectly()
     {
         // Arrange

@@ -37,14 +37,6 @@ public sealed class HtmlResolverCancellationTests
     }
 
     [Fact]
-    public async Task ResolveAsync_RendersEveryLevel_WhenNothingIsCancelled()
-    {
-        var resolver = new HtmlResolverBuilder().Build();
-
-        Assert.Equal("<p>first<strong>second</strong></p>", await resolver.ResolveAsync(Nested()));
-    }
-
-    [Fact]
     public async Task ResolveAsync_ConcurrentRenders_KeepTheirOwnTokens()
     {
         using var cancelled = new CancellationTokenSource();

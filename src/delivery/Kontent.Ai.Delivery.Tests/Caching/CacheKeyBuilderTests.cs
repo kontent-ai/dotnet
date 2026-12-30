@@ -6,183 +6,37 @@ using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
 
 namespace Kontent.Ai.Delivery.Tests.Caching;
 
+// Whole keys are recorded: a distributed cache outlives a deployment, and a key that changes between releases
+// leaves every stored entry unreachable after an upgrade.
 public class CacheKeyBuilderTests
 {
-    [Fact]
-    public void BuildItemKey_WithModelType_AppendsModelDiscriminator()
-    {
-        var parameters = new SingleItemParams();
-
-        var key = CacheKeyBuilder.BuildItemKey("coffee_beverages_explained", parameters, typeof(Article));
-
-        Assert.Contains("model=", key);
-    }
+    // The hashes hold '_' and '-', where Base64 and its URL-safe form differ.
+    private static readonly KeyValuePair<string, string>[] Filters = [new("elements.price[gt]", "10"), new("system.type[eq]", "coffee & tea")];
+    private const string FiltersSegment = "filters=w-DPXS2T7SXg";
 
     [Fact]
-    public void BuildItemKey_WithDifferentModelTypes_ProducesDifferentKeys()
-    {
-        var parameters = new SingleItemParams();
+    public void BuildItemKey_WithoutParameters_IsTheCodename()
+        => Assert.Equal("item:hero", CacheKeyBuilder.BuildItemKey("hero", new SingleItemParams()));
 
-        var articleKey = CacheKeyBuilder.BuildItemKey("coffee_beverages_explained", parameters, typeof(Article));
-        var accessoryKey = CacheKeyBuilder.BuildItemKey("coffee_beverages_explained", parameters, typeof(Accessory));
-
-        Assert.NotEqual(articleKey, accessoryKey);
-    }
-
+    // The API applies both projections: elements=summary,title with exclude=summary returns only title.
     [Fact]
-    public void BuildItemKey_WithoutModelType_DoesNotAppendModelDiscriminator()
+    public void BuildItemKey_HoldsEveryParameter_WithSortedProjections()
     {
-        var parameters = new SingleItemParams();
+        var parameters = new SingleItemParams { Language = "en-US", Depth = 2, Elements = "title,summary", ExcludeElements = "teaser,summary" };
 
-        var key = CacheKeyBuilder.BuildItemKey("coffee_beverages_explained", parameters);
-
-        Assert.DoesNotContain("model=", key);
-    }
-
-    [Fact]
-    public void BuildItemKey_WithLanguage_AppendsLanguage()
-    {
-        var parameters = new SingleItemParams { Language = "en-US" };
-
-        var key = CacheKeyBuilder.BuildItemKey("hero", parameters);
-
-        Assert.Contains("lang=en-US", key);
-    }
-
-    [Fact]
-    public void BuildItemKey_WithDepth_AppendsDepth()
-    {
-        var parameters = new SingleItemParams { Depth = 3 };
-
-        var key = CacheKeyBuilder.BuildItemKey("hero", parameters);
-
-        Assert.Contains("depth=3", key);
-    }
-
-    [Fact]
-    public void BuildItemKey_WithExcludeElements_AppendsExcludeProjection()
-    {
-        var parameters = new SingleItemParams { ExcludeElements = "body,teaser" };
-
-        var key = CacheKeyBuilder.BuildItemKey("hero", parameters);
-
-        Assert.Contains("exclude=", key);
-        Assert.DoesNotContain("elements=", key);
-    }
-
-    [Fact]
-    public void BuildItemKey_WithElementsAndExclude_KeepsBothProjections()
-    {
-        // The API applies both: elements=summary,title with exclude=summary returns only title.
-        var both = CacheKeyBuilder.BuildItemKey("hero", new SingleItemParams { Elements = "title,summary", ExcludeElements = "summary" });
-
-        Assert.Equal("item:hero:elements=summary|title:exclude=summary", both);
-    }
-
-    [Fact]
-    public void BuildItemKey_WithOneProjection_KeyIsUnchanged()
-    {
-        Assert.Equal("item:hero:elements=summary|title", CacheKeyBuilder.BuildItemKey("hero", new SingleItemParams { Elements = "title,summary" }));
-        Assert.Equal("item:hero:exclude=summary", CacheKeyBuilder.BuildItemKey("hero", new SingleItemParams { ExcludeElements = "summary" }));
-    }
-
-    [Fact]
-    public void BuildItemsKey_WithElementsAndExclude_DoesNotShareTheElementsOnlyKey()
-    {
-        var elementsOnly = CacheKeyBuilder.BuildItemsKey(new ListItemsParams { Elements = "title,summary" }, []);
-        var both = CacheKeyBuilder.BuildItemsKey(new ListItemsParams { Elements = "title,summary", ExcludeElements = "summary" }, []);
-
-        Assert.Equal("items:elements=summary|title", elementsOnly);
-        Assert.Equal("items:elements=summary|title:exclude=summary", both);
-    }
-
-    [Fact]
-    public void BuildItemsKey_WithOrderBy_AppendsOrder()
-    {
-        var parameters = new ListItemsParams { OrderBy = "system.name[asc]" };
-
-        var key = CacheKeyBuilder.BuildItemsKey(parameters, []);
-
-        Assert.Contains("order=system.name[asc]", key);
-    }
-
-    [Fact]
-    public void BuildItemsKey_WithIncludeTotalCount_AppendsTotal()
-    {
-        var parameters = new ListItemsParams { IncludeTotalCount = true };
-
-        var key = CacheKeyBuilder.BuildItemsKey(parameters, []);
-
-        Assert.Contains("total", key);
-    }
-
-    [Fact]
-    public void BuildItemsKey_WithFilters_AppendsFilterHash()
-    {
-        var filters = new List<KeyValuePair<string, string>>
-        {
-            new("system.type[eq]", "article")
-        };
-        var parameters = new ListItemsParams();
-
-        var key = CacheKeyBuilder.BuildItemsKey(parameters, filters);
-
-        Assert.Contains("filters=", key);
-    }
-
-    // A distributed cache outlives a deployment: a hash that changes between releases leaves every stored
-    // entry unreachable after an upgrade. The two filter hashes hold '_' and '-', where Base64 and its
-    // URL-safe form differ.
-    [Fact]
-    public void HashedSegments_AreStableAcrossReleases()
-    {
-        Assert.Equal("item:hero:model=8AUrxdrrpLou", CacheKeyBuilder.BuildItemKey("hero", new SingleItemParams(), typeof(Article)));
-        Assert.Equal("items:filters=uP8_bZVNhbmj", CacheKeyBuilder.BuildItemsKey(new ListItemsParams(), [new("system.type[eq]", "article0")]));
         Assert.Equal(
-            "items:filters=w-DPXS2T7SXg",
-            CacheKeyBuilder.BuildItemsKey(new ListItemsParams(), [new("elements.price[gt]", "10"), new("system.type[eq]", "coffee & tea")]));
+            "item:hero:model=8AUrxdrrpLou:lang=en-US:depth=2:elements=summary|title:exclude=summary|teaser",
+            CacheKeyBuilder.BuildItemKey("hero", parameters, typeof(Article)));
     }
 
     [Fact]
-    public void BuildItemsKey_WithFilters_IsDeterministic()
-    {
-        var filters = new List<KeyValuePair<string, string>>
-        {
-            new("system.type[eq]", "article"),
-            new("elements.category[contains]", "coffee")
-        };
-        var parameters = new ListItemsParams();
-
-        var key1 = CacheKeyBuilder.BuildItemsKey(parameters, filters);
-        var key2 = CacheKeyBuilder.BuildItemsKey(parameters, filters);
-
-        Assert.Equal(key1, key2);
-    }
+    public void BuildItemKey_DifferentModels_DoNotShareAKey()
+        => Assert.NotEqual(
+            CacheKeyBuilder.BuildItemKey("hero", new SingleItemParams(), typeof(Article)),
+            CacheKeyBuilder.BuildItemKey("hero", new SingleItemParams(), typeof(Accessory)));
 
     [Fact]
-    public void BuildItemsKey_FilterValueContainingSeparators_DoesNotCollideWithAnExtraFilter()
-    {
-        var smuggled = new List<KeyValuePair<string, string>>
-        {
-            new("elements.category[eq]", "news&elements.title[eq]=foo"),
-            new("system.type[eq]", "article")
-        };
-        var genuine = new List<KeyValuePair<string, string>>
-        {
-            new("elements.category[eq]", "news"),
-            new("elements.title[eq]", "foo"),
-            new("system.type[eq]", "article")
-        };
-        var parameters = new ListItemsParams();
-
-        var smuggledKey = CacheKeyBuilder.BuildItemsKey(parameters, smuggled);
-        var genuineKey = CacheKeyBuilder.BuildItemsKey(parameters, genuine);
-
-        Assert.NotEqual(smuggledKey, genuineKey);
-    }
-
-    [Fact]
-    public void BuildItemsKey_WithAllParams_ProducesExpectedFormat()
+    public void BuildItemsKey_HoldsEveryParameter()
     {
         var parameters = new ListItemsParams
         {
@@ -192,124 +46,58 @@ public class CacheKeyBuilderTests
             Limit = 10,
             OrderBy = "system.name[asc]",
             IncludeTotalCount = true,
-            Elements = "title,description"
-        };
-        var filters = new List<KeyValuePair<string, string>>
-        {
-            new("system.type[eq]", "article")
+            Elements = "title,summary",
+            ExcludeElements = "summary"
         };
 
-        var key = CacheKeyBuilder.BuildItemsKey(parameters, filters);
-
-        Assert.StartsWith("items:", key);
-        Assert.Contains("lang=en-US", key);
-        Assert.Contains("depth=2", key);
-        Assert.Contains("skip=0", key);
-        Assert.Contains("limit=10", key);
-        Assert.Contains("order=system.name[asc]", key);
-        Assert.Contains("total", key);
-        Assert.Contains("elements=", key);
-        Assert.Contains("filters=", key);
+        Assert.Equal(
+            $"items:model=8AUrxdrrpLou:lang=en-US:depth=2:skip=0:limit=10:order=system.name[asc]:total:elements=summary|title:exclude=summary:{FiltersSegment}",
+            CacheKeyBuilder.BuildItemsKey(parameters, Filters, typeof(Article)));
     }
 
     [Fact]
-    public void BuildTaxonomiesKey_WithFilters_AppendsFilterHash()
-    {
-        var parameters = new ListTaxonomyGroupsParams { Skip = 0, Limit = 100 };
-        var filters = new List<KeyValuePair<string, string>>
-        {
-            new("system.codename[eq]", "personas")
-        };
-
-        var key = CacheKeyBuilder.BuildTaxonomiesKey(parameters, filters);
-
-        Assert.StartsWith("taxonomies:", key);
-        Assert.Contains("filters=", key);
-    }
+    public void BuildItemsKey_FiltersInAnotherOrder_ShareTheKey()
+        => Assert.Equal($"items:{FiltersSegment}", CacheKeyBuilder.BuildItemsKey(new ListItemsParams(), [.. Filters.Reverse()]));
 
     [Fact]
-    public void BuildTypesKey_WithElements_AppendsElementProjection()
-    {
-        var parameters = new ListTypesParams { Elements = "codename,name" };
-
-        var key = CacheKeyBuilder.BuildTypesKey(parameters, []);
-
-        Assert.StartsWith("types:", key);
-        Assert.Contains("elements=", key);
-    }
+    public void BuildItemsKey_FilterValueContainingSeparators_DoesNotCollideWithAnExtraFilter()
+        => Assert.NotEqual(
+            CacheKeyBuilder.BuildItemsKey(new ListItemsParams(), [new("elements.category[eq]", "news&elements.title[eq]=foo")]),
+            CacheKeyBuilder.BuildItemsKey(new ListItemsParams(), [new("elements.category[eq]", "news"), new("elements.title[eq]", "foo")]));
 
     [Fact]
-    public void BuildTaxonomyKey_ProducesExpectedFormat()
-    {
-        var key = CacheKeyBuilder.BuildTaxonomyKey("personas");
-
-        Assert.Equal("taxonomy:personas", key);
-    }
+    public void BuildTypeKey_HoldsTheProjection()
+        => Assert.Equal(
+            "type:article:elements=codename|name",
+            CacheKeyBuilder.BuildTypeKey("article", new SingleTypeParams { Elements = "name,codename" }));
 
     [Fact]
-    public void BuildTypeKey_WithElements_ProducesExpectedFormat()
-    {
-        var parameters = new SingleTypeParams { Elements = "codename" };
-
-        var key = CacheKeyBuilder.BuildTypeKey("article", parameters);
-
-        Assert.StartsWith("type:article:", key);
-        Assert.Contains("elements=codename", key);
-    }
+    public void BuildTypesKey_HoldsEveryParameter()
+        => Assert.Equal(
+            $"types:skip=0:limit=25:elements=codename|name:{FiltersSegment}",
+            CacheKeyBuilder.BuildTypesKey(new ListTypesParams { Skip = 0, Limit = 25, Elements = "name,codename" }, Filters));
 
     [Fact]
-    public void BuildItemKey_WithValidValues_IsUnescaped()
-    {
-        var parameters = new SingleItemParams { Language = "en-US", Depth = 2, Elements = "title,description" };
-
-        var key = CacheKeyBuilder.BuildItemKey("hero", parameters);
-
-        Assert.Equal("item:hero:lang=en-US:depth=2:elements=description|title", key);
-    }
+    public void BuildTaxonomyKey_IsTheCodename()
+        => Assert.Equal("taxonomy:personas", CacheKeyBuilder.BuildTaxonomyKey("personas"));
 
     [Fact]
-    public void BuildItemKey_CodenameContainingKeySyntax_DoesNotCollideWithALanguage()
-    {
-        var smuggledKey = CacheKeyBuilder.BuildItemKey("coffee:lang=de", new SingleItemParams());
-        var genuineKey = CacheKeyBuilder.BuildItemKey("coffee", new SingleItemParams { Language = "de" });
+    public void BuildTaxonomiesKey_HoldsEveryParameter()
+        => Assert.Equal(
+            $"taxonomies:skip=0:limit=100:{FiltersSegment}",
+            CacheKeyBuilder.BuildTaxonomiesKey(new ListTaxonomyGroupsParams { Skip = 0, Limit = 100 }, Filters));
 
-        Assert.NotEqual(smuggledKey, genuineKey);
-    }
-
+    // Text that spells the key's own syntax would otherwise build the key of another query.
     [Fact]
-    public void BuildItemKey_LanguageContainingKeySyntax_DoesNotCollideWithADepth()
+    public void KeySyntaxInAValue_IsEscaped()
     {
-        var smuggledKey = CacheKeyBuilder.BuildItemKey("coffee", new SingleItemParams { Language = "de:depth=3" });
-        var genuineKey = CacheKeyBuilder.BuildItemKey("coffee", new SingleItemParams { Language = "de", Depth = 3 });
-
-        Assert.NotEqual(smuggledKey, genuineKey);
-    }
-
-    [Fact]
-    public void BuildItemKey_ElementContainingArraySeparator_DoesNotCollideWithTwoElements()
-    {
-        var smuggledKey = CacheKeyBuilder.BuildItemKey("coffee", new SingleItemParams { Elements = "body|title" });
-        var genuineKey = CacheKeyBuilder.BuildItemKey("coffee", new SingleItemParams { Elements = "body,title" });
-
-        Assert.NotEqual(smuggledKey, genuineKey);
-    }
-
-    [Fact]
-    public void BuildItemsKey_OrderContainingKeySyntax_DoesNotCollideWithTotalCount()
-    {
-        var smuggledKey = CacheKeyBuilder.BuildItemsKey(new ListItemsParams { OrderBy = "system.name[asc]:total" }, []);
-        var genuineKey = CacheKeyBuilder.BuildItemsKey(
-            new ListItemsParams { OrderBy = "system.name[asc]", IncludeTotalCount = true }, []);
-
-        Assert.NotEqual(smuggledKey, genuineKey);
-    }
-
-    [Fact]
-    public void BuildTypeKey_CodenameContainingKeySyntax_DoesNotCollideWithAProjection()
-    {
-        var smuggledKey = CacheKeyBuilder.BuildTypeKey("article:elements=name", new SingleTypeParams());
-        var genuineKey = CacheKeyBuilder.BuildTypeKey("article", new SingleTypeParams { Elements = "name" });
-
-        Assert.NotEqual(smuggledKey, genuineKey);
+        Assert.Equal(
+            "item:a%3Alang%3Dde%25:lang=de%3Adepth%3D3:elements=body%7Ctitle",
+            CacheKeyBuilder.BuildItemKey("a:lang=de%", new SingleItemParams { Language = "de:depth=3", Elements = "body|title" }));
+        Assert.Equal(
+            "items:order=system.name[asc]%3Atotal",
+            CacheKeyBuilder.BuildItemsKey(new ListItemsParams { OrderBy = "system.name[asc]:total" }, []));
+        Assert.Equal("type:article%3Aelements%3Dname", CacheKeyBuilder.BuildTypeKey("article:elements=name", new SingleTypeParams()));
+        Assert.Equal("taxonomy:a%3Ab", CacheKeyBuilder.BuildTaxonomyKey("a:b"));
     }
 }

@@ -15,26 +15,13 @@ public class RichTextContentTests
     }
 
     [Fact]
-    public void Empty_IsSharedSingleton()
+    public void CountAndIndexer_ExposeTheBlocks()
     {
-        Assert.Same(RichTextContent.Empty, RichTextContent.Empty);
-    }
+        var first = new TextNode("first");
+        var second = new TextNode("second");
+        var sut = new RichTextContent([first, second]);
 
-    [Fact]
-    public void Count_ReturnsNumberOfBlocks()
-    {
-        var block = new TextNode("");
-        var sut = new RichTextContent([block]);
-
-        Assert.Single(sut);
-    }
-
-    [Fact]
-    public void Indexer_ReturnsBlockAtPosition()
-    {
-        var block = new TextNode("");
-        var sut = new RichTextContent([block]);
-
-        Assert.Same(block, sut[0]);
+        Assert.Equal(2, sut.Count);
+        Assert.Same(second, sut[1]);
     }
 }

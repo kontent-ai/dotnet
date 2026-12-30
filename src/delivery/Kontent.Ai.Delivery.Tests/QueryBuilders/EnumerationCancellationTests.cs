@@ -50,19 +50,25 @@ public class EnumerationCancellationTests
     }
 
     [Theory]
-    [InlineData(View.Items, Fires.RequestToken)]
-    [InlineData(View.Items, Fires.EnumerationToken)]
-    [InlineData(View.Pages, Fires.RequestToken)]
-    [InlineData(View.Pages, Fires.EnumerationToken)]
-    public async Task OneTokenAlreadyCancelled_TheOtherLive_NothingIsRequested(View view, Fires fires)
+    [InlineData(View.Items, Fires.RequestToken, true)]
+    [InlineData(View.Items, Fires.EnumerationToken, true)]
+    [InlineData(View.Pages, Fires.RequestToken, true)]
+    [InlineData(View.Pages, Fires.EnumerationToken, true)]
+    [InlineData(View.Items, Fires.RequestToken, false)]
+    [InlineData(View.Items, Fires.EnumerationToken, false)]
+    [InlineData(View.Pages, Fires.RequestToken, false)]
+    [InlineData(View.Pages, Fires.EnumerationToken, false)]
+    public async Task OneTokenAlreadyCancelled_NothingIsRequested(View view, Fires fires, bool otherTokenIsLive)
     {
-        using var requestToken = new CancellationTokenSource();
-        using var enumerationToken = new CancellationTokenSource();
+        using var other = new CancellationTokenSource();
+        var cancelledToken = new CancellationToken(canceled: true);
+        var otherToken = otherTokenIsLive ? other.Token : CancellationToken.None;
         var handler = new SecondRequestHangsHandler();
         var client = CreateClient(handler);
-        await (fires == Fires.RequestToken ? requestToken : enumerationToken).CancelAsync();
 
-        var walk = WalkAsync(client, Endpoint.ItemsFeed, view, requestToken.Token, enumerationToken.Token);
+        var walk = fires == Fires.RequestToken
+            ? WalkAsync(client, Endpoint.ItemsFeed, view, cancelledToken, otherToken)
+            : WalkAsync(client, Endpoint.ItemsFeed, view, otherToken, cancelledToken);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => walk.WaitAsync(Guard));
         Assert.Equal(0, handler.Requests);

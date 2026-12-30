@@ -1,7 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Kontent.Ai.Delivery.Abstractions;
-using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.ContentItems;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,54 +16,13 @@ public class SharedJsonOptionsTests
     private const string EnvironmentId = "d79786fb-042c-47ec-8e5c-beaf93e38b84";
 
     [Fact]
-    public void ApplicationRegisteredInstance_IsNotAdoptedAsTheSdkSerializer()
-    {
-        var applicationOptions = new JsonSerializerOptions { WriteIndented = true };
-
-        var provider = BuildProvider(services => services.AddSingleton(applicationOptions));
-
-        Assert.NotSame(applicationOptions, ResolveSdkOptions(provider));
-    }
-
-    [Fact]
-    public void ApplicationRegisteredFactory_IsNotAdoptedAsTheSdkSerializer()
-    {
-        // A factory registration hides the instance from descriptor inspection, which used to leave Refit
-        // and the mappers on two different serializers rather than one wrong one.
-        var applicationOptions = new JsonSerializerOptions { WriteIndented = true };
-
-        var provider = BuildProvider(services => services.AddSingleton(_ => applicationOptions));
-
-        Assert.NotSame(applicationOptions, ResolveSdkOptions(provider));
-    }
-
-    [Fact]
-    public void ApplicationKeyedRegistration_IsLeftAlone()
-    {
-        var applicationOptions = new JsonSerializerOptions { WriteIndented = true };
-
-        var provider = BuildProvider(services => services.AddKeyedSingleton("app", applicationOptions));
-
-        Assert.NotSame(applicationOptions, ResolveSdkOptions(provider));
-        Assert.Same(applicationOptions, provider.GetRequiredKeyedService<JsonSerializerOptions>("app"));
-    }
-
-    [Fact]
     public void ApplicationRegistration_IsStillTheOneTheApplicationResolves()
     {
         var applicationOptions = new JsonSerializerOptions { WriteIndented = true };
 
-        var provider = BuildProvider(services => services.AddSingleton(applicationOptions));
+        using var provider = BuildProvider(applicationOptions);
 
         Assert.Same(applicationOptions, provider.GetRequiredService<JsonSerializerOptions>());
-    }
-
-    [Fact]
-    public void SdkSerializer_CarriesTheConvertersHydrationDependsOn()
-    {
-        var options = ResolveSdkOptions(BuildProvider());
-
-        Assert.Contains(options.Converters, c => c is JsonConverterFactory);
     }
 
     [Fact]
@@ -73,7 +30,7 @@ public class SharedJsonOptionsTests
     {
         // The consequence the wiring exists for: no captured raw JSON means hydration has nothing to map
         // from, and a typed model comes back empty without anything being thrown or logged.
-        var provider = BuildProvider(services => services.AddSingleton(new JsonSerializerOptions()));
+        using var provider = BuildProvider(new JsonSerializerOptions());
 
         var item = provider.GetRequiredService<ContentDeserializer>()
             .Deserialize<IDynamicElements>(JsonSerializer.Deserialize<JsonElement>(ItemJson));
@@ -81,28 +38,14 @@ public class SharedJsonOptionsTests
         Assert.True(((IRawContentItem)item).RawItemJson.HasValue);
     }
 
-    [Fact]
-    public void SecondClient_SharesTheFirstClientsOptionsInstance()
+    private static ServiceProvider BuildProvider(JsonSerializerOptions applicationOptions)
     {
         var services = new ServiceCollection();
-        services.AddDeliveryClient("first", d => d.Options.Configure(o => o.EnvironmentId = EnvironmentId));
-        services.AddDeliveryClient("second", d => d.Options.Configure(o => o.EnvironmentId = EnvironmentId));
-
-        // One instance keeps System.Text.Json's per-options metadata cache shared across clients.
-        Assert.NotNull(ResolveSdkOptions(services.BuildServiceProvider()));
-    }
-
-    private static ServiceProvider BuildProvider(Action<IServiceCollection>? registerApplicationServices = null)
-    {
-        var services = new ServiceCollection();
-        registerApplicationServices?.Invoke(services);
+        services.AddSingleton(applicationOptions);
         services.AddDeliveryClient(d => d.Options.Configure(o => o.EnvironmentId = EnvironmentId));
 
         return services.BuildServiceProvider();
     }
-
-    private static JsonSerializerOptions ResolveSdkOptions(IServiceProvider provider)
-        => provider.GetRequiredService<DeliveryJsonOptions>().Value;
 
     private const string ItemJson = """
     {

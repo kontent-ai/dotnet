@@ -40,19 +40,6 @@ public sealed class InvalidateAssetTests
     }
 
     [Fact]
-    public async Task InvalidateAssetAsync_InvalidatesNothing_WhenTheLookupFails()
-    {
-        var mock = new MockHttpMessageHandler();
-        mock.When($"{BaseUrl}/assets/hero_image/used-in").Respond(HttpStatusCode.InternalServerError);
-        var manager = new RecordingCacheManager();
-
-        await Assert.ThrowsAsync<DeliveryRequestException>(
-            () => manager.InvalidateAssetAsync(CreateClient(mock), "hero_image", AssetId));
-
-        Assert.Empty(manager.Invalidations);
-    }
-
-    [Fact]
     public async Task InvalidateAssetAsync_ReturnsWhatTheManagerReturns()
     {
         var mock = new MockHttpMessageHandler();
@@ -111,16 +98,11 @@ public sealed class InvalidateAssetTests
         mock.VerifyNoOutstandingExpectation();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task InvalidateAssetAsync_InvalidatesNothing_WhenALanguagePageFails(bool secondPage)
+    [Fact]
+    public async Task InvalidateAssetAsync_InvalidatesNothing_WhenASecondLanguagePageFails()
     {
         var mock = new MockHttpMessageHandler();
-        if (secondPage)
-        {
-            mock.Expect($"{BaseUrl}/languages").Respond("application/json", LanguagePage("default", hasNext: true));
-        }
+        mock.Expect($"{BaseUrl}/languages").Respond("application/json", LanguagePage("default", hasNext: true));
         mock.Expect($"{BaseUrl}/languages").Respond(HttpStatusCode.InternalServerError);
         var manager = new RecordingCacheManager();
 

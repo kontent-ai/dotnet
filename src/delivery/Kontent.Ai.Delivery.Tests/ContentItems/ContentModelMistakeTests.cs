@@ -46,21 +46,6 @@ public class ContentModelMistakeTests
         AssertOneFailedOutcome();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FeedWalk_LogsTheFailureAsThePagesOneOutcome(bool dynamic)
-    {
-        RespondWithPage();
-        var client = CreateClient(inLinkedItem: true);
-
-        await Assert.ThrowsAsync<DeliveryRequestException>(() => dynamic
-            ? ReadFirstAsync(client.GetItemsFeed().EnumerateAsync())
-            : ReadFirstAsync(client.GetItemsFeed<PageModel>().EnumerateAsync()));
-
-        AssertOneFailedOutcome();
-    }
-
     // The response is a 200 without an API error code, so nothing makes this an expected miss: it is logged at Error.
     private void AssertOneFailedOutcome()
     {
@@ -78,7 +63,7 @@ public class ContentModelMistakeTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task FeedWalk_ThrowsADeliveryRequestExceptionWithTheCause(bool dynamic, bool inLinkedItem)
+    public async Task FeedWalk_ThrowsWithTheCauseAndLogsItAsThePagesOneOutcome(bool dynamic, bool inLinkedItem)
     {
         RespondWithPage();
         var client = CreateClient(inLinkedItem);
@@ -94,6 +79,7 @@ public class ContentModelMistakeTests
         Assert.Equal(HttpStatusCode.OK, exception.StatusCode);
         Assert.IsType<InvalidCastException>(exception.InnerException);
         Assert.Contains(NotMapped, exception.Message, StringComparison.Ordinal);
+        AssertOneFailedOutcome();
     }
 
     [Fact]

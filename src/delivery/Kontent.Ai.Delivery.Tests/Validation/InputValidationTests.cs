@@ -21,259 +21,50 @@ public sealed class InputValidationTests
         return services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
     }
 
-    #region GetItem Codename Validation
+    public static TheoryData<string, string, Action<IDeliveryClient, string?>> CodenameArguments => new()
+    {
+        { "GetItem<T>", "codename", (client, codename) => client.GetItem<IDynamicElements>(codename!) },
+        { "GetItem", "codename", (client, codename) => client.GetItem(codename!) },
+        { "GetType", "codename", (client, codename) => client.GetType(codename!) },
+        { "GetTaxonomy", "codename", (client, codename) => client.GetTaxonomy(codename!) },
+        { "GetContentElement, type", "contentTypeCodename", (client, codename) => client.GetContentElement(codename!, "title") },
+        { "GetContentElement, element", "contentElementCodename", (client, codename) => client.GetContentElement("article", codename!) },
+        { "GetItemUsedIn", "codename", (client, codename) => client.GetItemUsedIn(codename!) },
+        { "GetAssetUsedIn", "codename", (client, codename) => client.GetAssetUsedIn(codename!) },
+    };
 
-    [Fact]
-    public void GetItem_EmptyCodename_ThrowsArgumentException()
+    [Theory]
+    [MemberData(nameof(CodenameArguments))]
+    public void MissingCodename_ThrowsNamingTheParameter(string method, string parameter, Action<IDeliveryClient, string?> call)
     {
         var client = CreateClient();
 
-        var exception = Assert.Throws<ArgumentException>(() => client.GetItem<IDynamicElements>(string.Empty));
-        Assert.Equal("codename", exception.ParamName);
-        Assert.Contains("not valid", exception.Message);
+        Assert.All(new[] { null, string.Empty, " " }, codename =>
+        {
+            var exception = Assert.Throws<ArgumentException>(() => call(client, codename));
+            Assert.Equal(parameter, exception.ParamName);
+            Assert.True(exception.Message.Contains("not valid", StringComparison.Ordinal), $"{method}: {exception.Message}");
+        });
     }
 
-    [Fact]
-    public void GetItem_NullCodename_ThrowsArgumentException()
+    public static TheoryData<string, Func<IItemsFilterBuilder, IItemsFilterBuilder>> InvalidFilters => new()
     {
-        var client = CreateClient();
+        { "cannot be null or whitespace", f => f.Element(string.Empty).IsEqualTo("value") },
+        { "contains spaces", f => f.Element("invalid name").IsEqualTo("value") },
+        { "Array cannot be empty", f => f.Element("field").IsIn(Array.Empty<string>()) },
+        { "Array cannot be empty", f => f.Element("tags").ContainsAny(Array.Empty<string>()) },
+        { "Invalid range", f => f.Element("price").IsWithinRange(100.0, 50.0) },
+        { "Invalid date range", f => f.Element("publish_date").IsWithinRange(DateTime.UnixEpoch.AddDays(10), DateTime.UnixEpoch) },
+    };
 
-        var exception = Assert.Throws<ArgumentException>(() => client.GetItem<IDynamicElements>(null!));
-        Assert.Equal("codename", exception.ParamName);
-    }
-
-    [Fact]
-    public void GetItemDynamic_EmptyCodename_ThrowsArgumentException()
+    [Theory]
+    [MemberData(nameof(InvalidFilters))]
+    public void InvalidFilter_ThrowsWhenItIsAdded(string expectedMessage, Func<IItemsFilterBuilder, IItemsFilterBuilder> filter)
     {
-        var client = CreateClient();
+        var query = CreateClient().GetItems<IDynamicElements>();
 
-        var exception = Assert.Throws<ArgumentException>(() => client.GetItem(string.Empty));
-        Assert.Equal("codename", exception.ParamName);
-        Assert.Contains("not valid", exception.Message);
+        var exception = Assert.Throws<ArgumentException>(() => query.Where(filter));
+
+        Assert.Contains(expectedMessage, exception.Message);
     }
-
-    [Fact]
-    public void GetItemDynamic_NullCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetItem(null!));
-        Assert.Equal("codename", exception.ParamName);
-    }
-
-    #endregion
-
-    #region GetType Codename Validation
-
-    [Fact]
-    public void GetType_EmptyCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetType(string.Empty));
-        Assert.Equal("codename", exception.ParamName);
-        Assert.Contains("not valid", exception.Message);
-    }
-
-    [Fact]
-    public void GetType_NullCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetType(null!));
-        Assert.Equal("codename", exception.ParamName);
-    }
-
-    #endregion
-
-    #region GetTaxonomy Codename Validation
-
-    [Fact]
-    public void GetTaxonomy_EmptyCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetTaxonomy(string.Empty));
-        Assert.Equal("codename", exception.ParamName);
-        Assert.Contains("not valid", exception.Message);
-    }
-
-    [Fact]
-    public void GetTaxonomy_NullCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetTaxonomy(null!));
-        Assert.Equal("codename", exception.ParamName);
-    }
-
-    #endregion
-
-    #region GetContentElement Codename Validation
-
-    [Fact]
-    public void GetContentElement_EmptyContentTypeCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetContentElement(string.Empty, "title"));
-        Assert.Equal("contentTypeCodename", exception.ParamName);
-        Assert.Contains("not valid", exception.Message);
-    }
-
-    [Fact]
-    public void GetContentElement_EmptyElementCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetContentElement("article", string.Empty));
-        Assert.Equal("contentElementCodename", exception.ParamName);
-        Assert.Contains("not valid", exception.Message);
-    }
-
-    [Fact]
-    public void GetContentElement_NullContentTypeCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetContentElement(null!, "title"));
-        Assert.Equal("contentTypeCodename", exception.ParamName);
-    }
-
-    [Fact]
-    public void GetContentElement_NullElementCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetContentElement("article", null!));
-        Assert.Equal("contentElementCodename", exception.ParamName);
-    }
-
-    #endregion
-
-    #region GetItemUsedIn Codename Validation
-
-    [Fact]
-    public void GetItemUsedIn_EmptyCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetItemUsedIn(string.Empty));
-        Assert.Equal("codename", exception.ParamName);
-        Assert.Contains("not valid", exception.Message);
-    }
-
-    [Fact]
-    public void GetItemUsedIn_NullCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetItemUsedIn(null!));
-        Assert.Equal("codename", exception.ParamName);
-    }
-
-    #endregion
-
-    #region GetAssetUsedIn Codename Validation
-
-    [Fact]
-    public void GetAssetUsedIn_EmptyCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetAssetUsedIn(string.Empty));
-        Assert.Equal("codename", exception.ParamName);
-        Assert.Contains("not valid", exception.Message);
-    }
-
-    [Fact]
-    public void GetAssetUsedIn_NullCodename_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() => client.GetAssetUsedIn(null!));
-        Assert.Equal("codename", exception.ParamName);
-    }
-
-    #endregion
-
-    #region Filter Validation
-
-    [Fact]
-    public void Filter_EmptyPropertyName_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() =>
-            client.GetItems<IDynamicElements>()
-                .Where(f => f.Element(string.Empty).IsEqualTo("value")));
-
-        Assert.Contains("cannot be null or whitespace", exception.Message);
-    }
-
-    [Fact]
-    public void Filter_PropertyNameWithSpaces_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() =>
-            client.GetItems<IDynamicElements>()
-                .Where(f => f.Element("invalid name").IsEqualTo("value")));
-
-        Assert.Contains("contains spaces", exception.Message);
-    }
-
-    [Fact]
-    public void Filter_IsInWithEmptyArray_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-        var emptyArray = Array.Empty<string>();
-
-        var exception = Assert.Throws<ArgumentException>(() =>
-            client.GetItems<IDynamicElements>()
-                .Where(f => f.Element("field").IsIn(emptyArray)));
-
-        Assert.Contains("cannot be empty", exception.Message);
-    }
-
-    [Fact]
-    public void Filter_ContainsAnyWithEmptyArray_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-        var emptyArray = Array.Empty<string>();
-
-        var exception = Assert.Throws<ArgumentException>(() =>
-            client.GetItems<IDynamicElements>()
-                .Where(f => f.Element("tags").ContainsAny(emptyArray)));
-
-        Assert.Contains("cannot be empty", exception.Message);
-    }
-
-    [Fact]
-    public void Filter_RangeWithInvalidBounds_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-
-        var exception = Assert.Throws<ArgumentException>(() =>
-            client.GetItems<IDynamicElements>()
-                .Where(f => f.Element("price").IsWithinRange(100.0, 50.0)));
-
-        Assert.Contains("Invalid range", exception.Message);
-    }
-
-    [Fact]
-    public void Filter_DateRangeWithInvalidBounds_ThrowsArgumentException()
-    {
-        var client = CreateClient();
-        var laterDate = DateTime.UtcNow;
-        var earlierDate = laterDate.AddDays(-10);
-
-        var exception = Assert.Throws<ArgumentException>(() =>
-            client.GetItems<IDynamicElements>()
-                .Where(f => f.Element("publish_date").IsWithinRange(laterDate, earlierDate)));
-
-        Assert.Contains("Invalid date range", exception.Message);
-    }
-
-    #endregion
 }

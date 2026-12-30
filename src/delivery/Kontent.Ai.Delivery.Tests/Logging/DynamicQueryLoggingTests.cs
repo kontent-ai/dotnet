@@ -12,355 +12,65 @@ public class DynamicQueryLoggingTests
 {
     private const string ElapsedTime = @" in \d+ms ";
 
-    [Fact]
-    public async Task DynamicGetItem_Success_EmitsCompletedLog()
+    private static readonly Dictionary<string, (string Path, string Fixture, Func<IDeliveryClient, Task> ExecuteAsync)> Queries = new()
     {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var itemCodename = "coffee_beverages_explained";
-        var mockHttp = new MockHttpMessageHandler();
+        ["Item"] = ("items/article", "coffee_beverages_explained.json", c => c.GetItem("article").ExecuteAsync()),
+        ["Items"] = ("items", "items.json", c => c.GetItems().ExecuteAsync()),
+        ["ItemsFeed"] = ("items-feed", "articles_feed.json", c => c.GetItemsFeed().ExecuteAsync()),
+        ["ItemUsedIn"] = ("items/article/used-in", "used_in.json", c => c.GetItemUsedIn("article").ExecuteAsync()),
+        ["AssetUsedIn"] = ("assets/image/used-in", "used_in.json", c => c.GetAssetUsedIn("image").ExecuteAsync()),
+        ["Type"] = ("types/article", "article.json", c => c.GetType("article").ExecuteAsync()),
+        ["Types"] = ("types", "types_accessory.json", c => c.GetTypes().ExecuteAsync()),
+        ["TypeElement"] = ("types/article/elements/title", "", c => c.GetContentElement("article", "title").ExecuteAsync()),
+        ["Taxonomy"] = ("taxonomies/personas", "taxonomies_personas.json", c => c.GetTaxonomy("personas").ExecuteAsync()),
+        ["Taxonomies"] = ("taxonomies", "taxonomies_multiple.json", c => c.GetTaxonomies().ExecuteAsync()),
+        ["Languages"] = ("languages", "languages.json", c => c.GetLanguages().ExecuteAsync()),
+    };
 
-        mockHttp.When($"{baseUrl}/items/{itemCodename}")
-            .Respond("application/json", await LoadFixtureAsync($"{itemCodename}.json"));
+    public static TheoryData<string> QueryNames => [.. Queries.Keys];
 
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
+    [Theory]
+    [MemberData(nameof(QueryNames))]
+    public async Task Success_LogsCompletion_AndStaleContentOnlyWhenReported(string query)
+    {
+        var fresh = await RunAsync(stale: false);
+        AssertLog(fresh, LogEventIds.QueryCompleted, $"Completed {query} query");
+        Assert.DoesNotContain(fresh, e => e.EventId == LogEventIds.QueryStaleContent);
 
-        var result = await client.GetItem(itemCodename).ExecuteAsync();
+        var stale = await RunAsync(stale: true);
+        AssertLog(stale, LogEventIds.QueryCompleted, $"Completed {query} query");
+        AssertLog(stale, LogEventIds.QueryStaleContent, "stale content");
 
-        Assert.True(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Item query");
+        async Task<IReadOnlyCollection<LogEntry>> RunAsync(bool stale)
+        {
+            var (path, fixture, executeAsync) = Queries[query];
+            var env = Guid.NewGuid().ToString();
+            var headers = stale ? new[] { new KeyValuePair<string, string>("X-Stale-Content", "1") } : [];
+            var body = fixture.Length > 0 ? await LoadFixtureAsync(fixture) : """{"type":"text","name":"Title","codename":"title"}""";
+            var mockHttp = new MockHttpMessageHandler();
+            mockHttp.When($"https://deliver.kontent.ai/{env}/{path}").Respond(headers, "application/json", body);
+            var loggerProvider = new CollectingLoggerProvider();
+
+            await executeAsync(CreateClient(env, mockHttp, loggerProvider));
+
+            return loggerProvider.Entries;
+        }
     }
 
-    [Fact]
-    public async Task DynamicGetItem_Failure_EmitsFailedLog()
+    [Theory]
+    [MemberData(nameof(QueryNames))]
+    public async Task Failure_IsLoggedOnceAtError(string query)
     {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var itemCodename = "missing_item";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/items/{itemCodename}")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":100}""");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetItem(itemCodename).ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query Item failed");
-        Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
-    }
-
-    [Fact]
-    public async Task DynamicGetItems_Success_EmitsCompletedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/items")
-            .Respond("application/json", await LoadFixtureAsync("items.json"));
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetItems().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Items query");
-    }
-
-    [Fact]
-    public async Task DynamicGetItems_Failure_EmitsFailedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/items")
-            .Respond(HttpStatusCode.InternalServerError, "text/plain", "Server error");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetItems().ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Items failed");
-    }
-
-    [Fact]
-    public async Task GetType_Failure_EmitsFailedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/types/missing_type")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req"}""");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetType("missing_type").ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Type failed");
-    }
-
-    [Fact]
-    public async Task GetTypes_Failure_EmitsFailedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/types")
-            .Respond(HttpStatusCode.InternalServerError, "text/plain", "Server error");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetTypes().ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Types failed");
-    }
-
-    [Fact]
-    public async Task GetTaxonomy_Failure_EmitsFailedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/taxonomies/missing_taxonomy")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req"}""");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetTaxonomy("missing_taxonomy").ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Taxonomy failed");
-    }
-
-    [Fact]
-    public async Task GetTaxonomies_Failure_EmitsFailedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/taxonomies")
-            .Respond(HttpStatusCode.InternalServerError, "text/plain", "Server error");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetTaxonomies().ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryFailed, "Query Taxonomies failed");
-    }
-
-    [Fact]
-    public async Task GetLanguages_Success_EmitsCompletedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/languages")
-            .Respond("application/json", await LoadFixtureAsync("languages.json"));
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetLanguages().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed Languages query");
-    }
-
-    [Fact]
-    public async Task GetLanguages_Failure_EmitsFailedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/languages")
-            .Respond(HttpStatusCode.InternalServerError, "text/plain", "Server error");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetLanguages().ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Languages failed");
-    }
-
-    [Fact]
-    public async Task GetContentElement_Success_EmitsCompletedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/types/article/elements/title")
-            .Respond("application/json", "{\"type\":\"text\",\"name\":\"Title\",\"codename\":\"title\"}");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetContentElement("article", "title").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryCompleted, "Completed TypeElement query");
-    }
-
-    [Fact]
-    public async Task GetContentElement_Failure_EmitsFailedLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/types/article/elements/title")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":102}""");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetContentElement("article", "title").ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query TypeElement failed");
-        Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
-    }
-
-    [Fact]
-    public async Task GetType_StaleContent_EmitsStaleContentLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var headers = new[] { new KeyValuePair<string, string>("X-Stale-Content", "1") };
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/types/article")
-            .Respond(headers, "application/json", await LoadFixtureAsync("article.json"));
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetType("article").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.True(result.HasStaleContent);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStaleContent, "stale content");
-    }
-
-    [Fact]
-    public async Task GetTypes_StaleContent_EmitsStaleContentLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var headers = new[] { new KeyValuePair<string, string>("X-Stale-Content", "1") };
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/types")
-            .Respond(headers, "application/json", await LoadFixtureAsync("types_accessory.json"));
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetTypes().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.True(result.HasStaleContent);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStaleContent, "stale content");
-    }
-
-    [Fact]
-    public async Task GetLanguages_StaleContent_EmitsStaleContentLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var headers = new[] { new KeyValuePair<string, string>("X-Stale-Content", "1") };
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/languages")
-            .Respond(headers, "application/json", await LoadFixtureAsync("languages.json"));
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetLanguages().ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.True(result.HasStaleContent);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStaleContent, "stale content");
-    }
-
-    [Fact]
-    public async Task GetContentElement_StaleContent_EmitsStaleContentLog()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var headers = new[] { new KeyValuePair<string, string>("X-Stale-Content", "1") };
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{baseUrl}/types/article/elements/title")
-            .Respond(headers, "application/json", "{\"type\":\"text\",\"name\":\"Title\",\"codename\":\"title\"}");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetContentElement("article", "title").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-        Assert.True(result.HasStaleContent);
-        AssertLog(loggerProvider.Entries, LogEventIds.QueryStaleContent, "stale content");
-    }
-
-    [Fact]
-    public async Task Feed_ExecuteAsync_Failure_LogsTheQueryFailedFamilyLikeEveryOtherQuery()
-    {
+        var (path, _, executeAsync) = Queries[query];
         var env = Guid.NewGuid().ToString();
         var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items-feed")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":105}""");
-
+        mockHttp.When($"https://deliver.kontent.ai/{env}/{path}")
+            .Respond(HttpStatusCode.BadRequest, "application/json", """{"message":"Failed","request_id":"req"}""");
         var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
 
-        var result = await client.GetItemsFeed().ExecuteAsync();
+        await executeAsync(CreateClient(env, mockHttp, loggerProvider));
 
-        Assert.False(result.IsSuccess);
-        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query ItemsFeed failed");
-    }
-
-    [Fact]
-    public async Task UsedIn_ExecuteAsync_Failure_LogsTheQueryFailedFamilyLikeEveryOtherQuery()
-    {
-        var env = Guid.NewGuid().ToString();
-        var mockHttp = new MockHttpMessageHandler();
-        mockHttp.When($"https://deliver.kontent.ai/{env}/items/article/used-in")
-            .Respond(HttpStatusCode.NotFound, "application/json", """{"message":"Not found","request_id":"req","error_code":100}""");
-
-        var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
-
-        var result = await client.GetItemUsedIn("article").ExecuteAsync();
-
-        Assert.False(result.IsSuccess);
-        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Information, "Query ItemUsedIn failed");
-        Assert.DoesNotContain(loggerProvider.Entries, e => e.Level >= LogLevel.Error);
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, $"Query {query} failed");
     }
 
     [Fact]
@@ -467,6 +177,7 @@ public class DynamicQueryLoggingTests
 
         Assert.Equal(errorCode, result.Error?.ErrorCode);
         AssertOnlyOutcome(loggerProvider.Entries, expectedLevel, "Query Item failed");
+        Assert.DoesNotContain(loggerProvider.Entries, e => e.Level > expectedLevel);
     }
 
     [Theory]
@@ -507,7 +218,6 @@ public class DynamicQueryLoggingTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.InternalServerError)]
     public async Task GenuineFailure_IsLoggedAtErrorOnce(HttpStatusCode statusCode)
@@ -518,25 +228,10 @@ public class DynamicQueryLoggingTests
             .Respond(statusCode, "application/json", """{"message":"Failed","request_id":"req"}""");
 
         var loggerProvider = new CollectingLoggerProvider();
-        var client = CreateClient(env, mockHttp, loggerProvider);
 
-        await client.GetItem("article").ExecuteAsync();
-        await client.GetItemsFeed().ExecuteAsync();
-        await client.GetItemUsedIn("article").ExecuteAsync();
+        await CreateClient(env, mockHttp, loggerProvider).GetItem("article").ExecuteAsync();
 
-        Assert.Collection(
-            loggerProvider.Entries.Where(e => e.EventId is LogEventIds.QueryFailed or LogEventIds.QueryCompleted),
-            e => AssertFailure(e, "Query Item failed"),
-            e => AssertFailure(e, "Query ItemsFeed failed"),
-            e => AssertFailure(e, "Query ItemUsedIn failed"));
-
-        static void AssertFailure(LogEntry entry, string messageFragment)
-        {
-            Assert.Equal(LogEventIds.QueryFailed, entry.EventId);
-            Assert.Equal(LogLevel.Error, entry.Level);
-            Assert.Contains(messageFragment, entry.Message, StringComparison.Ordinal);
-            Assert.Matches(ElapsedTime, entry.Message);
-        }
+        AssertOnlyOutcome(loggerProvider.Entries, LogLevel.Error, "Query Item failed");
     }
 
     private static HttpResponseMessage CreateFeedResponse(IReadOnlyList<string> codenames, string? continuationToken)

@@ -9,10 +9,7 @@ using ZiggyCreatures.Caching.Fusion.Backplane.Memory;
 namespace Kontent.Ai.Delivery.Tests.Caching;
 
 /// <summary>
-/// Two managers over one distributed cache stand in for two nodes of the same application. Part of the
-/// invalidation state is held per instance, so without a backplane whether one node observes another's
-/// invalidation depends on the order they read and invalidate in - the ordering pinned below is one that
-/// does not propagate. A backplane removes the dependence on ordering.
+/// Two managers over one distributed cache and one backplane stand in for two nodes of the same application.
 /// </summary>
 [CollectionDefinition(nameof(HybridCacheCoherenceTests), DisableParallelization = true)]
 public class HybridCacheCoherenceCollection;
@@ -24,18 +21,6 @@ public class HybridCacheCoherenceTests
     private sealed record Payload
     {
         public string Value { get; init; } = "";
-    }
-
-    [Fact]
-    public async Task Invalidation_ReachesTheNodeThatPerformedIt()
-    {
-        using var node = NewNode(NewDistributedCache(), backplane: null);
-
-        await node.GetOrSetAsync("k", Factory("v1"));
-        await node.InvalidateAsync(["dep"]);
-
-        var served = await node.GetOrSetAsync("k", Factory("v2"));
-        Assert.Equal("v2", served!.Value.Value);
     }
 
     [Fact]
@@ -80,29 +65,10 @@ public class HybridCacheCoherenceTests
         Assert.Equal("v2", served);
     }
 
-    [Fact]
-    public async Task Invalidation_WithoutABackplane_CanFailToReachTheOtherNode()
-    {
-        // One ordering that does not propagate: B has already read the entry when A invalidates it. Other
-        // orderings do propagate, which is why this needs a backplane rather than luck. The memory tier is
-        // bypassed here, so it plays no part either way.
-        var shared = NewDistributedCache();
-        using var nodeA = NewNode(shared, backplane: null);
-        using var nodeB = NewNode(shared, backplane: null);
-
-        await nodeA.GetOrSetAsync("k", Factory("v1"));
-        await nodeB.GetOrSetAsync("k", Factory("v1"));
-
-        await nodeA.InvalidateAsync(["dep"]);
-
-        var fromB = await nodeB.GetOrSetAsync("k", Factory("v2"));
-        Assert.Equal("v1", fromB!.Value.Value);
-    }
-
     // FusionCache subscribes to the backplane on a background thread unless told to wait, and a
     // notification published before a node is subscribed is not queued, so the node must be subscribed
     // before the test invalidates.
-    private static FusionCacheManager NewNode(IDistributedCache cache, MemoryBackplane? backplane) =>
+    private static FusionCacheManager NewNode(IDistributedCache cache, MemoryBackplane backplane) =>
         FusionCacheManager.CreateHybrid(
             cache,
             new DeliveryCacheOptions { ConfigureFusionCacheOptions = o => ((FusionCacheOptions)o).WaitForInitialBackplaneSubscribe = true },

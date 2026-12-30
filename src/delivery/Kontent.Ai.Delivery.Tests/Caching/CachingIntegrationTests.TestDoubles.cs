@@ -75,70 +75,52 @@ public partial class CachingIntegrationTests
         }
     }
 
-    private sealed class DelayedJsonResponseHandler(string jsonResponse, TimeSpan delay) : HttpMessageHandler
+    /// <summary>The outcome of one query, whatever its response type.</summary>
+    private sealed record Read(bool IsCacheHit, ResponseSource Source, bool HasHeaders, string Content, string Dependencies);
+
+    /// <summary>Serves every endpoint the cached queries use from the fixtures.</summary>
+    private sealed class FixtureOrigin : HttpMessageHandler
     {
-        private readonly string _jsonResponse = jsonResponse;
-        private readonly TimeSpan _delay = delay;
-        private readonly TaskCompletionSource<bool> _firstRequestStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _firstRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _requestCount;
 
-        public int RequestCount => Volatile.Read(ref _requestCount);
-        public Task WaitForFirstRequestAsync() => _firstRequestStarted.Task;
+        /// <summary>No request is answered before this completes.</summary>
+        public Task Answer { get; set; } = Task.CompletedTask;
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var requestNumber = Interlocked.Increment(ref _requestCount);
-            if (requestNumber == 1)
-            {
-                _firstRequestStarted.TrySetResult(true);
-            }
-
-            if (_delay > TimeSpan.Zero)
-            {
-                using var timer = new PeriodicTimer(_delay);
-                await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(_jsonResponse, Encoding.UTF8, "application/json")
-            };
-        }
-    }
-
-    private sealed class PrimedSuccessThenErrorHandler(
-        string successJson,
-        string errorJson,
-        TimeSpan failureDelay = default) : HttpMessageHandler
-    {
-        private readonly string _successJson = successJson;
-        private readonly string _errorJson = errorJson;
-        private readonly TimeSpan _failureDelay = failureDelay;
-        private int _requestCount;
+        public HttpStatusCode? Failure { get; set; }
 
         public int RequestCount => Volatile.Read(ref _requestCount);
 
+        public bool WaitRequested { get; private set; }
+
+        public Task FirstRequest => _firstRequest.Task;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var requestNumber = Interlocked.Increment(ref _requestCount);
-            if (requestNumber == 1)
-            {
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(_successJson, Encoding.UTF8, "application/json")
-                };
-            }
+            Interlocked.Increment(ref _requestCount);
+            WaitRequested = request.Headers.Contains("X-KC-Wait-For-Loading-New-Content");
+            _firstRequest.TrySetResult();
+            await Answer.WaitAsync(cancellationToken);
 
-            if (_failureDelay > TimeSpan.Zero)
+            var path = string.Concat(request.RequestUri!.Segments[2..]);
+            var body = Failure is null
+                ? await ReadFixtureAsync($"DeliveryClient/{FixtureOf(path)}.json")
+                : """{"message":"Server error","error_code":500}""";
+            return new HttpResponseMessage(Failure ?? HttpStatusCode.OK)
             {
-                using var timer = new PeriodicTimer(_failureDelay);
-                await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.InternalServerError)
-            {
-                Content = new StringContent(_errorJson, Encoding.UTF8, "application/json")
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
         }
+
+        private static string FixtureOf(string path) => path switch
+        {
+            $"items/{ItemCodename}" => ItemCodename,
+            "items" => "articles",
+            "types/article" => "article",
+            "types" => "types_accessory",
+            "taxonomies/personas" => "taxonomies_personas",
+            "taxonomies" => "taxonomies_multiple",
+            _ => throw new ArgumentOutOfRangeException(nameof(path), path, "No fixture for this path."),
+        };
     }
 }

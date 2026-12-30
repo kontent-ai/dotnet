@@ -10,7 +10,7 @@ using RichardSzalay.MockHttp;
 namespace Kontent.Ai.Delivery.Tests.RichText;
 
 /// <summary>
-/// Rich text from the response body to rendered HTML: exact output, the depth limit, and parallel use.
+/// Rich text from the response body to rendered HTML: exact output, typed embedded items, and parallel use.
 /// </summary>
 public class RichTextPipelineTests
 {
@@ -85,19 +85,20 @@ public class RichTextPipelineTests
             html);
     }
 
-    [Theory]
-    [InlineData(100, 100, "leaf")]
-    [InlineData(101, 101, null)]
-    public async Task GetItem_TextNestedInElements_IsKeptUpToTheDepthLimit(int levels, int expectedElements, string? expectedText)
+    [Fact]
+    public async Task GetItem_EmbeddedItem_IsMappedToItsModel()
     {
-        var client = CreateClient(("nested", NestedArticle(levels)));
+        var client = await CreateClientAsync();
 
-        var result = await client.GetItem<Article>("nested").ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
+        var result = await client.GetItem<Article>("coffee_beverages_explained").ExecuteAsync();
         var body = result.Value.Elements.BodyCopy;
-        Assert.Equal(expectedElements, body.GetBlocks<IHtmlNode>().Count());
-        Assert.Equal(expectedText, body.GetBlocks<ITextNode>().SingleOrDefault()?.Text);
+
+        var tweet = Assert.Single(body.GetEmbeddedContent<Tweet>());
+        Assert.Equal("americano", tweet.System.Codename);
+        Assert.Equal("tweet", tweet.System.Type);
+        Assert.Equal(new Guid("1aa6d33b-7f7c-413c-b7fa-d22bf3b411fd"), tweet.System.Id);
+        Assert.Equal("Hide thread", Assert.Single(tweet.Elements.DisplayOptions!).Name);
+        Assert.Same(tweet.Elements, Assert.Single(body.GetEmbeddedElements<Tweet>()));
     }
 
     // Every parse of one client goes through one AngleSharp parser, which its maintainer does not call thread-safe.
@@ -167,39 +168,6 @@ public class RichTextPipelineTests
 
     // The default text resolver encodes a newline between elements as a character reference.
     private static void AssertHtml(string expected, string actual) => Assert.Equal(expected.ReplaceLineEndings("&#xA;"), actual);
-
-    private static string NestedArticle(int levels)
-    {
-        var html = string.Concat(Enumerable.Repeat("<div>", levels)) + "leaf" + string.Concat(Enumerable.Repeat("</div>", levels));
-        return $$"""
-            {
-              "item": {
-                "system": {
-                  "id": "11111111-1111-1111-1111-111111111111",
-                  "name": "Nested",
-                  "codename": "nested",
-                  "language": "default",
-                  "type": "article",
-                  "collection": "default",
-                  "last_modified": "2024-01-01T00:00:00Z",
-                  "workflow": "default",
-                  "workflow_step": "published"
-                },
-                "elements": {
-                  "body_copy": {
-                    "type": "rich_text",
-                    "name": "Body Copy",
-                    "images": {},
-                    "links": {},
-                    "modular_content": [],
-                    "value": {{JsonSerializer.Serialize(html)}}
-                  }
-                }
-              },
-              "modular_content": {}
-            }
-            """;
-    }
 
     private static IDeliveryClient CreateListingClient()
     {

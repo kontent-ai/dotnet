@@ -33,8 +33,12 @@ public sealed class TypedQueryValidationTests
         Assert.Equal(0, mock.GetMatchCount(request));
     }
 
-    [Fact]
-    public async Task Feed_UnresolvedModel_RejectsFirstPageAndResumptionWithoutHttp()
+    [Theory]
+    [InlineData("first page")]
+    [InlineData("resumed page")]
+    [InlineData("items")]
+    [InlineData("pages")]
+    public async Task Feed_UnresolvedModel_IsRejectedWithoutHttp(string readAs)
     {
         var env = Guid.NewGuid().ToString();
         var mock = new MockHttpMessageHandler();
@@ -46,37 +50,13 @@ public sealed class TypedQueryValidationTests
         using var provider = services.BuildServiceProvider();
         var query = provider.GetRequiredService<IDeliveryClient>().GetItemsFeed<UnmappedArticle>();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => query.ExecuteAsync());
-        await Assert.ThrowsAsync<InvalidOperationException>(() => query.ExecuteAsync("resume"));
-
-        Assert.Equal(0, mock.GetMatchCount(request));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FeedEnumeration_UnresolvedModel_RejectsFirstPageWithoutHttp(bool asPages)
-    {
-        var env = Guid.NewGuid().ToString();
-        var mock = new MockHttpMessageHandler();
-        var request = mock.When($"https://deliver.kontent.ai/{env}/items-feed")
-            .Respond("application/json", await ReadArticlePageAsync());
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, delivery =>
-            delivery.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock));
-        using var provider = services.BuildServiceProvider();
-        var enumeration = provider.GetRequiredService<IDeliveryClient>().GetItemsFeed<UnmappedArticle>().EnumerateAsync();
-
-        if (asPages)
+        await Assert.ThrowsAsync<InvalidOperationException>(() => readAs switch
         {
-            await using var iterator = enumeration.AsPages().GetAsyncEnumerator();
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await iterator.MoveNextAsync());
-        }
-        else
-        {
-            await using var iterator = enumeration.GetAsyncEnumerator();
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await iterator.MoveNextAsync());
-        }
+            "first page" => query.ExecuteAsync(),
+            "resumed page" => query.ExecuteAsync("resume"),
+            "items" => ReadFirstAsync(query.EnumerateAsync()),
+            _ => ReadFirstAsync(query.EnumerateAsync().AsPages()),
+        });
 
         Assert.Equal(0, mock.GetMatchCount(request));
     }
@@ -101,6 +81,12 @@ public sealed class TypedQueryValidationTests
         Assert.True(first.IsSuccess);
         Assert.True((await first.Value.FetchNextPageAsync())!.IsSuccess);
         mock.VerifyNoOutstandingExpectation();
+    }
+
+    private static async Task ReadFirstAsync<T>(IAsyncEnumerable<T> sequence)
+    {
+        await using var iterator = sequence.GetAsyncEnumerator();
+        await iterator.MoveNextAsync();
     }
 
     private static async Task<string> ReadArticlePageAsync(int skip = 0, bool hasNext = false)

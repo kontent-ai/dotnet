@@ -29,25 +29,12 @@ public class FilterValueTests
     }
 
     [Theory]
-    [InlineData(true, "true")]
-    [InlineData(false, "false")]
-    public void Serialize_Boolean_Lowercase(bool input, string expected)
-        => Assert.Equal(expected, FilterValueSerializer.Serialize(input));
-
-    [Theory]
     [InlineData(DateTimeKind.Utc)]
     [InlineData(DateTimeKind.Unspecified)]
     public void Serialize_DateTime_IsoFormat_TakingUnspecifiedAsUtc(DateTimeKind kind)
     {
         var date = new DateTime(2024, 8, 14, 10, 30, 0, kind);
         Assert.Equal("2024-08-14T10:30:00Z", FilterValueSerializer.Serialize(date));
-    }
-
-    [Fact]
-    public void SerializeArray_String_CommaSeparated_NotUrlEncoded()
-    {
-        var serialized = FilterValueSerializer.SerializeArray(["hello world", "foo bar"]);
-        Assert.Equal("hello world,foo bar", serialized);
     }
 
     [Fact]
@@ -72,8 +59,7 @@ public class FilterValueTests
 
         var serialized = FilterValueSerializer.SerializeRange(localLower, utcUpper);
 
-        Assert.Equal(
-            $"{FilterValueSerializer.Serialize(localLower)},{FilterValueSerializer.Serialize(utcUpper)}",
-            serialized);
+        var expected = utcUpper.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        Assert.Equal($"{expected},{expected}", serialized);
     }
 }

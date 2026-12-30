@@ -196,6 +196,11 @@ public class CacheManagerTests
         Assert.False(await IsFactoryCalledAsync(unprefixed, "key"));
         Assert.True(await IsFactoryCalledAsync(a, "key"));
         Assert.False(await IsFactoryCalledAsync(b, "key"));
+
+        Assert.True(await b.PurgeAsync());
+
+        Assert.False(await IsFactoryCalledAsync(unprefixed, "key"));
+        Assert.True(await IsFactoryCalledAsync(b, "key"));
     }
 
     [Theory]
@@ -244,6 +249,28 @@ public class CacheManagerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task NullAfterInvalidation_DropsTheStaleEntry(bool hybrid)
+    {
+        // The webhook case: invalidation expires the entry rather than removing it, so a stale copy is there to
+        // serve. The origin's answer supersedes it, in every tier: the second manager has only the shared one.
+        var options = new DeliveryCacheOptions { IsFailSafeEnabled = true, FailSafeThrottleDuration = TimeSpan.Zero };
+        using var manager = Create(hybrid, options);
+        await PopulateCache(manager, "key", new TestCacheValue(), ["dep"]);
+        await manager.InvalidateAsync(["dep"]);
+
+        Assert.Null(await manager.GetOrSetAsync<TestCacheValue>("key", _ => Task.FromResult<CacheEntry<TestCacheValue>?>(null)));
+
+        using var freshManager = Create(hybrid, options);
+        foreach (var reader in new[] { manager, freshManager })
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                reader.GetOrSetAsync<TestCacheValue>("key", _ => throw new InvalidOperationException("Simulated API failure")));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task CanceledToken_Throws(bool hybrid)
     {
         using var manager = Create(hybrid);
@@ -252,6 +279,7 @@ public class CacheManagerTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             manager.GetOrSetAsync("key", _ => Task.FromResult<CacheEntry<string>?>(new("value", [])), cancellationToken: canceled));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.InvalidateAsync(["dep"], canceled));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.PurgeAsync(cancellationToken: canceled));
     }
 
     [Theory]
@@ -267,5 +295,7 @@ public class CacheManagerTests
 
         var exception = await Assert.ThrowsAsync<ObjectDisposedException>(() => IsFactoryCalledAsync(manager, "key"));
         Assert.Equal(typeof(FusionCacheManager).FullName, exception.ObjectName);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => manager.InvalidateAsync(["dep"]));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => manager.PurgeAsync());
     }
 }
