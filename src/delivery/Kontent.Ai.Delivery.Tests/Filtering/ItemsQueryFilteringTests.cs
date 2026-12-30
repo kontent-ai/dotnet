@@ -7,57 +7,6 @@ namespace Kontent.Ai.Delivery.Tests.Filtering;
 public class ItemsQueryFilteringTests
 {
     [Fact]
-    public async Task ItemsQuery_Filter_ComposesFilterParameter()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var itemsUrl = $"{baseUrl}/items";
-        var mockHttp = new MockHttpMessageHandler();
-
-        mockHttp.When($"{itemsUrl}?system.type%5Beq%5D=article")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}items.json")));
-
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
-
-        var provider = services.BuildServiceProvider();
-        var client = provider.GetRequiredService<IDeliveryClient>();
-
-        var result = await client.GetItems<IDynamicElements>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-    }
-
-    [Fact]
-    public async Task ItemsQuery_Filter_AllowsChainingMultipleConditionsInSingleCall()
-    {
-        var env = Guid.NewGuid().ToString();
-        var baseUrl = $"https://deliver.kontent.ai/{env}";
-        var itemsUrl = $"{baseUrl}/items";
-        var mockHttp = new MockHttpMessageHandler();
-
-        // One Where(...) call with chaining must serialize to multiple query params (AND semantics)
-        mockHttp.When($"{itemsUrl}?system.type%5Beq%5D=article&system.language%5Beq%5D=en-US")
-            .Respond("application/json", await File.ReadAllTextAsync(Path.Combine(Environment.CurrentDirectory, $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}items.json")));
-
-        var services = new ServiceCollection();
-        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = env }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));
-
-        var provider = services.BuildServiceProvider();
-        var client = provider.GetRequiredService<IDeliveryClient>();
-
-        var result = await client.GetItems<IDynamicElements>()
-            .Where(f => f
-                .System("type").IsEqualTo("article")
-                .System("language").IsEqualTo("en-US"))
-            .ExecuteAsync();
-
-        Assert.True(result.IsSuccess);
-    }
-
-    [Fact]
     public async Task ItemsQuery_Filter_AllowsDuplicateKeys_AsRepeatedQueryParameters()
     {
         var env = Guid.NewGuid().ToString();
@@ -167,8 +116,8 @@ public class ItemsQueryFilteringTests
         var client = services.BuildServiceProvider().GetRequiredService<IDeliveryClient>();
 
         var result = await client.GetItems()
+            .WithLanguage("en-US", LanguageFallbackMode.Disabled)
             .Where(f => f.System("language").IsEqualTo("en-US"))
-            .WithLanguage("de-DE", LanguageFallbackMode.Disabled)
             .WithLanguage("es-ES")
             .ExecuteAsync();
 

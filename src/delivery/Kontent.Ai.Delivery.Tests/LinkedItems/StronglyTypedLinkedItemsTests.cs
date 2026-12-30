@@ -11,126 +11,18 @@ public class StronglyTypedLinkedItemsTests
     private const string FixturesPath = "Fixtures/ContentLinkResolver";
 
     [Fact]
-    public async Task LinkedItems_WithRuntimeTyping_HydratesStronglyTypedContent()
+    public async Task LinkedItems_AreHydratedAsTheirModels_InOrder()
     {
-        // Arrange
         var client = await CreateDeliveryClientAsync("on_roasts.json");
 
-        // Act
         var response = await client.GetItem<Article>("on_roasts").ExecuteAsync();
 
-        // Assert
-        Assert.NotNull(response.Value);
-        Assert.NotNull(response.Value.Elements.RelatedArticles);
-
-        var relatedArticles = response.Value.Elements.RelatedArticles.ToList();
-        Assert.Equal(2, relatedArticles.Count);
-
-        // Verify runtime typing - each item should be IEmbeddedContent
-        foreach (var article in relatedArticles)
-        {
-            Assert.NotNull(article);
-            Assert.IsType<IEmbeddedContent>(article, exactMatch: false);
-            Assert.Equal("article", article.System.Type);
-            Assert.NotEmpty(article.System.Codename);
-        }
-    }
-
-    [Fact]
-    public async Task LinkedItems_PatternMatching_WorksWithTypedContent()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("on_roasts.json");
-
-        // Act
-        var response = await client.GetItem<Article>("on_roasts").ExecuteAsync();
-        var articleCount = 0;
-
-        foreach (var item in response.Value.Elements.RelatedArticles!)
-        {
-            // Pattern matching with strongly-typed embedded content
-            if (item is IEmbeddedContent<Article> typedArticle)
-            {
-                articleCount++;
-                Assert.NotNull(typedArticle.Elements);
-                Assert.NotNull(typedArticle.Elements.Title);
-            }
-        }
-
-        // Assert
-        Assert.Equal(2, articleCount);
-    }
-
-    [Fact]
-    public async Task LinkedItems_GetEmbeddedContent_FiltersCorrectly()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("on_roasts.json");
-
-        // Act
-        var response = await client.GetItem<Article>("on_roasts").ExecuteAsync();
-
-        // Use extension method to filter typed content
-        var typedArticles = response.Value.Elements.RelatedArticles!
-            .OfType<IEmbeddedContent<Article>>()
-            .ToList();
-
-        // Assert
-        Assert.Equal(2, typedArticles.Count);
-        foreach (var article in typedArticles)
-        {
-            Assert.NotNull(article.Elements);
-            Assert.NotNull(article.Elements.Title);
-        }
-    }
-
-    [Fact]
-    public async Task LinkedItems_GetEmbeddedElements_ExtractsModels()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("on_roasts.json");
-
-        // Act
-        var response = await client.GetItem<Article>("on_roasts").ExecuteAsync();
-
-        // Extract element models directly
-        var articleElements = response.Value.Elements.RelatedArticles!
-            .OfType<IEmbeddedContent<Article>>()
-            .Select(a => a.Elements)
-            .ToList();
-
-        // Assert
-        Assert.Equal(2, articleElements.Count);
-        foreach (var article in articleElements)
-        {
-            Assert.NotNull(article.Title);
-        }
-    }
-
-    [Fact]
-    public async Task LinkedItems_HasCorrectMetadata()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("on_roasts.json");
-
-        // Act
-        var response = await client.GetItem<Article>("on_roasts").ExecuteAsync();
-        var relatedArticles = response.Value.Elements.RelatedArticles!.ToList();
-
-        // Assert
-        Assert.Equal(2, relatedArticles.Count);
-
-        var expectedCodenames = new[] { "coffee_processing_techniques", "origins_of_arabica_bourbon" };
-        var actualCodenames = relatedArticles.Select(a => a.System.Codename).ToList();
-
-        Assert.Equal(expectedCodenames, actualCodenames);
-
-        foreach (var article in relatedArticles)
-        {
-            Assert.Equal("article", article.System.Type);
-            Assert.NotEmpty(article.System.Codename);
-            Assert.NotEqual(Guid.Empty, article.System.Id);
-        }
+        var articles = response.Value.Elements.RelatedArticles!.Select(Assert.IsAssignableFrom<IEmbeddedContent<Article>>).ToList();
+        Assert.Equal(["coffee_processing_techniques", "origins_of_arabica_bourbon"], articles.Select(a => a.System.Codename));
+        Assert.Equal(["Coffee processing techniques", "Origins of Arabica Bourbon"], articles.Select(a => a.Elements.Title));
+        Assert.All(articles, a => Assert.Equal("article", a.System.Type));
+        Assert.All(articles, a => Assert.NotNull(a.Elements.Summary));
+        Assert.Equal(new Guid("117cdfae-52cf-4885-b271-66aef6825612"), articles[0].System.Id);
     }
 
     [Fact]
@@ -148,27 +40,6 @@ public class StronglyTypedLinkedItemsTests
         // Assert - should not throw, just be empty
         Assert.NotNull(relatedArticles);
         Assert.Empty(relatedArticles);
-    }
-
-    [Fact]
-    public async Task LinkedItems_VerifySpecificArticleContent()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("on_roasts.json");
-
-        // Act
-        var response = await client.GetItem<Article>("on_roasts").ExecuteAsync();
-        var relatedArticles = response.Value.Elements.RelatedArticles!.ToList();
-
-        // Assert - verify specific article data
-        var processingTechniques = relatedArticles
-            .OfType<IEmbeddedContent<Article>>()
-            .FirstOrDefault(a => a.System.Codename == "coffee_processing_techniques");
-
-        Assert.NotNull(processingTechniques);
-        Assert.Equal("Coffee processing techniques", processingTechniques.Elements.Title);
-        Assert.NotNull(processingTechniques.Elements.Summary);
-        Assert.Equal(new Guid("117cdfae-52cf-4885-b271-66aef6825612"), processingTechniques.System.Id);
     }
 
     [Fact]
@@ -201,37 +72,6 @@ public class StronglyTypedLinkedItemsTests
         Assert.Empty(linkedItems);
     }
 
-    [Fact]
-    public async Task LinkedItems_MultipleArticles_AllHydrated()
-    {
-        // Arrange
-        var client = await CreateDeliveryClientAsync("on_roasts.json");
-
-        // Act
-        var response = await client.GetItem<Article>("on_roasts").ExecuteAsync();
-        var relatedArticles = response.Value.Elements.RelatedArticles!.ToList();
-
-        // Assert - verify both linked articles are hydrated with their full data
-        Assert.Equal(2, relatedArticles.Count);
-
-        var processingTechniques = relatedArticles
-            .OfType<IEmbeddedContent<Article>>()
-            .FirstOrDefault(a => a.System.Codename == "coffee_processing_techniques");
-
-        var arabicaBourbon = relatedArticles
-            .OfType<IEmbeddedContent<Article>>()
-            .FirstOrDefault(a => a.System.Codename == "origins_of_arabica_bourbon");
-
-        // Verify both articles are fully hydrated
-        Assert.NotNull(processingTechniques);
-        Assert.Equal("Coffee processing techniques", processingTechniques.Elements.Title);
-        Assert.NotNull(processingTechniques.Elements.Summary);
-
-        Assert.NotNull(arabicaBourbon);
-        Assert.Equal("Origins of Arabica Bourbon", arabicaBourbon.Elements.Title);
-        Assert.NotNull(arabicaBourbon.Elements.Summary);
-    }
-
     private async Task<IDeliveryClient> CreateDeliveryClientAsync(string fixtureFileName)
     {
         var mockHttp = new MockHttpMessageHandler();
@@ -241,19 +81,7 @@ public class StronglyTypedLinkedItemsTests
         var url = $"https://deliver.kontent.ai/{guid}/items/{codename}";
 
         var fixturePath = Path.Combine(Environment.CurrentDirectory, FixturesPath, fixtureFileName);
-
-        // Check if fixture exists
-        if (!File.Exists(fixturePath))
-        {
-            // If fixture doesn't exist, these tests will be skipped or fail gracefully
-            var fixtureContent = "{}";
-            mockHttp.When(url).Respond("application/json", fixtureContent);
-        }
-        else
-        {
-            var fixtureContent = await File.ReadAllTextAsync(fixturePath);
-            mockHttp.When(url).Respond("application/json", fixtureContent);
-        }
+        mockHttp.When(url).Respond("application/json", await File.ReadAllTextAsync(fixturePath));
 
         var services = new ServiceCollection();
         services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = guid }, d => d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mockHttp));

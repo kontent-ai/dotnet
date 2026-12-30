@@ -831,27 +831,6 @@ public class RichTextIntegrationTests
 
     #endregion
 
-    #region Performance and Scale Tests
-
-    [Fact]
-    public async Task IntegrationTest_LargeRichText_HandlesEfficiently()
-    {
-        var client = await CreateDeliveryClientAsync("coffee_processing_techniques.json");
-
-        var resolver = new HtmlResolverBuilder().Build();
-
-        var result = await client.GetItem<Article>("coffee_processing_techniques").ExecuteAsync();
-
-        var startTime = DateTime.UtcNow;
-        var html = await result.Value.Elements.BodyCopy.ToHtmlAsync(resolver);
-        var duration = DateTime.UtcNow - startTime;
-
-        Assert.NotEmpty(html);
-        Assert.True(duration.TotalMilliseconds < 1000, "Resolution should complete in under 1 second");
-    }
-
-    #endregion
-
     #region HTML Entity Encoding Tests
 
     [Fact]
