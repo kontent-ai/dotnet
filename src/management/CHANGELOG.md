@@ -6,6 +6,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ## Unreleased
 
+### Fixed
+
+- **Options validation errors no longer print the rejected identifier.**
+
+  When `EnvironmentId` or `SubscriptionId` was not a valid GUID, the `OptionsValidationException` message contained the value. An API key put there by mistake could end up in the application's log. The message now names only the option. If your logs contain such a message with a key in it, regenerate the key.
+
 ## 9.4.0 (2026-12-29)
 
 ### Added

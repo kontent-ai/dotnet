@@ -92,7 +92,7 @@ public sealed class ManagementOptions : IValidatableObject
             if (!Guid.TryParse(EnvironmentId, out var environmentGuid))
             {
                 yield return new ValidationResult(
-                    $"Provided string is not a valid environment identifier ({EnvironmentId}). Haven't you accidentally passed the API key instead of the environment identifier?",
+                    "Provided string is not a valid environment identifier. Haven't you accidentally passed the API key instead of the environment identifier?",
                     [nameof(EnvironmentId)]);
             }
             else if (environmentGuid == Guid.Empty)
@@ -107,7 +107,7 @@ public sealed class ManagementOptions : IValidatableObject
             && (!Guid.TryParse(SubscriptionId, out var subscriptionGuid) || subscriptionGuid == Guid.Empty))
         {
             yield return new ValidationResult(
-                $"Provided string is not a valid subscription identifier ({SubscriptionId}).",
+                "Provided string is not a valid subscription identifier.",
                 [nameof(SubscriptionId)]);
         }
 
