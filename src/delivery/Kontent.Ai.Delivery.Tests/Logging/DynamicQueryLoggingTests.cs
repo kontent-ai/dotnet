@@ -207,7 +207,7 @@ public class DynamicQueryLoggingTests
         var env = Guid.NewGuid().ToString();
         var mockHttp = new MockHttpMessageHandler();
         mockHttp.When($"https://deliver.kontent.ai/{env}/*")
-            .Respond("application/json", """{"item":{"system":{"name":"Unpublished"},"elements":{}},"modular_content":{}}""");
+            .Respond("application/json", """{"item":{"system":{"name":"Unpublished"}""");
 
         var loggerProvider = new CollectingLoggerProvider();
         var client = CreateClient(env, mockHttp, loggerProvider);

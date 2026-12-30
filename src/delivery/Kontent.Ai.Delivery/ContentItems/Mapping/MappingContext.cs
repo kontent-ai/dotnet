@@ -11,7 +11,7 @@ internal sealed class MappingContext
     /// <summary>
     /// Raw modular_content from API response for linked item resolution.
     /// </summary>
-    public IReadOnlyDictionary<string, JsonElement>? ModularContent { get; init; }
+    public IReadOnlyDictionary<string, JsonElement> ModularContent { get; init; } = new Dictionary<string, JsonElement>();
 
     /// <summary>
     /// Default asset rendition preset to apply when mapping asset URLs.
@@ -29,12 +29,18 @@ internal sealed class MappingContext
     public Dictionary<string, IContentItem> Items { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Items whose elements are still to be mapped. A queue, not recursion: a chain of links must not grow the stack.
+    /// Items whose elements are still to be mapped, with their JSON. A queue, not recursion: a chain of links must not grow the stack.
     /// </summary>
-    public Queue<IContentItem> Pending { get; } = new();
+    public Queue<(IContentItem Item, JsonElement Json)> Pending { get; } = new();
 
     /// <summary>
     /// Cancellation token, checked between items, elements and rich text blocks.
     /// </summary>
     public CancellationToken CancellationToken { get; init; }
+
+    public void Add(IContentItem item, JsonElement json)
+    {
+        Items.TryAdd(item.System.Codename, item);
+        Pending.Enqueue((item, json));
+    }
 }

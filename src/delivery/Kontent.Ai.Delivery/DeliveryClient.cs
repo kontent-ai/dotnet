@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using Kontent.Ai.Common;
 using Kontent.Ai.Common.Clients;
 using Kontent.Ai.Delivery.Caching;
-using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -16,7 +15,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
 {
     private readonly IDeliveryApi _deliveryApi;
     private readonly ContentItemMapper _contentItemMapper;
-    private readonly ContentDeserializer _contentDeserializer;
     private readonly ITypeProvider _typeProvider;
     private readonly QueryCache? _cache;
     private readonly ILogger<DeliveryClient> _logger;
@@ -28,7 +26,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     /// </summary>
     /// <param name="deliveryApi">The Refit-generated API client.</param>
     /// <param name="contentItemMapper">The content item mapper for element hydration.</param>
-    /// <param name="contentDeserializer">The content deserializer for JSON to object conversion.</param>
     /// <param name="typeProvider">The type provider for content type to CLR type mapping.</param>
     /// <param name="cache">Cache for this client, or <c>null</c> when it caches nothing.</param>
     /// <param name="logger">Logger for diagnostic output.</param>
@@ -42,7 +39,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     internal DeliveryClient(
         IDeliveryApi deliveryApi,
         ContentItemMapper contentItemMapper,
-        ContentDeserializer contentDeserializer,
         ITypeProvider typeProvider,
         QueryCache? cache,
         ILogger<DeliveryClient> logger,
@@ -51,7 +47,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     {
         _deliveryApi = deliveryApi;
         _contentItemMapper = contentItemMapper;
-        _contentDeserializer = contentDeserializer;
         _typeProvider = typeProvider;
         _cache = cache;
         _logger = logger;
@@ -107,7 +102,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
             _deliveryApi,
             codename,
             _contentItemMapper,
-            _contentDeserializer,
             _cache,
             GetDefaultRenditionPreset(),
             GetCustomAssetDomain(),
@@ -122,7 +116,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
             _deliveryApi,
             codename,
             _contentItemMapper,
-            _contentDeserializer,
             GetDefaultRenditionPreset(),
             GetCustomAssetDomain(),
             _logger);
@@ -132,7 +125,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
     public IItemsQuery<T> GetItems<T>() => new ItemsQuery<T>(
         _deliveryApi,
         _contentItemMapper,
-        _contentDeserializer,
         _typeProvider,
         _cache,
         GetDefaultRenditionPreset(),
@@ -145,7 +137,6 @@ public sealed class DeliveryClient : IDeliveryClient, IDisposable, IAsyncDisposa
         return new DynamicItemsQuery(
             _deliveryApi,
             _contentItemMapper,
-            _contentDeserializer,
             _typeProvider,
             GetDefaultRenditionPreset(),
             GetCustomAssetDomain(),

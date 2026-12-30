@@ -80,20 +80,13 @@ internal sealed class DynamicEnumerateItemsQuery(
     }
 
     private IDeliveryItemsFeedResponse ConvertPage(
-        DeliveryItemsFeedResponse<IDynamicElements> page,
+        RawItems page,
         Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse>>>? nextPage,
         CancellationToken cancellationToken)
     {
-        var runtimeTypedItems = contentItemMapper.RuntimeTypeItems(
-            page.Items,
-            page.ModularContent,
-            defaultRenditionPreset,
-            customAssetDomain,
-            cancellationToken);
-
         return new DynamicDeliveryItemsFeedResponse
         {
-            Items = runtimeTypedItems,
+            Items = contentItemMapper.MapRuntimeTyped(page, defaultRenditionPreset, customAssetDomain, cancellationToken),
             ModularContent = page.ModularContent,
             ContinuationToken = page.ContinuationToken,
             NextPageFetcher = nextPage

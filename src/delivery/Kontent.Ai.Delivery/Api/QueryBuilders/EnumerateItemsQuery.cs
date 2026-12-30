@@ -22,7 +22,6 @@ internal sealed class EnumerateItemsQuery<TModel>(
     private readonly List<KeyValuePair<string, string>> _serializedFilters = [];
     private bool _typeFilterApplied;
     private KeyValuePair<string, string>? _languageFilter;
-    private static bool IsDynamicModel => ModelTypeHelper.IsDynamic<TModel>();
 
     public IEnumerateItemsQuery<TModel> WithLanguage(string languageCodename, LanguageFallbackMode languageFallbackMode = LanguageFallbackMode.Enabled)
     {
@@ -108,7 +107,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
     // Internal, not private: the dynamic wrapper passes its own conversion, so that this query logs a failed conversion.
     internal async Task<IDeliveryResult<TPage>> ExecuteAsync<TPage>(
         string? continuationToken,
-        PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate,
+        PageHydrator<RawItems, TPage> hydrate,
         CancellationToken cancellationToken) =>
         await ExecuteLoggedAsync(CaptureRequest(), continuationToken, hydrate, cancellationToken).ConfigureAwait(false);
 
@@ -117,7 +116,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
     private async Task<IDeliveryResult<TPage>> ExecuteLoggedAsync<TPage>(
         FeedRequest request,
         string? continuationToken,
-        PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate,
+        PageHydrator<RawItems, TPage> hydrate,
         CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
@@ -134,7 +133,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
     // Runs once per walk, as it starts, so a query changed mid-walk cannot pair a continuation token with a different
     // request. Internal, not private: the dynamic wrapper's walk needs it too.
     internal Func<string?, CancellationToken, Task<IDeliveryResult<TPage>>> StartWalk<TPage>(
-        PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate)
+        PageHydrator<RawItems, TPage> hydrate)
     {
         var request = CaptureRequest();
         return (continuationToken, cancellationToken) => ExecutePageAsync(request, continuationToken, hydrate, cancellationToken);
@@ -143,7 +142,7 @@ internal sealed class EnumerateItemsQuery<TModel>(
     private async Task<IDeliveryResult<TPage>> ExecutePageAsync<TPage>(
         FeedRequest request,
         string? continuationToken,
-        PageHydrator<DeliveryItemsFeedResponse<TModel>, TPage> hydrate,
+        PageHydrator<RawItems, TPage> hydrate,
         CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
@@ -181,13 +180,13 @@ internal sealed class EnumerateItemsQuery<TModel>(
                 walkToken),
             cancellationToken);
 
-    private async Task<(IDeliveryResult<DeliveryItemsFeedResponse<TModel>> DeliveryResult, string? ContinuationToken)> FetchFeedPageAsync(
+    private async Task<(IDeliveryResult<RawItems> DeliveryResult, string? ContinuationToken)> FetchFeedPageAsync(
         FeedRequest request,
         string? continuationToken,
         CancellationToken cancellationToken)
     {
         var resp = await api
-            .GetItemsFeedInternalAsync<TModel>(
+            .GetItemsFeedInternalAsync(
                 request.Parameters,
                 request.Filters,
                 continuationToken,
@@ -200,16 +199,13 @@ internal sealed class EnumerateItemsQuery<TModel>(
     }
 
     private IDeliveryItemsFeedResponse<TModel> PreparePage(
-        DeliveryItemsFeedResponse<TModel> content,
+        RawItems page,
         Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemsFeedResponse<TModel>>>>? nextPage,
-        CancellationToken cancellationToken)
-    {
-        if (!IsDynamicModel)
+        CancellationToken cancellationToken) => new DeliveryItemsFeedResponse<TModel>
         {
-            contentItemMapper.CompleteItems(
-                content.Items, content.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
-        }
-
-        return content with { NextPageFetcher = nextPage };
-    }
+            Items = contentItemMapper.Map<TModel>(page, defaultRenditionPreset, customAssetDomain, cancellationToken),
+            ModularContent = page.ModularContent,
+            ContinuationToken = page.ContinuationToken,
+            NextPageFetcher = nextPage,
+        };
 }

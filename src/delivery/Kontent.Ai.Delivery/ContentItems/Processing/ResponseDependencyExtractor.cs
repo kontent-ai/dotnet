@@ -17,36 +17,27 @@ namespace Kontent.Ai.Delivery.ContentItems.Processing;
 /// </remarks>
 internal static partial class ResponseDependencyExtractor
 {
-    public static string[] Extract(
-        IEnumerable<IContentItem> items,
-        IReadOnlyDictionary<string, JsonElement>? modularContent)
+    public static string[] Extract(RawItems raw)
     {
         var context = new DependencyTrackingContext();
 
-        foreach (var item in items)
+        foreach (var item in raw.Items)
         {
-            context.TrackItem(item.System.Codename);
-            context.TrackItemType(item.System.Type);
-
-            if (item is IRawContentItem { RawItemJson: { } raw })
-            {
-                TrackElements(raw, context);
-            }
+            context.TrackItem(ContentItemJsonHelper.ExtractCodename(item));
+            context.TrackItemType(ContentItemJsonHelper.ExtractContentType(item));
+            TrackElements(item, context);
         }
 
-        if (modularContent is not null)
+        foreach (var (codename, linked) in raw.ModularContent)
         {
-            foreach (var (codename, linked) in modularContent)
+            // Components are invalidated through their owning item, but still depend on their type.
+            if (!ContentItemJsonHelper.IsComponent(linked))
             {
-                // Components are invalidated through their owning item, but still depend on their type.
-                if (!ContentItemJsonHelper.IsComponent(linked))
-                {
-                    context.TrackItem(codename);
-                }
-
-                context.TrackItemType(ContentItemJsonHelper.ExtractContentType(linked));
-                TrackElements(linked, context);
+                context.TrackItem(codename);
             }
+
+            context.TrackItemType(ContentItemJsonHelper.ExtractContentType(linked));
+            TrackElements(linked, context);
         }
 
         return [.. context.GetDependencies()];

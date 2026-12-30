@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using Kontent.Ai.Common.Http;
 using Kontent.Ai.Delivery.Caching;
+using Kontent.Ai.Delivery.ContentItems;
 using Microsoft.Extensions.Logging;
 
 namespace Kontent.Ai.Delivery.Api.QueryBuilders.Helpers;
@@ -11,11 +12,6 @@ internal readonly record struct QueryPolicy(bool WaitForLoadingNewContent, TimeS
 {
     internal bool? WaitHeader => WaitForLoadingNewContent ? true : null;
 }
-
-/// <summary>How a value is stored by a <see cref="CacheStorageMode.RawJson"/> manager.</summary>
-internal sealed record RawCacheForm<TFetched, TValue>(
-    Func<TFetched, CachedRawItemsPayload> Store,
-    Func<CachedRawItemsPayload, CancellationToken, TValue> Restore);
 
 /// <summary>Runs one query: logs it, and reads it through the cache when the query allows that.</summary>
 internal sealed class QueryExecutor(string queryType, string identifier, ILogger logger, QueryCache? cache = null)
@@ -54,14 +50,13 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
     /// For items, whose stored form and key depend on the manager's storage mode. Models that share a raw entry must not
     /// affect each other through it, so a raw fill stores the response whether or not this query's model can be hydrated.
     /// </summary>
-    internal Task<IDeliveryResult<TValue>> ExecuteCachedAsync<TFetched, TValue>(
+    internal Task<IDeliveryResult<TValue>> ExecuteItemsAsync<TValue>(
         QueryPolicy policy,
         Func<CacheStorageMode, string> cacheKey,
-        Func<DeliveryOptions?, CancellationToken, Task<IDeliveryResult<TFetched>>> fetch,
-        Func<TFetched, CancellationToken, TValue> hydrate,
-        RawCacheForm<TFetched, TValue> raw,
+        Func<DeliveryOptions?, CancellationToken, Task<IDeliveryResult<RawItems>>> fetch,
+        Func<RawItems, CancellationToken, TValue> hydrate,
+        RestoreKey restoreKey,
         CancellationToken cancellationToken)
-        where TFetched : class
         where TValue : class
         => ExecuteAsync(
             async token =>
@@ -73,7 +68,9 @@ internal sealed class QueryExecutor(string queryType, string identifier, ILogger
                 var key = cacheKey(mode);
 
                 return mode is CacheStorageMode.RawJson
-                    ? await ReadThroughAsync(key, policy, ct => fetch(options, ct), raw.Store, hydrate, raw.Restore, token).ConfigureAwait(false)
+                    ? await ReadThroughAsync(
+                        key, policy, ct => fetch(options, ct), CachedRawItemsPayload.From, hydrate,
+                        (payload, ct) => payload.Restore(restoreKey, hydrate, logger, ct), token).ConfigureAwait(false)
                     : await ReadHydratedAsync(key, policy, ct => FetchHydratedAsync(options, ct), token).ConfigureAwait(false);
 
                 async Task<IDeliveryResult<TValue>> FetchHydratedAsync(DeliveryOptions? fillOptions, CancellationToken ct) =>

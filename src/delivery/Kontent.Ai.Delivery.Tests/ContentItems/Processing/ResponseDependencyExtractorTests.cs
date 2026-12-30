@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Processing;
@@ -116,11 +115,11 @@ public sealed class ResponseDependencyExtractorTests
     [Fact]
     public void Extract_ReadsEveryRootOfAListing()
     {
-        var response = JsonSerializer.Deserialize<DeliveryItemListingResponse<IDynamicElements>>(
+        var response = JsonSerializer.Deserialize<RawItems>(
             $$"""{ "items": [ {{Item("a", "post", "{}")}}, {{Item("b", "page", "{}")}} ], "modular_content": {}, "pagination": { "skip": 0, "limit": 0, "count": 2, "next_page": "" } }""",
             JsonOptions)!;
 
-        var keys = ResponseDependencyExtractor.Extract(response.Items, response.ModularContent);
+        var keys = ResponseDependencyExtractor.Extract(response);
 
         Assert.Contains("item_a", keys);
         Assert.Contains("item_b", keys);
@@ -130,11 +129,11 @@ public sealed class ResponseDependencyExtractorTests
 
     private static string[] Extract(string item, string modularContent = "{}")
     {
-        var response = JsonSerializer.Deserialize<DeliveryItemResponse<IDynamicElements>>(
-            $$"""{ "item": {{item}}, "modular_content": {{modularContent}} }""",
+        var response = JsonSerializer.Deserialize<RawItems>(
+            $$"""{ "items": [{{item}}], "modular_content": {{modularContent}} }""",
             JsonOptions)!;
 
-        return ResponseDependencyExtractor.Extract([response.Item], response.ModularContent);
+        return ResponseDependencyExtractor.Extract(response);
     }
 
     private static string Item(string codename, string type, string elements) => $$"""

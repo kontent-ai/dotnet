@@ -3,7 +3,6 @@ using Kontent.Ai.Common;
 using Kontent.Ai.Common.Clients;
 using Kontent.Ai.Delivery.Caching;
 using Kontent.Ai.Delivery.Configuration;
-using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -137,7 +136,6 @@ public static partial class ServiceCollectionExtensions
     {
         var deliveryApi = sp.GetRequiredKeyedService<IDeliveryApi>(clientName);
         var contentItemMapper = sp.GetRequiredService<ContentItemMapper>();
-        var contentDeserializer = sp.GetRequiredService<ContentDeserializer>();
         var typeProvider = sp.GetRequiredService<ITypeProvider>();
         var optionsAccessor = sp.GetRequiredKeyedService<IOptionsAccessor<DeliveryOptions>>(clientName);
 
@@ -149,7 +147,6 @@ public static partial class ServiceCollectionExtensions
         return new DeliveryClient(
             deliveryApi,
             contentItemMapper,
-            contentDeserializer,
             typeProvider,
             cacheManager is null ? null : new QueryCache(cacheManager, sp.GetRequiredKeyedService<CacheEnvironment>(clientName), optionsAccessor),
             logger,

@@ -1,15 +1,12 @@
 using System.Text.Json;
-using Kontent.Ai.Delivery.Abstractions;
-using Kontent.Ai.Delivery.ContentItems;
+using Kontent.Ai.Delivery.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Kontent.Ai.Delivery.Tests.Extensions;
 
 /// <summary>
 /// Registering <see cref="JsonSerializerOptions"/> is an ordinary thing for an application to do, and it
-/// must not reach the SDK's deserializer. One that arrives without <c>ContentItemConverterFactory</c>
-/// captures no raw item JSON, so hydration finds nothing and typed models come back empty - a failure
-/// with no exception and no log line to follow.
+/// must not reach the SDK, whose element values are read with converters of its own.
 /// </summary>
 public class SharedJsonOptionsTests
 {
@@ -26,16 +23,13 @@ public class SharedJsonOptionsTests
     }
 
     [Fact]
-    public void Deserializer_StillCapturesRawItemJson_WhenTheApplicationRegistersItsOwnOptions()
+    public void Sdk_DoesNotUseTheOptionsTheApplicationRegisters()
     {
-        // The consequence the wiring exists for: no captured raw JSON means hydration has nothing to map
-        // from, and a typed model comes back empty without anything being thrown or logged.
-        using var provider = BuildProvider(new JsonSerializerOptions());
+        var applicationOptions = new JsonSerializerOptions();
 
-        var item = provider.GetRequiredService<ContentDeserializer>()
-            .Deserialize<IDynamicElements>(JsonSerializer.Deserialize<JsonElement>(ItemJson));
+        using var provider = BuildProvider(applicationOptions);
 
-        Assert.True(((IRawContentItem)item).RawItemJson.HasValue);
+        Assert.NotSame(applicationOptions, provider.GetRequiredService<DeliveryJsonOptions>().Value);
     }
 
     private static ServiceProvider BuildProvider(JsonSerializerOptions applicationOptions)
@@ -46,22 +40,4 @@ public class SharedJsonOptionsTests
 
         return services.BuildServiceProvider();
     }
-
-    private const string ItemJson = """
-    {
-        "system": {
-            "id": "00000000-0000-0000-0000-000000000001",
-            "name": "Test",
-            "codename": "test",
-            "type": "article",
-            "collection": "default",
-            "workflow": "default",
-            "workflow_step": "published",
-            "language": "en-US",
-            "last_modified": "2024-01-01T00:00:00Z",
-            "sitemap_locations": []
-        },
-        "elements": {}
-    }
-    """;
 }

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 
 /// <summary>
-/// Implements <see cref="IDynamicItemsQuery"/>, giving each item its model type at run time via <see cref="ContentItemMapper.RuntimeTypeItems"/>.
+/// Implements <see cref="IDynamicItemsQuery"/>, giving each item its model type at run time via <see cref="ContentItemMapper.MapRuntimeTyped"/>.
 /// </summary>
 /// <remarks>
 /// Cache support is intentionally omitted as the runtime-typed result type varies per item.
@@ -14,7 +14,6 @@ namespace Kontent.Ai.Delivery.Api.QueryBuilders;
 internal sealed class DynamicItemsQuery(
     IDeliveryApi api,
     ContentItemMapper contentItemMapper,
-    ContentDeserializer contentDeserializer,
     ITypeProvider typeProvider,
     string? defaultRenditionPreset,
     Uri? customAssetDomain,
@@ -23,7 +22,6 @@ internal sealed class DynamicItemsQuery(
     private readonly ItemsQuery<IDynamicElements> _inner = new(
         api,
         contentItemMapper,
-        contentDeserializer,
         typeProvider,
         cache: null,
         defaultRenditionPreset,
@@ -106,21 +104,14 @@ internal sealed class DynamicItemsQuery(
         _inner.ExecuteUncachedAsync<IDeliveryItemListingResponse>(ConvertPage, cancellationToken);
 
     private IDeliveryItemListingResponse ConvertPage(
-        DeliveryItemListingResponse<IDynamicElements> page,
+        RawItems page,
         Func<CancellationToken, Task<IDeliveryResult<IDeliveryItemListingResponse>>>? nextPage,
         CancellationToken cancellationToken)
     {
-        var runtimeTypedItems = contentItemMapper.RuntimeTypeItems(
-            page.Items,
-            page.ModularContent,
-            defaultRenditionPreset,
-            customAssetDomain,
-            cancellationToken);
-
         return new DynamicDeliveryItemListingResponse
         {
-            Items = runtimeTypedItems,
-            Pagination = page.Pagination,
+            Items = contentItemMapper.MapRuntimeTyped(page, defaultRenditionPreset, customAssetDomain, cancellationToken),
+            Pagination = page.Pagination!,
             ModularContent = page.ModularContent,
             NextPageFetcher = nextPage
         };

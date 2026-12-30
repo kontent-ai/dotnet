@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -37,26 +36,17 @@ public sealed class LinkedItemResolverTests
     }
 
     [Fact]
-    public void LinkedItemResolver_MissingModularContent_ReturnsNullWithoutThrow()
+    public void LinkedItemResolver_ItemNotInModularContent_ReturnsNull()
     {
         var resolver = CreateResolver();
-        var context = new MappingContext
-        {
-            ModularContent = null,
-            CancellationToken = CancellationToken.None
-        };
 
-        var result = resolver.Resolve("missing_item", context);
-
-        Assert.Null(result);
+        Assert.Null(resolver.Resolve("missing_item", new MappingContext()));
     }
 
     private static LinkedItemResolver CreateResolver()
     {
-        var jsonOptions = RefitSettingsProvider.CreateDefaultJsonSerializerOptions();
         var typingStrategy = new ItemTypingStrategy(new TypeProvider(), NullLogger<ItemTypingStrategy>.Instance);
-        var deserializer = new ContentDeserializer(jsonOptions);
-        return new LinkedItemResolver(typingStrategy, deserializer, NullLogger<LinkedItemResolver>.Instance);
+        return new LinkedItemResolver(typingStrategy, NullLogger<LinkedItemResolver>.Instance);
     }
 
     private static JsonElement ParseJsonElement(string json)

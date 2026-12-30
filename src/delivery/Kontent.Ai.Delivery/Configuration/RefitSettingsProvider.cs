@@ -24,7 +24,6 @@ internal static class RefitSettingsProvider
             TypeInfoResolver = new DefaultJsonTypeInfoResolver()
         };
 
-        jsonSerializerOptions.Converters.Add(new ContentItemConverterFactory());
         jsonSerializerOptions.Converters.Add(new ContentElementConverter());
         jsonSerializerOptions.Converters.Add(new ContentElementDictionaryConverter());
 

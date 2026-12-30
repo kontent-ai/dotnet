@@ -19,8 +19,6 @@ public static partial class ServiceCollectionExtensions
 
         services.TryAddSingleton<ITypeProvider, TypeProvider>();
         services.TryAddSingleton<ItemTypingStrategy>();
-        services.TryAddSingleton(sp =>
-            new ContentDeserializer(sp.GetRequiredService<DeliveryJsonOptions>().Value));
         services.TryAddSingleton(sp => new ElementValueMapper(
             sp.GetRequiredService<DeliveryJsonOptions>().Value,
             sp.GetRequiredService<IHtmlParser>(),

@@ -18,8 +18,8 @@ IDeliveryClient.GetItem<T>(codename)            DeliveryClient.cs
      -> cache lookup (if a manager is attached)  Api/QueryBuilders/Helpers/QueryExecutor.cs
         miss -> IDeliveryApi (Refit)             Api/IDeliveryApi.*.cs
                 -> handler chain                 Handlers/, src/common/Http/
-                -> converters keep the raw JSON  Serialization/Converters/
-             -> hydrate elements onto the model  ContentItems/Mapping/
+                -> items stay raw JSON           ContentItems/RawItems.cs
+             -> create and hydrate the items     ContentItems/Mapping/
              -> dependency keys from that JSON   ContentItems/Processing/ResponseDependencyExtractor.cs
              -> store (hydrated or raw)          Kontent.Ai.Delivery.Caching
   -> IDeliveryResult<T>                          Abstractions/SharedModels/DeliveryResult.cs
@@ -47,7 +47,7 @@ options copy.
 The SDK's own dependencies (`ServiceCollectionExtensions.Dependencies.cs`) are `TryAdd`ed once and
 shared by every client: the JSON options under a private wrapper type (`Configuration/DeliveryJsonOptions.cs`,
 so an application registering `JsonSerializerOptions` for itself cannot replace the SDK's), the type
-provider, the deserializer, the element mapper and the item mapper.
+provider, the element mapper and the item mapper.
 
 ## Transport
 
@@ -111,7 +111,7 @@ continuation tokens that captures its request when it starts, so every page send
 failed page throws `DeliveryRequestException`, because a walk has no single result to carry a failure in.
 
 The runtime-typed queries (`DynamicItemQuery.cs`, `DynamicItemsQuery.cs`) wrap the typed ones over
-`IDynamicElements`, then ask the mapper to re-read each item as whatever type the type provider names
+`IDynamicElements`, and have the mapper create each item as whatever type the type provider names
 for its content type. That conversion is passed into the typed query and runs inside its logging, so a
 conversion that fails is the one outcome the query logs. They are not cached: the result type varies
 per item.
@@ -126,10 +126,9 @@ caching. Languages, element definitions and used-in results do not provide depen
 
 ## Deserialization and hydration
 
-The converters (`Serialization/Converters/`) do two things at once: build the `ContentItem<T>` shell
-with `System` and its `Elements` (an empty model, or raw JSON per element in dynamic mode), and keep the
-item's raw JSON on it (`IRawContentItem`).
-Everything after deserialization reads that JSON rather than the model:
+Items are fetched as raw JSON (`ContentItems/RawItems.cs`), one `JsonElement` per item. `ContentItemFactory`
+builds a `ContentItem<T>` from one: `System`, and an empty model, or raw JSON per element in dynamic mode.
+Everything else reads the raw JSON rather than the model:
 
 - **Dependency keys** are read from the raw item, every `modular_content` entry and the elements of
   both (`ContentItems/Processing/ResponseDependencyExtractor.cs`), by the element's `type`

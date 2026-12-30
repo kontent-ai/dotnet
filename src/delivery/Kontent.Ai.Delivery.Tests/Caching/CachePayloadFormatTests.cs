@@ -55,12 +55,16 @@ public class CachePayloadFormatTests
     [Theory]
     [InlineData("{ this is not valid json }")]
     [InlineData("")]
-    public void ParseModularContent_WithACorruptedEntry_ThrowsNamingIt(string corrupted)
+    public void Restore_WithACorruptedLinkedItem_ThrowsNamingIt(string corrupted)
     {
-        var modularContent = new Dictionary<string, string> { ["valid"] = """{"system":{}}""", ["damaged"] = corrupted };
+        var payload = new CachedRawItemsPayload
+        {
+            ItemsJson = [],
+            ModularContentJson = new Dictionary<string, string> { ["valid"] = """{"system":{}}""", ["damaged"] = corrupted }
+        };
 
         var exception = Assert.Throws<InvalidOperationException>(
-            () => CachePayloadHelper.ParseModularContent(modularContent, NullLogger.Instance));
+            () => payload.Restore(new RestoreKey(typeof(object), null!, null, null), (raw, _) => raw, NullLogger.Instance, CancellationToken.None));
 
         Assert.Contains("damaged", exception.Message, StringComparison.Ordinal);
     }

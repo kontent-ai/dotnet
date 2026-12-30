@@ -14,7 +14,6 @@ internal sealed class DynamicItemQuery(
     IDeliveryApi api,
     string codename,
     ContentItemMapper contentItemMapper,
-    ContentDeserializer contentDeserializer,
     string? defaultRenditionPreset,
     Uri? customAssetDomain,
     ILogger logger) : IDynamicItemQuery
@@ -23,7 +22,6 @@ internal sealed class DynamicItemQuery(
         api,
         codename,
         contentItemMapper,
-        contentDeserializer,
         cache: null,
         defaultRenditionPreset,
         customAssetDomain,
@@ -62,13 +60,9 @@ internal sealed class DynamicItemQuery(
     public Task<IDeliveryResult<DeliveryItemResponse>> ExecuteAsync(CancellationToken cancellationToken = default) =>
         _inner.ExecuteUncachedAsync(RuntimeType, cancellationToken);
 
-    private DeliveryItemResponse RuntimeType(
-        DeliveryItemResponse<IDynamicElements> response,
-        CancellationToken cancellationToken)
+    private DeliveryItemResponse RuntimeType(RawItems raw, CancellationToken cancellationToken) => new()
     {
-        var item = contentItemMapper.RuntimeTypeItems(
-            [response.Item], response.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken)[0];
-
-        return new DeliveryItemResponse { Item = item, ModularContent = response.ModularContent };
-    }
+        Item = contentItemMapper.MapRuntimeTyped(raw, defaultRenditionPreset, customAssetDomain, cancellationToken)[0],
+        ModularContent = raw.ModularContent,
+    };
 }

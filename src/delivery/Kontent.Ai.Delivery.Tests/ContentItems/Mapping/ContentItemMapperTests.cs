@@ -21,37 +21,23 @@ public sealed class ContentItemMapperTests
 
         var typeProvider = new GeneratedTypeProvider();
         var typingStrategy = new ItemTypingStrategy(typeProvider, NullLogger<ItemTypingStrategy>.Instance);
-        var deserializer = new ContentDeserializer(_jsonOptions);
         var htmlParser = new HtmlParser();
         var elementValueMapper = new ElementValueMapper(
             _jsonOptions,
             htmlParser,
             NullLogger<ElementValueMapper>.Instance);
-        var linkedItemResolver = new LinkedItemResolver(typingStrategy, deserializer, NullLogger<LinkedItemResolver>.Instance);
+        var linkedItemResolver = new LinkedItemResolver(typingStrategy, NullLogger<LinkedItemResolver>.Instance);
 
         _mapper = new ContentItemMapper(
             typingStrategy,
-            deserializer,
             elementValueMapper,
             linkedItemResolver);
     }
 
     [Fact]
-    public async Task CompleteItems_ItemFromAnotherConverter_FailsInsteadOfReturningAnEmptyModel()
+    public void MapRuntimeTyped_TypeWithoutAModel_StaysDynamic()
     {
-        var json = await LoadFixtureAsync("coffee_beverages_explained.json");
-        var item = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!.Item;
-
-        var exception = Assert.Throws<InvalidOperationException>(
-            () => _mapper.CompleteItems([item with { RawItemJson = null }], modularContent: null));
-
-        Assert.Contains("coffee_beverages_explained", exception.Message);
-    }
-
-    [Fact]
-    public void RuntimeTypeItems_TypeWithoutAModel_KeepsWhatWasAlreadyRead()
-    {
-        const string json = """
+        var json = JsonElement.Parse("""
             {
               "system": {
                 "id": "f4b3fc05-e988-4dae-9ac1-a94aba566474", "name": "u", "codename": "u", "language": "default", "type": "type_without_a_model",
@@ -59,39 +45,33 @@ public sealed class ContentItemMapperTests
               },
               "elements": { "title": { "type": "text", "name": "Title", "value": "Untyped" } }
             }
-            """;
-        var read = JsonSerializer.Deserialize<ContentItem<IDynamicElements>>(json, _jsonOptions)!;
+            """);
 
-        var item = Assert.IsType<ContentItem<DynamicElements>>(Assert.Single(_mapper.RuntimeTypeItems([read], modularContent: null)));
+        var item = Assert.IsType<ContentItem<DynamicElements>>(Assert.Single(_mapper.MapRuntimeTyped(Raw(json))));
 
-        Assert.Same(read.System, item.System);
-        Assert.Same(read.Elements, item.Elements);
+        Assert.Equal("Untyped", item.Elements["title"].GetProperty("value").GetString());
     }
 
     [Fact]
-    public async Task CompleteItems_RespectsCancellation()
+    public async Task Map_RespectsCancellation()
     {
-        var json = await LoadFixtureAsync("coffee_beverages_explained.json");
-        var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
-        var item = response.Item;
+        var raw = await LoadFixtureAsync("coffee_beverages_explained.json");
 
         var cts = new CancellationTokenSource();
         cts.Cancel();
 
         Assert.Throws<OperationCanceledException>(() =>
-            _mapper.CompleteItems([item], response.ModularContent, cancellationToken: cts.Token));
+            _mapper.Map<Article>(raw, cancellationToken: cts.Token));
     }
 
     [Fact]
-    public async Task CompleteItems_WithEmptyModularContent_GracefullyHandlesMissingEmbeddedContent()
+    public async Task Map_WithEmptyModularContent_GracefullyHandlesMissingEmbeddedContent()
     {
         // Arrange - fixture has embedded tweets in rich text, but modular_content is empty
-        var json = await LoadFixtureAsync("coffee_beverages_explained.json");
-        var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
-        var item = response.Item;
+        var raw = await LoadFixtureAsync("coffee_beverages_explained.json");
 
         // Act - should not throw
-        _mapper.CompleteItems([item], new Dictionary<string, JsonElement>());
+        var item = _mapper.Map<Article>(raw with { ModularContent = new Dictionary<string, JsonElement>() })[0];
 
         // Assert - rich text should have blocks, but no embedded content (they're filtered out)
         Assert.NotNull(item.Elements.BodyCopy);
@@ -100,32 +80,32 @@ public sealed class ContentItemMapperTests
     }
 
     [Fact]
-    public async Task CompleteItems_ItemEmbeddingItself_ClosesOnTheRoot()
+    public async Task Map_ItemEmbeddingItself_ClosesOnTheRoot()
     {
-        var json = await LoadFixtureAsync("onroast_recursive_inline_linked_items.json");
-        var response = JsonSerializer.Deserialize<DeliveryItemResponse<Article>>(json, _jsonOptions)!;
+        var raw = await LoadFixtureAsync("onroast_recursive_inline_linked_items.json");
 
-        _mapper.CompleteItems([response.Item], response.ModularContent);
+        var item = _mapper.Map<Article>(raw)[0];
 
-        Assert.Same(response.Item, response.Item.Elements.BodyCopy.OfType<IEmbeddedContent>().First());
+        Assert.Same(item, item.Elements.BodyCopy.OfType<IEmbeddedContent>().First());
     }
 
     // Mapping one linked item inside another would overflow this stack long before the end of the chain,
     // which ends the test process instead of failing the test.
     [Fact]
-    public void CompleteItems_LongChainOfLinkedItems_FitsASmallStack()
+    public void Map_LongChainOfLinkedItems_FitsASmallStack()
     {
         const int length = 3_000;
         var modularContent = Enumerable.Range(1, length - 1).ToDictionary(i => $"item_{i}", i => ChainedArticle(i, isLast: i == length - 1));
-        var root = ChainedArticle(0, isLast: false).Deserialize<ContentItem<Article>>(_jsonOptions)!;
+        var raw = new RawItems { Items = [ChainedArticle(0, isLast: false)], ModularContent = modularContent };
 
+        IContentItem<Article>? root = null;
         Exception? failure = null;
-        var thread = new Thread(() => failure = Record.Exception(() => _mapper.CompleteItems([root], modularContent)), maxStackSize: 512 * 1024);
+        var thread = new Thread(() => failure = Record.Exception(() => root = _mapper.Map<Article>(raw)[0]), maxStackSize: 512 * 1024);
         thread.Start();
         thread.Join();
 
         Assert.Null(failure);
-        IContentItem<Article> last = root;
+        IContentItem<Article> last = root!;
         for (var i = 1; i < length; i++)
         {
             last = Assert.IsAssignableFrom<IContentItem<Article>>(Assert.Single(last.Elements.RelatedArticles!));
@@ -148,11 +128,14 @@ public sealed class ContentItemMapperTests
         }
         """);
 
-    private static async Task<string> LoadFixtureAsync(string filename)
+    private static RawItems Raw(JsonElement item) => new() { Items = [item], ModularContent = new Dictionary<string, JsonElement>() };
+
+    private static async Task<RawItems> LoadFixtureAsync(string filename)
     {
         var path = Path.Combine(
             Environment.CurrentDirectory,
             $"Fixtures{Path.DirectorySeparatorChar}DeliveryClient{Path.DirectorySeparatorChar}{filename}");
-        return await File.ReadAllTextAsync(path);
+        var response = JsonSerializer.Deserialize<RawItem>(await File.ReadAllTextAsync(path))!;
+        return new RawItems { Items = [response.Item], ModularContent = response.ModularContent };
     }
 }
