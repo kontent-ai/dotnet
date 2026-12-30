@@ -24,6 +24,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
 ### Fixed
 
+- **Date filters keep fractions of a second.**
+
+  A `DateTime` filter value was cut to whole seconds, while the API compares dates as text, with their fractions. Filtering by an item's own `LastModified` with `IsEqualTo`, or using it as the lower bound of `IsGreaterThanOrEqualTo` or `IsWithinRange`, did not find the item.
+
+  If you cache queries that filter by `DateTime.UtcNow`, round the value, for example to the minute. The time is part of the cache key, so each query now gets its own entry; before, queries within the same second shared one.
+
 - **`DisplayTimezone` is `null` when no time zone is set.**
 
   A date and time element without a time zone returned an empty string, although the property is documented as `null` when unset. Code that checked for `null` and then called `TimeZoneInfo.FindSystemTimeZoneById` threw `TimeZoneNotFoundException`. If you compare the value with an empty string, check for `null` instead.

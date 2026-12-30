@@ -37,6 +37,24 @@ public class FilterValueTests
         Assert.Equal("2024-08-14T10:30:00Z", FilterValueSerializer.Serialize(date));
     }
 
+    // The API compares dates as text and writes up to seven digits, without trailing zeros.
+    [Theory]
+    [InlineData("2024-08-14T10:30:00.1234567Z")]
+    [InlineData("2024-08-14T10:30:00.12Z")]
+    public void Serialize_DateTime_KeepsTheFractionAsTheApiWritesIt(string date)
+        => Assert.Equal(date, FilterValueSerializer.Serialize(DateTime.Parse(date, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+
+    // As text, a fraction comes before the whole second, so the API finds nothing between 10:30:00Z and 10:30:00.5Z.
+    [Fact]
+    public void SerializeRange_Date_ValidatesTheOrderTheApiCompares()
+    {
+        var date = new DateTime(2024, 8, 14, 10, 30, 0, DateTimeKind.Utc);
+
+        Assert.Equal("2024-08-14T10:30:00.1Z,2024-08-14T10:30:00.5Z", FilterValueSerializer.SerializeRange(date.AddMilliseconds(100), date.AddMilliseconds(500)));
+        Assert.Throws<ArgumentException>(() => FilterValueSerializer.SerializeRange(date.AddSeconds(1), date));
+        Assert.Throws<ArgumentException>(() => FilterValueSerializer.SerializeRange(date, date.AddMilliseconds(500)));
+    }
+
     [Fact]
     public void SerializeRange_Number_ValidatesBounds()
     {
