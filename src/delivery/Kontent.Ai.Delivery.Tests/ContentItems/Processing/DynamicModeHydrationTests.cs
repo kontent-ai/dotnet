@@ -18,6 +18,17 @@ public sealed class DynamicModeHydrationTests
     }
 
     [Fact]
+    public async Task Listing_KeepsTheRawElementEnvelope()
+    {
+        await using var provider = await CreateProviderAsync("items", "articles_sharing_a_linked_item.json");
+
+        var result = await provider.GetRequiredService<IDeliveryClient>().GetItems<IDynamicElements>().ExecuteAsync();
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        AssertRawTitle("Brewing at home", result.Value.Items[0].Elements);
+    }
+
+    [Fact]
     public async Task Feed_KeepsTheRawElementEnvelope()
     {
         await using var provider = await CreateProviderAsync("items-feed", "articles_sharing_a_linked_item.json");

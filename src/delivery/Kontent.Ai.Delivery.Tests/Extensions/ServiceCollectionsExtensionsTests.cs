@@ -67,6 +67,18 @@ public class ServiceCollectionsExtensionsTests
         Assert.Contains("Kontent.Ai.Delivery.HttpClient.duplicate", exception.Message);
     }
 
+    [Fact]
+    public void AddDeliveryClient_DefaultAfterANamedClient_StaysSeparateFromIt()
+    {
+        AddClient("production");
+        AddClient("Default", d => d.Options.Configure(o => o.DefaultRenditionPreset = "default"));
+        using var provider = _serviceCollection.BuildServiceProvider();
+
+        Assert.Same(ResolveClient(provider, "Default"), provider.GetRequiredService<IDeliveryClient>());
+        Assert.NotSame(ResolveClient(provider, "production"), provider.GetRequiredService<IDeliveryClient>());
+        Assert.Null(provider.GetRequiredService<IOptionsMonitor<DeliveryOptions>>().Get("production").DefaultRenditionPreset);
+    }
+
     // A tab is as invisible at the point of failure as a space.
     [Fact]
     public void AddDeliveryClient_NameContainingATab_ThrowsArgumentException()
@@ -170,19 +182,32 @@ public class ServiceCollectionsExtensionsTests
         Assert.Equal("cached-value", cached?.Value);
     }
 
+    public enum Callback { Options, ServiceProvider }
+
     [Theory]
-    [InlineData(null, "second")]
-    [InlineData("shared", "first")]
-    public async Task UseMemoryCache_NamedClientsInOneEnvironment_ShareEntriesOnlyUnderOneKeyPrefix(string? keyPrefix, string expected)
+    [InlineData(Cache.Memory, Callback.Options, null, "second")]
+    [InlineData(Cache.Memory, Callback.Options, "shared", "first")]
+    [InlineData(Cache.Memory, Callback.ServiceProvider, null, "second")]
+    [InlineData(Cache.Hybrid, Callback.ServiceProvider, null, "second")]
+    public async Task BuiltInCache_NamedClientsInOneEnvironment_ShareEntriesOnlyUnderOneKeyPrefix(
+        Cache cache, Callback callback, string? keyPrefix, string expected)
     {
-        AddClient("client1", d => d.UseMemoryCache(opts => opts.KeyPrefix = keyPrefix));
-        AddClient("client2", d => d.UseMemoryCache(opts => opts.KeyPrefix = keyPrefix));
+        _serviceCollection.AddDistributedMemoryCache();
+        AddClient("client1", UseCache);
+        AddClient("client2", UseCache);
         using var provider = _serviceCollection.BuildServiceProvider();
 
         await GetOrStoreAsync("client1", "first");
         var second = await GetOrStoreAsync("client2", "second");
 
         Assert.Equal(expected, second?.Value);
+
+        void UseCache(IDeliveryClientBuilder d) => _ = (cache, callback) switch
+        {
+            (Cache.Hybrid, _) => d.UseHybridCache((_, opts) => opts.KeyPrefix = keyPrefix),
+            (_, Callback.ServiceProvider) => d.UseMemoryCache((_, opts) => opts.KeyPrefix = keyPrefix),
+            _ => d.UseMemoryCache(opts => opts.KeyPrefix = keyPrefix),
+        };
 
         Task<CacheResult<string>?> GetOrStoreAsync(string client, string value)
             => provider.GetRequiredKeyedService<IDeliveryCacheManager>(client)

@@ -16,17 +16,17 @@ public class DeliveryOptionsCopyToTests
 
         var defaults = new DeliveryOptions();
         var source = new DeliveryOptions();
-        foreach (var property in writableProperties)
+        var values = writableProperties.ToDictionary(p => p, p => DistinctValueFor(p, p.GetValue(defaults)));
+        foreach (var (property, value) in values)
         {
-            property.SetValue(source, DistinctValueFor(property, property.GetValue(defaults)));
+            property.SetValue(source, value);
         }
 
         var destination = new DeliveryOptions();
         source.CopyTo(destination);
 
-        foreach (var property in writableProperties)
+        foreach (var (property, expected) in values)
         {
-            var expected = property.GetValue(source);
             var actual = property.GetValue(destination);
             Assert.True(
                 Equals(expected, actual),

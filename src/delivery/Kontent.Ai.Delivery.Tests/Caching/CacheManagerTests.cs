@@ -2,6 +2,7 @@ using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Caching;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using ZiggyCreatures.Caching.Fusion;
 using static Kontent.Ai.Delivery.Tests.Caching.CacheManagerTestHelpers;
 
 namespace Kontent.Ai.Delivery.Tests.Caching;
@@ -143,9 +144,30 @@ public class CacheManagerTests
         await PopulateCache(manager, key, new TestCacheValue(), dependencies);
         Assert.False(await IsFactoryCalledAsync(manager, key));
 
-        await manager.InvalidateAsync([dependencies[^1]]);
+        await manager.InvalidateAsync([.. Enumerable.Range(0, 100).Select(i => $"other_{i}"), dependencies[^1]]);
 
         Assert.True(await IsFactoryCalledAsync(manager, key));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DurationsOfTheOptions_ReachFusionCache(bool hybrid)
+    {
+        FusionCacheEntryOptions? entry = null;
+        var options = new DeliveryCacheOptions
+        {
+            DefaultExpiration = TimeSpan.FromMinutes(1),
+            FailSafeMaxDuration = TimeSpan.FromMinutes(2),
+            FailSafeThrottleDuration = TimeSpan.FromMinutes(3),
+            JitterMaxDuration = TimeSpan.FromMinutes(4),
+        }.ConfigureFusionCache(fusion => entry = fusion.DefaultEntryOptions);
+
+        using var manager = Create(hybrid, options);
+
+        Assert.Equal(
+            [options.DefaultExpiration, options.FailSafeMaxDuration, options.FailSafeThrottleDuration, options.JitterMaxDuration],
+            [entry!.Duration, entry.FailSafeMaxDuration, entry.FailSafeThrottleDuration, entry.JitterMaxDuration]);
     }
 
     [Theory]

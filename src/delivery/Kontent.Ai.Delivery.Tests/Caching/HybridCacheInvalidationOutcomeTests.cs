@@ -38,6 +38,21 @@ public sealed class HybridCacheInvalidationOutcomeTests
     }
 
     [Fact]
+    public async Task UseHybridCache_PicksUpTheRegisteredBackplane()
+    {
+        var backplane = new SwitchableBackplane();
+        var services = new ServiceCollection();
+        services.AddDistributedMemoryCache();
+        services.AddSingleton<IFusionCacheBackplane>(backplane);
+        services.AddDeliveryClient(new DeliveryOptions { EnvironmentId = Guid.NewGuid().ToString() }, d => d.UseHybridCache());
+        await using var provider = services.BuildServiceProvider();
+
+        await provider.GetRequiredService<IDeliveryCacheManager>().InvalidateAsync(["item_article"]);
+
+        Assert.NotEqual(0, backplane.PublishAttempts);
+    }
+
+    [Fact]
     public async Task GetOrSetAsync_ServesTheMemoryTier_WhileTheStoreIsDown()
     {
         // The tag options are shared with reads: FusionCache checks an entry's tags on a hit with them, so

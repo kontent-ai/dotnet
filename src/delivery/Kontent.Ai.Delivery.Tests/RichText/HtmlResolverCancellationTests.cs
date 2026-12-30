@@ -18,7 +18,7 @@ public sealed class HtmlResolverCancellationTests
     ]);
 
     [Fact]
-    public async Task ResolveAsync_StopsBelowTheTopLevel_OnceTheTokenIsCancelled()
+    public async Task ToHtmlAsync_StopsBelowTheTopLevel_OnceTheTokenIsCancelled()
     {
         using var cts = new CancellationTokenSource();
         var visited = new List<string>();
@@ -31,7 +31,7 @@ public sealed class HtmlResolverCancellationTests
             })
             .Build();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await resolver.ResolveAsync(Nested(), cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await Nested().ToHtmlAsync(resolver, cts.Token));
 
         Assert.Equal(["first"], visited);
     }
