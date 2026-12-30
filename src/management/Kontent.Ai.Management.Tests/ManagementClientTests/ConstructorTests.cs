@@ -157,6 +157,24 @@ public class ConstructorTests
     }
 
     [Fact]
+    public void Ctor_ApiKeyPassedAsIdentifier_IsNotPrintedInTheError()
+    {
+        const string apiKey = "secret-api-key";
+        var options = new ManagementOptions
+        {
+            EnvironmentId = apiKey,
+            SubscriptionId = apiKey,
+            ApiKey = apiKey,
+        };
+
+        Action act = () => new ManagementClient(options);
+
+        act.Should().Throw<OptionsValidationException>()
+            .WithMessage("*environment identifier*subscription identifier*")
+            .Which.ToString().Should().NotContain(apiKey);
+    }
+
+    [Fact]
     public async Task Ctor_WithoutSubscriptionId_SubscriptionEndpointsThrow()
     {
         await using var client = new ManagementClient(new ManagementOptions
