@@ -50,60 +50,6 @@
       "baselinedAt": "2026-12-09T16:22:11.903941+00:00"
     },
     {
-      "hash": "d32aac066eecdc8b",
-      "ruleId": "SW004",
-      "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/StronglyTypedEmbeddedContentTests.cs",
-      "lineNumber": 133,
-      "codeSnippet": "new HtmlResolverBuilder()\n            .WithContentResolver<Tweet>(async tweet =>\n            {\n                await Task.Delay(1); // Simulate async work\n                return $\"<div class=\\\"async-tweet\\\">{tweet.Elements.DisplayOptions?.FirstOrDefault()?.Name ?? \"Async tweet\"}</div>\";\n            })\n            .Build()",
-      "message": "Test uses Task.Delay(?) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-12-09T16:22:11.903976+00:00"
-    },
-    {
-      "hash": "9b760318f11979e0",
-      "ruleId": "SW004",
-      "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/StronglyTypedEmbeddedContentTests.cs",
-      "lineNumber": 136,
-      "codeSnippet": "Task.Delay(1)",
-      "message": "Test uses Task.Delay(1) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-12-09T16:22:11.904009+00:00"
-    },
-    {
-      "hash": "07d8aaeaa463669a",
-      "ruleId": "SW004",
-      "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/RichTextIntegrationTests.cs",
-      "lineNumber": 156,
-      "codeSnippet": "new HtmlResolverBuilder()\n            .WithContentResolver(\"tweet\", async (content) =>\n            {\n                // Simulate async database lookup\n                await Task.Delay(1);\n                var tweetData = $\"Tweet by {content.System.Codename}\";\n                return $\"<div class=\\\"tweet\\\" data-id=\\\"{content.System.Id}\\\">{tweetData}</div>\";\n            })\n            .WithContentResolver(\"hosted_video\", async (content) =>\n            {\n                await Task.Delay(1);\n                return $\"<div class=\\\"video\\\" data-codename=\\\"{content.System.Codename}\\\"><iframe src=\\\"video.mp4\\\"></iframe></div>\";\n            })\n            .Build()",
-      "message": "Test uses Task.Delay(?) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-12-09T16:22:11.904044+00:00"
-    },
-    {
-      "hash": "00e483ce57fd5aee",
-      "ruleId": "SW004",
-      "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/RichTextIntegrationTests.cs",
-      "lineNumber": 156,
-      "codeSnippet": "new HtmlResolverBuilder()\n            .WithContentResolver(\"tweet\", async (content) =>\n            {\n                // Simulate async database lookup\n                await Task.Delay(1);\n                var tweetData = $\"Tweet by {content.System.Codename}\";\n                return $\"<div class=\\\"tweet\\\" data-id=\\\"{content.System.Id}\\\">{tweetData}</div>\";\n            })\n            .WithContentResolver(\"hosted_video\", async (content) =>\n            {\n                await Task.Delay(1);\n                return $\"<div class=\\\"video\\\" data-codename=\\\"{content.System.Codename}\\\"><iframe src=\\\"video.mp4\\\"></iframe></div>\";\n            })",
-      "message": "Test uses Task.Delay(\"hosted_video\") which may indicate a timing-dependent test",
-      "baselinedAt": "2026-12-09T16:22:11.904077+00:00"
-    },
-    {
-      "hash": "65a279eaba68736e",
-      "ruleId": "SW004",
-      "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/RichTextIntegrationTests.cs",
-      "lineNumber": 160,
-      "codeSnippet": "Task.Delay(1)",
-      "message": "Test uses Task.Delay(1) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-12-09T16:22:11.904112+00:00"
-    },
-    {
-      "hash": "e2e0fb09b12148ee",
-      "ruleId": "SW004",
-      "filePath": "src/delivery/Kontent.Ai.Delivery.Tests/RichText/RichTextIntegrationTests.cs",
-      "lineNumber": 166,
-      "codeSnippet": "Task.Delay(1)",
-      "message": "Test uses Task.Delay(1) which may indicate a timing-dependent test",
-      "baselinedAt": "2026-12-09T16:22:11.904145+00:00"
-    },
-    {
       "hash": "a91aa5c54260e83a",
       "ruleId": "SW005",
       "filePath": "src/delivery/Kontent.Ai.Delivery.SourceGeneration/Kontent.Ai.Delivery.SourceGeneration.csproj",
