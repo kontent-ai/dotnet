@@ -81,10 +81,12 @@ public partial class CachingIntegrationTests
         }
     }
 
-    #region Memory Cache Integration Tests
+    #region Cache Integration Tests
 
-    [Fact]
-    public async Task MemoryCache_GetItem_CacheHitOnSecondCall()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetItem_CacheHitOnSecondCall(bool hybrid)
     {
         var mock = new MockHttpMessageHandler();
         var itemCodename = "coffee_beverages_explained";
@@ -94,7 +96,7 @@ public partial class CachingIntegrationTests
         mock.Expect($"{BaseUrl}/items/{itemCodename}")
             .Respond("application/json", fixtureContent);
 
-        var client = CreateClientWithMemoryCache(mock);
+        var client = CreateClientWithCache(mock, hybrid);
 
         var result1 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
         var result2 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
@@ -369,8 +371,10 @@ public partial class CachingIntegrationTests
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}types_accessory.json");
         mock.Expect($"{BaseUrl}/types").Respond("application/json", fixtureContent);
         var options = new DeliveryOptions { EnvironmentId = _guid.ToString() };
-        var provider = BuildNamedHybridCacheServiceProvider(mock, options, new ThrowingDistributedCache());
-        var client = provider.GetRequiredKeyedService<IDeliveryClient>("test");
+        var services = new ServiceCollection();
+        services.AddSingleton<IDistributedCache>(new ThrowingDistributedCache());
+        AddNamedDeliveryClient(services, "test", options, mock, d => d.UseHybridCache());
+        var client = services.BuildServiceProvider().GetRequiredKeyedService<IDeliveryClient>("test");
 
         var first = await client.GetTypes().ExecuteAsync();
         var second = await client.GetTypes().ExecuteAsync();
@@ -726,8 +730,10 @@ public partial class CachingIntegrationTests
         mock.VerifyNoOutstandingExpectation();
     }
 
-    [Fact]
-    public async Task MemoryCache_GetItems_CacheHitOnSecondCall()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetItems_CacheHitOnSecondCall(bool hybrid)
     {
         var mock = new MockHttpMessageHandler();
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}articles.json");
@@ -735,7 +741,7 @@ public partial class CachingIntegrationTests
         mock.Expect($"{BaseUrl}/items?system.type%5Beq%5D=article")
             .Respond("application/json", fixtureContent);
 
-        var client = CreateClientWithMemoryCache(mock);
+        var client = CreateClientWithCache(mock, hybrid);
 
         var result1 = await client.GetItems<Article>()
             .Where(f => f.System("type").IsEqualTo("article"))
@@ -844,8 +850,10 @@ public partial class CachingIntegrationTests
         mock.VerifyNoOutstandingExpectation();
     }
 
-    [Fact]
-    public async Task MemoryCache_Invalidation_RefreshesCache()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Invalidation_RefreshesCache(bool hybrid)
     {
         var mock = new MockHttpMessageHandler();
         var itemCodename = "coffee_beverages_explained";
@@ -865,7 +873,7 @@ public partial class CachingIntegrationTests
         {
             d.Options.Configure(options.CopyTo);
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseMemoryCache();
+            UseCache(d, hybrid);
         });
 
         var serviceProvider = services.BuildServiceProvider();
@@ -880,8 +888,7 @@ public partial class CachingIntegrationTests
 
         Assert.True(result1.IsSuccess);
         Assert.True(result2.IsSuccess);
-        Assert.NotNull(result1.Value);
-        Assert.NotNull(result2.Value);
+        Assert.False(result2.IsCacheHit);
     }
 
     [Fact]
@@ -1191,8 +1198,10 @@ public partial class CachingIntegrationTests
         mock.VerifyNoOutstandingExpectation();
     }
 
-    [Fact]
-    public async Task MemoryCache_ItemsListScopeInvalidation_RefreshesAllCachedItemLists()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ItemsListScopeInvalidation_RefreshesAllCachedItemLists(bool hybrid)
     {
         var mock = new MockHttpMessageHandler();
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}articles.json");
@@ -1217,7 +1226,7 @@ public partial class CachingIntegrationTests
         {
             d.Options.Configure(options.CopyTo);
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseMemoryCache();
+            UseCache(d, hybrid);
         });
 
         var serviceProvider = services.BuildServiceProvider();
@@ -1460,8 +1469,10 @@ public partial class CachingIntegrationTests
         mock.VerifyNoOutstandingExpectation();
     }
 
-    [Fact]
-    public async Task MemoryCache_TypesListScopeInvalidation_RefreshesAllCachedTypeLists()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TypesListScopeInvalidation_RefreshesAllCachedTypeLists(bool hybrid)
     {
         var mock = new MockHttpMessageHandler();
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}types_accessory.json");
@@ -1485,7 +1496,7 @@ public partial class CachingIntegrationTests
         {
             d.Options.Configure(options.CopyTo);
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseMemoryCache();
+            UseCache(d, hybrid);
         });
 
         var serviceProvider = services.BuildServiceProvider();
@@ -1549,8 +1560,10 @@ public partial class CachingIntegrationTests
         mock.VerifyNoOutstandingExpectation();
     }
 
-    [Fact]
-    public async Task MemoryCache_TaxonomiesListScopeInvalidation_RefreshesAllCachedTaxonomyLists()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TaxonomiesListScopeInvalidation_RefreshesAllCachedTaxonomyLists(bool hybrid)
     {
         var mock = new MockHttpMessageHandler();
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}taxonomies_multiple.json");
@@ -1574,7 +1587,7 @@ public partial class CachingIntegrationTests
         {
             d.Options.Configure(options.CopyTo);
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseMemoryCache();
+            UseCache(d, hybrid);
         });
 
         var serviceProvider = services.BuildServiceProvider();
@@ -1754,8 +1767,10 @@ public partial class CachingIntegrationTests
         mock.VerifyNoOutstandingExpectation();
     }
 
-    [Fact]
-    public async Task MemoryCache_InvalidatingTypeDependency_RefreshesSingleTypeAndTypeLists()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InvalidatingTypeDependency_RefreshesSingleTypeAndTypeLists(bool hybrid)
     {
         var mock = new MockHttpMessageHandler();
         var typeFixture = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}article.json");
@@ -1780,7 +1795,7 @@ public partial class CachingIntegrationTests
         {
             d.Options.Configure(options.CopyTo);
             d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseMemoryCache();
+            UseCache(d, hybrid);
         });
 
         var serviceProvider = services.BuildServiceProvider();
@@ -1874,14 +1889,16 @@ public partial class CachingIntegrationTests
         mock.VerifyNoOutstandingExpectation();
     }
 
-    [Fact]
-    public async Task MemoryCache_GetItem_ConcurrentMisses_AreCoalescedToSingleApiCall()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetItem_ConcurrentMisses_AreCoalescedToSingleApiCall(bool hybrid)
     {
         var itemCodename = "coffee_beverages_explained";
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}{itemCodename}.json");
 
         var handler = new DelayedJsonResponseHandler(fixtureContent, TimeSpan.FromMilliseconds(100));
-        var client = CreateClientWithMemoryCache(handler);
+        var client = CreateClientWithCache(handler, hybrid);
 
         var results = await Task.WhenAll(
             Enumerable.Range(0, 12)
@@ -1897,13 +1914,15 @@ public partial class CachingIntegrationTests
         Assert.Single(results, r => !r.IsCacheHit);
     }
 
-    [Fact]
-    public async Task MemoryCache_GetItems_ConcurrentMisses_AreCoalescedToSingleApiCall()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetItems_ConcurrentMisses_AreCoalescedToSingleApiCall(bool hybrid)
     {
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}articles.json");
 
         var handler = new DelayedJsonResponseHandler(fixtureContent, TimeSpan.FromMilliseconds(100));
-        var client = CreateClientWithMemoryCache(handler);
+        var client = CreateClientWithCache(handler, hybrid);
 
         var results = await Task.WhenAll(
             Enumerable.Range(0, 12)
@@ -1950,17 +1969,14 @@ public partial class CachingIntegrationTests
         Assert.Single(results, r => !r.IsCacheHit);
     }
 
-    [Fact]
-    public async Task MemoryCache_ConcurrentItemsMiss_WithScopeInvalidationRace_CompletesAndSupportsRefresh()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConcurrentItemsMiss_WithScopeInvalidationRace_CompletesAndSupportsRefresh(bool hybrid)
     {
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}articles.json");
         var handler = new DelayedJsonResponseHandler(fixtureContent, TimeSpan.FromMilliseconds(100));
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        var serviceProvider = BuildNamedMemoryCacheServiceProvider(handler, options, defaultExpiration: TimeSpan.FromMinutes(5));
+        var serviceProvider = BuildServiceProvider(handler, hybrid);
         var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
         var cacheManager = serviceProvider.GetRequiredKeyedService<IDeliveryCacheManager>("test");
 
@@ -1995,460 +2011,14 @@ public partial class CachingIntegrationTests
 
     #endregion
 
-    #region Hybrid Cache Integration Tests
-
-    [Fact]
-    public async Task HybridCache_GetItem_CacheHitOnSecondCall()
-    {
-        var mock = new MockHttpMessageHandler();
-        var itemCodename = "coffee_beverages_explained";
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}{itemCodename}.json");
-
-        // Raw JSON caching is now reliable - use Expect() to verify only one API call
-        mock.Expect($"{BaseUrl}/items/{itemCodename}")
-            .Respond("application/json", fixtureContent);
-
-        var client = CreateClientWithHybridCache(mock);
-
-        var result1 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-        var result2 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-
-        Assert.True(result1.IsSuccess);
-        Assert.True(result2.IsSuccess);
-        Assert.NotNull(result1.Value);
-        Assert.NotNull(result2.Value);
-        Assert.Equal(result1.Value.Elements.Title, result2.Value.Elements.Title);
-
-        // Verify IsCacheHit property
-        Assert.False(result1.IsCacheHit); // First call is API response
-        Assert.True(result2.IsCacheHit);  // Second call is cache hit
-
-        // Verify ResponseSource property
-        Assert.Equal(ResponseSource.Origin, result1.ResponseSource);
-        Assert.Equal(ResponseSource.Cache, result2.ResponseSource);
-
-        // Verify only one API call was made
-        mock.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task HybridCache_GetItems_CacheHitOnSecondCall()
-    {
-        var mock = new MockHttpMessageHandler();
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}articles.json");
-
-        // Raw JSON caching is now reliable - use Expect() to verify only one API call
-        mock.Expect($"{BaseUrl}/items?system.type%5Beq%5D=article")
-            .Respond("application/json", fixtureContent);
-
-        var client = CreateClientWithHybridCache(mock);
-
-        var result1 = await client.GetItems<Article>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .ExecuteAsync();
-
-        var result2 = await client.GetItems<Article>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .ExecuteAsync();
-
-        Assert.True(result1.IsSuccess);
-        Assert.True(result2.IsSuccess);
-        Assert.NotEmpty(result1.Value.Items);
-        Assert.NotEmpty(result2.Value.Items);
-        Assert.Equal(result1.Value.Items.Count, result2.Value.Items.Count);
-
-        // Verify IsCacheHit property
-        Assert.False(result1.IsCacheHit); // First call is API response
-        Assert.True(result2.IsCacheHit);  // Second call is cache hit
-
-        // Verify ResponseSource property
-        Assert.Equal(ResponseSource.Origin, result1.ResponseSource);
-        Assert.Equal(ResponseSource.Cache, result2.ResponseSource);
-
-        // Verify only one API call was made
-        mock.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task HybridCache_Invalidation_RefreshesCache()
-    {
-        var mock = new MockHttpMessageHandler();
-        var itemCodename = "coffee_beverages_explained";
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}{itemCodename}.json");
-
-        mock.When($"{BaseUrl}/items/{itemCodename}")
-            .Respond("application/json", fixtureContent);
-
-        var services = new ServiceCollection();
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        var mockDistributedCache = new MockDistributedCache();
-        services.AddSingleton<IDistributedCache>(mockDistributedCache);
-        services.AddDeliveryClient("test", d =>
-        {
-            d.Options.Configure(options.CopyTo);
-            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseHybridCache();
-        });
-
-        var serviceProvider = services.BuildServiceProvider();
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-        var cacheManager = serviceProvider.GetRequiredKeyedService<IDeliveryCacheManager>("test");
-
-        var result1 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-
-        await cacheManager.InvalidateAsync([$"item_{itemCodename}"]);
-
-        var result2 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-
-        Assert.True(result1.IsSuccess);
-        Assert.True(result2.IsSuccess);
-        Assert.NotNull(result1.Value);
-        Assert.NotNull(result2.Value);
-    }
-
-    [Fact]
-    public async Task HybridCache_ItemsListScopeInvalidation_RefreshesAllCachedItemLists()
-    {
-        var mock = new MockHttpMessageHandler();
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}articles.json");
-
-        mock.Expect($"{BaseUrl}/items*")
-            .Respond("application/json", fixtureContent);
-        mock.Expect($"{BaseUrl}/items*")
-            .Respond("application/json", fixtureContent);
-        mock.Expect($"{BaseUrl}/items*")
-            .Respond("application/json", fixtureContent);
-        mock.Expect($"{BaseUrl}/items*")
-            .Respond("application/json", fixtureContent);
-
-        var services = new ServiceCollection();
-        services.AddSingleton<ITypeProvider, GeneratedTypeProvider>();
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        var mockDistributedCache = new MockDistributedCache();
-        services.AddSingleton<IDistributedCache>(mockDistributedCache);
-        services.AddDeliveryClient("test", d =>
-        {
-            d.Options.Configure(options.CopyTo);
-            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseHybridCache();
-        });
-
-        var serviceProvider = services.BuildServiceProvider();
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-        var cacheManager = serviceProvider.GetRequiredKeyedService<IDeliveryCacheManager>("test");
-
-        var listResultA1 = await client.GetItems<Article>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .ExecuteAsync();
-        var listResultA2 = await client.GetItems<Article>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .ExecuteAsync();
-        var listResultB1 = await client.GetItems<Article>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .WithElements("title")
-            .ExecuteAsync();
-        var listResultB2 = await client.GetItems<Article>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .WithElements("title")
-            .ExecuteAsync();
-
-        Assert.True(listResultA1.IsSuccess);
-        Assert.True(listResultA2.IsSuccess);
-        Assert.True(listResultB1.IsSuccess);
-        Assert.True(listResultB2.IsSuccess);
-
-        Assert.False(listResultA1.IsCacheHit);
-        Assert.True(listResultA2.IsCacheHit);
-        Assert.False(listResultB1.IsCacheHit);
-        Assert.True(listResultB2.IsCacheHit);
-
-        await cacheManager.InvalidateAsync([DeliveryCacheDependencies.ItemsListScope]);
-
-        var listResultA3 = await client.GetItems<Article>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .ExecuteAsync();
-        var listResultB3 = await client.GetItems<Article>()
-            .Where(f => f.System("type").IsEqualTo("article"))
-            .WithElements("title")
-            .ExecuteAsync();
-
-        Assert.True(listResultA3.IsSuccess);
-        Assert.True(listResultB3.IsSuccess);
-
-        Assert.False(listResultA3.IsCacheHit);
-        Assert.False(listResultB3.IsCacheHit);
-
-        mock.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task HybridCache_TypesListScopeInvalidation_RefreshesAllCachedTypeLists()
-    {
-        var mock = new MockHttpMessageHandler();
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}types_accessory.json");
-
-        mock.When($"{BaseUrl}/types*")
-            .Respond("application/json", fixtureContent);
-
-        var services = new ServiceCollection();
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        var mockDistributedCache = new MockDistributedCache();
-        services.AddSingleton<IDistributedCache>(mockDistributedCache);
-        services.AddDeliveryClient("test", d =>
-        {
-            d.Options.Configure(options.CopyTo);
-            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseHybridCache();
-        });
-
-        var serviceProvider = services.BuildServiceProvider();
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-        var cacheManager = serviceProvider.GetRequiredKeyedService<IDeliveryCacheManager>("test");
-
-        var listResultA1 = await client.GetTypes().Skip(1).ExecuteAsync();
-        var listResultA2 = await client.GetTypes().Skip(1).ExecuteAsync();
-        var listResultB1 = await client.GetTypes().Skip(1).WithElements("title").ExecuteAsync();
-        var listResultB2 = await client.GetTypes().Skip(1).WithElements("title").ExecuteAsync();
-
-        Assert.True(listResultA1.IsSuccess);
-        Assert.True(listResultA2.IsSuccess);
-        Assert.True(listResultB1.IsSuccess);
-        Assert.True(listResultB2.IsSuccess);
-
-        Assert.False(listResultA1.IsCacheHit);
-        Assert.False(listResultB1.IsCacheHit);
-
-        await cacheManager.InvalidateAsync([DeliveryCacheDependencies.TypesListScope]);
-
-        var listResultA3 = await client.GetTypes().Skip(1).ExecuteAsync();
-        var listResultB3 = await client.GetTypes().Skip(1).WithElements("title").ExecuteAsync();
-
-        Assert.True(listResultA3.IsSuccess);
-        Assert.True(listResultB3.IsSuccess);
-        Assert.False(listResultA3.IsCacheHit);
-        Assert.False(listResultB3.IsCacheHit);
-    }
-
-    [Fact]
-    public async Task HybridCache_InvalidatingTypeDependency_RefreshesSingleTypeAndTypeLists()
-    {
-        var mock = new MockHttpMessageHandler();
-        var typeFixture = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}article.json");
-        var typesFixture = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}types_accessory.json");
-
-        mock.Expect($"{BaseUrl}/types/article")
-            .Respond("application/json", typeFixture);
-        mock.Expect($"{BaseUrl}/types?skip=1")
-            .Respond("application/json", typesFixture);
-        mock.Expect($"{BaseUrl}/types/article")
-            .Respond("application/json", typeFixture);
-        mock.Expect($"{BaseUrl}/types?skip=1")
-            .Respond("application/json", typesFixture);
-
-        var services = new ServiceCollection();
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        var mockDistributedCache = new MockDistributedCache();
-        services.AddSingleton<IDistributedCache>(mockDistributedCache);
-        services.AddDeliveryClient("test", d =>
-        {
-            d.Options.Configure(options.CopyTo);
-            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseHybridCache();
-        });
-
-        var serviceProvider = services.BuildServiceProvider();
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-        var cacheManager = serviceProvider.GetRequiredKeyedService<IDeliveryCacheManager>("test");
-
-        var typeResult1 = await client.GetType("article").ExecuteAsync();
-        var typesResult1 = await client.GetTypes().Skip(1).ExecuteAsync();
-        var typeResult2 = await client.GetType("article").ExecuteAsync();
-        var typesResult2 = await client.GetTypes().Skip(1).ExecuteAsync();
-
-        await cacheManager.InvalidateAsync(["type_article"]);
-
-        var typeResult3 = await client.GetType("article").ExecuteAsync();
-        var typesResult3 = await client.GetTypes().Skip(1).ExecuteAsync();
-
-        Assert.True(typeResult1.IsSuccess);
-        Assert.True(typeResult2.IsSuccess);
-        Assert.True(typeResult3.IsSuccess);
-        Assert.True(typesResult1.IsSuccess);
-        Assert.True(typesResult2.IsSuccess);
-        Assert.True(typesResult3.IsSuccess);
-
-        Assert.False(typeResult1.IsCacheHit);
-        Assert.True(typeResult2.IsCacheHit);
-        Assert.False(typeResult3.IsCacheHit);
-        Assert.False(typesResult1.IsCacheHit);
-        Assert.True(typesResult2.IsCacheHit);
-        Assert.False(typesResult3.IsCacheHit);
-
-        mock.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task HybridCache_TaxonomiesListScopeInvalidation_RefreshesAllCachedTaxonomyLists()
-    {
-        var mock = new MockHttpMessageHandler();
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}taxonomies_multiple.json");
-
-        mock.Expect($"{BaseUrl}/taxonomies*")
-            .Respond("application/json", fixtureContent);
-        mock.Expect($"{BaseUrl}/taxonomies*")
-            .Respond("application/json", fixtureContent);
-        mock.Expect($"{BaseUrl}/taxonomies*")
-            .Respond("application/json", fixtureContent);
-        mock.Expect($"{BaseUrl}/taxonomies*")
-            .Respond("application/json", fixtureContent);
-
-        var services = new ServiceCollection();
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        var mockDistributedCache = new MockDistributedCache();
-        services.AddSingleton<IDistributedCache>(mockDistributedCache);
-        services.AddDeliveryClient("test", d =>
-        {
-            d.Options.Configure(options.CopyTo);
-            d.HttpClient.ConfigurePrimaryHttpMessageHandler(() => mock);
-            d.UseHybridCache();
-        });
-
-        var serviceProvider = services.BuildServiceProvider();
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-        var cacheManager = serviceProvider.GetRequiredKeyedService<IDeliveryCacheManager>("test");
-
-        var listResultA1 = await client.GetTaxonomies().Skip(1).ExecuteAsync();
-        var listResultA2 = await client.GetTaxonomies().Skip(1).ExecuteAsync();
-        var listResultB1 = await client.GetTaxonomies().Skip(1).Limit(2).ExecuteAsync();
-        var listResultB2 = await client.GetTaxonomies().Skip(1).Limit(2).ExecuteAsync();
-
-        Assert.True(listResultA1.IsSuccess);
-        Assert.True(listResultA2.IsSuccess);
-        Assert.True(listResultB1.IsSuccess);
-        Assert.True(listResultB2.IsSuccess);
-
-        Assert.False(listResultA1.IsCacheHit);
-        Assert.True(listResultA2.IsCacheHit);
-        Assert.False(listResultB1.IsCacheHit);
-        Assert.True(listResultB2.IsCacheHit);
-
-        await cacheManager.InvalidateAsync([DeliveryCacheDependencies.TaxonomiesListScope]);
-
-        var listResultA3 = await client.GetTaxonomies().Skip(1).ExecuteAsync();
-        var listResultB3 = await client.GetTaxonomies().Skip(1).Limit(2).ExecuteAsync();
-
-        Assert.True(listResultA3.IsSuccess);
-        Assert.True(listResultB3.IsSuccess);
-        Assert.False(listResultA3.IsCacheHit);
-        Assert.False(listResultB3.IsCacheHit);
-
-        mock.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task HybridCache_GetItem_ConcurrentMisses_AreCoalescedToSingleApiCall()
-    {
-        var itemCodename = "coffee_beverages_explained";
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}{itemCodename}.json");
-
-        var handler = new DelayedJsonResponseHandler(fixtureContent, TimeSpan.FromMilliseconds(100));
-        var client = CreateClientWithHybridCache(handler);
-
-        var results = await Task.WhenAll(
-            Enumerable.Range(0, 12)
-                .Select(_ => client.GetItem<Article>(itemCodename).ExecuteAsync()));
-
-        Assert.All(results, result =>
-        {
-            Assert.True(result.IsSuccess);
-            Assert.NotNull(result.Value);
-        });
-
-        Assert.Equal(1, handler.RequestCount);
-        Assert.Single(results, r => !r.IsCacheHit);
-    }
-
-    [Fact]
-    public async Task HybridCache_GetItems_ConcurrentMisses_AreCoalescedToSingleApiCall()
-    {
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}articles.json");
-
-        var handler = new DelayedJsonResponseHandler(fixtureContent, TimeSpan.FromMilliseconds(100));
-        var client = CreateClientWithHybridCache(handler);
-
-        var results = await Task.WhenAll(
-            Enumerable.Range(0, 12)
-                .Select(_ => client.GetItems<Article>()
-                    .Where(f => f.System("type").IsEqualTo("article"))
-                    .ExecuteAsync()));
-
-        Assert.All(results, result => Assert.True(result.IsSuccess));
-        Assert.Equal(1, handler.RequestCount);
-        Assert.Single(results, r => !r.IsCacheHit);
-    }
-
-    [Fact]
-    public async Task HybridCache_ConcurrentTypesMiss_WithScopeInvalidationRace_CompletesAndSupportsRefresh()
-    {
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}types_accessory.json");
-        var handler = new DelayedJsonResponseHandler(fixtureContent, TimeSpan.FromMilliseconds(100));
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        var serviceProvider = BuildNamedHybridCacheServiceProvider(handler, options, new MockDistributedCache(), defaultExpiration: TimeSpan.FromMinutes(5));
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-        var cacheManager = serviceProvider.GetRequiredKeyedService<IDeliveryCacheManager>("test");
-
-        var queryTask = Task.WhenAll(
-            Enumerable.Range(0, 12)
-                .Select(_ => client.GetTypes().Skip(1).ExecuteAsync()));
-
-        var invalidateTask = Task.Run(async () =>
-        {
-            await handler.WaitForFirstRequestAsync();
-            await cacheManager.InvalidateAsync([DeliveryCacheDependencies.TypesListScope]);
-        });
-
-        var allWork = Task.WhenAll(queryTask, invalidateTask);
-        await allWork.WaitAsync(TimeSpan.FromSeconds(5));
-
-        var queryResults = await queryTask;
-        Assert.All(queryResults, result => Assert.True(result.IsSuccess));
-
-        // Deterministic final invalidation to verify refresh path remains healthy after the race.
-        await cacheManager.InvalidateAsync([DeliveryCacheDependencies.TypesListScope]);
-
-        var refreshed = await client.GetTypes().Skip(1).ExecuteAsync();
-        Assert.True(refreshed.IsSuccess);
-        Assert.False(refreshed.IsCacheHit);
-    }
+    #region Fail-Safe Integration Tests
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MemoryCache_FailSafe_SetsResponseSourceToFailSafe(bool callbackTurnsOffSyncEventHandlers)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task FailSafe_SetsResponseSourceToFailSafe(bool hybrid, bool callbackTurnsOffSyncEventHandlers)
     {
         var mock = new MockHttpMessageHandler();
         var itemCodename = "coffee_beverages_explained";
@@ -2460,7 +2030,7 @@ public partial class CachingIntegrationTests
         };
 
         var services = new ServiceCollection();
-        AddNamedDeliveryClient(services, "test", options, mock, d => d.UseMemoryCache(opts =>
+        AddNamedDeliveryClient(services, "test", options, mock, d => UseCache(d, hybrid, opts =>
         {
             opts.DefaultExpiration = TimeSpan.FromMilliseconds(50);
             opts.IsFailSafeEnabled = true;
@@ -2503,62 +2073,7 @@ public partial class CachingIntegrationTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task HybridCache_FailSafe_SetsResponseSourceToFailSafe(bool callbackTurnsOffSyncEventHandlers)
-    {
-        var mock = new MockHttpMessageHandler();
-        var itemCodename = "coffee_beverages_explained";
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}{itemCodename}.json");
-
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
-
-        var mockDistributedCache = new MockDistributedCache();
-        var services = new ServiceCollection();
-        services.AddSingleton<IDistributedCache>(mockDistributedCache);
-        AddNamedDeliveryClient(services, "test", options, mock, d => d.UseHybridCache(opts =>
-        {
-            opts.DefaultExpiration = TimeSpan.FromMilliseconds(50);
-            opts.IsFailSafeEnabled = true;
-            opts.FailSafeMaxDuration = TimeSpan.FromMinutes(5);
-            opts.FailSafeThrottleDuration = TimeSpan.FromSeconds(1);
-            if (callbackTurnsOffSyncEventHandlers)
-            {
-                opts.ConfigureFusionCache(fusion => fusion.EnableSyncEventHandlersExecution = false);
-            }
-        }));
-        var serviceProvider = services.BuildServiceProvider();
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-
-        // First call populates the cache
-        mock.Expect($"{BaseUrl}/items/{itemCodename}")
-            .Respond("application/json", fixtureContent);
-
-        var result1 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-        Assert.True(result1.IsSuccess);
-        Assert.Equal(ResponseSource.Origin, result1.ResponseSource);
-
-        // Wait for the cache entry to expire
-        await Task.Delay(200);
-
-        // Second call: API returns 500, fail-safe should serve stale data
-        mock.Expect($"{BaseUrl}/items/{itemCodename}")
-            .Respond(HttpStatusCode.InternalServerError, "application/json", """{"message":"Server error","error_code":500}""");
-
-        var result2 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-
-        Assert.True(result2.IsSuccess);
-        Assert.True(result2.IsCacheHit);
-        Assert.Equal(ResponseSource.FailSafe, result2.ResponseSource);
-        Assert.NotNull(result2.Value);
-        Assert.Equal(result1.Value.Elements.Title, result2.Value.Elements.Title);
-
-        mock.VerifyNoOutstandingExpectation();
-    }
-
-    [Fact]
-    public async Task MemoryCache_FailSafe_ConcurrentRequests_ReportFailSafeForAllResponses()
+    public async Task FailSafe_ConcurrentRequests_ReportFailSafeForAllResponses(bool hybrid)
     {
         var itemCodename = "coffee_beverages_explained";
         var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}{itemCodename}.json");
@@ -2572,59 +2087,7 @@ public partial class CachingIntegrationTests
         };
 
         var services = new ServiceCollection();
-        AddNamedDeliveryClient(services, "test", options, handler, d => d.UseMemoryCache(opts =>
-        {
-            opts.DefaultExpiration = TimeSpan.FromMilliseconds(50);
-            opts.IsFailSafeEnabled = true;
-            opts.FailSafeMaxDuration = TimeSpan.FromMinutes(5);
-            opts.FailSafeThrottleDuration = TimeSpan.FromSeconds(1);
-        }));
-        var serviceProvider = services.BuildServiceProvider();
-        var client = serviceProvider.GetRequiredKeyedService<IDeliveryClient>("test");
-
-        var result1 = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-        Assert.True(result1.IsSuccess);
-        Assert.Equal(ResponseSource.Origin, result1.ResponseSource);
-
-        await Task.Delay(200);
-
-        var failSafeSeed = await client.GetItem<Article>(itemCodename).ExecuteAsync();
-        Assert.True(failSafeSeed.IsSuccess);
-        Assert.True(failSafeSeed.IsCacheHit);
-        Assert.Equal(ResponseSource.FailSafe, failSafeSeed.ResponseSource);
-        var requestCountAfterSeed = handler.RequestCount;
-        Assert.True(requestCountAfterSeed >= 2);
-
-        var concurrentResults = await Task.WhenAll(
-            Enumerable.Range(0, 12).Select(_ => client.GetItem<Article>(itemCodename).ExecuteAsync()));
-
-        Assert.All(concurrentResults, result =>
-        {
-            Assert.True(result.IsSuccess);
-            Assert.True(result.IsCacheHit);
-            Assert.Equal(ResponseSource.FailSafe, result.ResponseSource);
-        });
-        Assert.Equal(requestCountAfterSeed, handler.RequestCount);
-    }
-
-    [Fact]
-    public async Task HybridCache_FailSafe_ConcurrentRequests_ReportFailSafeForAllResponses()
-    {
-        var itemCodename = "coffee_beverages_explained";
-        var fixtureContent = await ReadFixtureAsync($"DeliveryClient{Path.DirectorySeparatorChar}{itemCodename}.json");
-        var handler = new PrimedSuccessThenErrorHandler(
-            fixtureContent,
-            """{"message":"Server error","error_code":500}""");
-
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString(),
-            EnableResilience = false
-        };
-
-        var services = new ServiceCollection();
-        services.AddSingleton<IDistributedCache>(new MockDistributedCache());
-        AddNamedDeliveryClient(services, "test", options, handler, d => d.UseHybridCache(opts =>
+        AddNamedDeliveryClient(services, "test", options, handler, d => UseCache(d, hybrid, opts =>
         {
             opts.DefaultExpiration = TimeSpan.FromMilliseconds(50);
             opts.IsFailSafeEnabled = true;
@@ -3074,15 +2537,27 @@ public partial class CachingIntegrationTests
         return provider.GetRequiredKeyedService<IDeliveryClient>("test");
     }
 
-    private IDeliveryClient CreateClientWithHybridCache(HttpMessageHandler httpHandler)
-    {
-        var options = new DeliveryOptions
-        {
-            EnvironmentId = _guid.ToString()
-        };
+    private IDeliveryClient CreateClientWithCache(HttpMessageHandler httpHandler, bool hybrid)
+        => BuildServiceProvider(httpHandler, hybrid).GetRequiredKeyedService<IDeliveryClient>("test");
 
-        var provider = BuildNamedHybridCacheServiceProvider(httpHandler, options, new MockDistributedCache());
-        return provider.GetRequiredKeyedService<IDeliveryClient>("test");
+    private ServiceProvider BuildServiceProvider(HttpMessageHandler httpHandler, bool hybrid)
+    {
+        var services = new ServiceCollection();
+        AddNamedDeliveryClient(services, "test", new DeliveryOptions { EnvironmentId = _guid.ToString() }, httpHandler, d => UseCache(d, hybrid));
+        return services.BuildServiceProvider();
+    }
+
+    private static void UseCache(IDeliveryClientBuilder builder, bool hybrid, Action<DeliveryCacheOptions>? configure = null)
+    {
+        if (hybrid)
+        {
+            builder.Services.AddDistributedMemoryCache();
+            builder.UseHybridCache(configure);
+        }
+        else
+        {
+            builder.UseMemoryCache(configure);
+        }
     }
 
     private static void AddNamedDeliveryClient(
@@ -3156,44 +2631,14 @@ public partial class CachingIntegrationTests
             EnableResilience = false
         };
 
-        Action<DeliveryCacheOptions> failSafe = o =>
+        var services = new ServiceCollection();
+        AddNamedDeliveryClient(services, "test", options, httpHandler, d => UseCache(d, hybrid, o =>
         {
             o.IsFailSafeEnabled = true;
             o.FailSafeMaxDuration = TimeSpan.FromMinutes(5);
             o.FailSafeThrottleDuration = TimeSpan.Zero;
-        };
+        }));
 
-        var services = new ServiceCollection();
-        if (hybrid)
-        {
-            services.AddSingleton<IDistributedCache>(new MockDistributedCache());
-        }
-
-        AddNamedDeliveryClient(services, "test", options, httpHandler, d =>
-        {
-            if (hybrid)
-            {
-                d.UseHybridCache(failSafe);
-            }
-            else
-            {
-                d.UseMemoryCache(failSafe);
-            }
-        });
-
-        return services.BuildServiceProvider();
-    }
-
-    private static ServiceProvider BuildNamedHybridCacheServiceProvider(
-        HttpMessageHandler httpHandler,
-        DeliveryOptions options,
-        IDistributedCache distributedCache,
-        string clientName = "test",
-        TimeSpan? defaultExpiration = null)
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton(distributedCache);
-        AddNamedDeliveryClient(services, clientName, options, httpHandler, d => d.UseHybridCache(Expiring(defaultExpiration)));
         return services.BuildServiceProvider();
     }
 
