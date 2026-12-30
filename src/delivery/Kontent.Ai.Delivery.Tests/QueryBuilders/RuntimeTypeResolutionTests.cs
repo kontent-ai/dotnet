@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.Generated;
@@ -116,6 +117,21 @@ public class RuntimeTypeResolutionTests
 
         Assert.True(result.IsSuccess);
         AssertRelatedArticles(result.Value.Items.Single(i => i.System.Codename == "article_1"), ("article_2", "Title of article 2"));
+    }
+
+    // An application that returns a result from its own endpoint serializes the SDK's types as they are.
+    [Fact]
+    public async Task GetItems_SerializedByAnApplication_KeepsTheNamesOfTheApi()
+    {
+        await RespondWithFixtureAsync("items", "items.json");
+        var result = await CreateClient().GetItems<IDynamicElements>().ExecuteAsync();
+
+        var listing = JsonSerializer.SerializeToElement(result.Value, result.Value.GetType(), JsonSerializerOptions.Web);
+
+        Assert.Equal(["items", "pagination", "modular_content", "hasNextPage"], listing.EnumerateObject().Select(p => p.Name));
+        var item = listing.GetProperty("items")[0];
+        Assert.Equal(["system", "elements"], item.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(JsonValueKind.String, item.GetProperty("system").GetProperty("last_modified").ValueKind);
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Kontent.Ai.Delivery.Configuration;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Elements;
 using Kontent.Ai.Delivery.ContentItems.Processing;
@@ -18,10 +17,6 @@ public static class RichTextExtensions
     // wrong tree and no exception.
     private static readonly Lazy<RichTextParser> DefaultRichTextParser = new(
         () => new RichTextParser(new AngleSharp.Html.Parser.HtmlParser(), NullLogger.Instance),
-        LazyThreadSafetyMode.ExecutionAndPublication);
-
-    private static readonly Lazy<JsonSerializerOptions> ContentItemDeserializerOptions = new(
-        RefitSettingsProvider.CreateDefaultJsonSerializerOptions,
         LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>
@@ -261,7 +256,6 @@ public static class RichTextExtensions
         }
 
         var resolvedItems = new Dictionary<string, IContentItem>(StringComparer.Ordinal);
-        var jsonOptions = ContentItemDeserializerOptions.Value;
 
         return codename =>
         {
@@ -277,14 +271,8 @@ public static class RichTextExtensions
 
             try
             {
-                var contentItem = JsonSerializer.Deserialize<ContentItem<IDynamicElements>>(itemJson, jsonOptions);
-
-                if (contentItem is not null)
-                {
-                    resolvedItems[codename] = contentItem;
-                }
-
-                return contentItem;
+                // Cloned, because the caller may dispose the document it comes from.
+                return resolvedItems[codename] = ContentItemFactory.Create<IDynamicElements>(itemJson.Clone());
             }
             catch (JsonException)
             {

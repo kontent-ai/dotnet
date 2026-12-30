@@ -35,6 +35,31 @@ public class ParseRichTextAsyncTests
     public async Task ToHtmlAsync_EscapesTextAndAttributesAlike(string html, string expected) =>
         Assert.Equal(expected, await RenderAsync(RichTextElement(html)));
 
+    [Fact]
+    public async Task ParseRichTextAsync_EmbeddedItem_OutlivesTheDocumentItCameFrom()
+    {
+        IRichTextContent? richText;
+        using (var document = JsonDocument.Parse("""
+            {
+              "linked": {
+                "system": {
+                  "id": "80c7074b-3da1-4e1d-882b-c5716ebb4d25", "name": "Linked", "codename": "linked", "language": "default", "type": "article",
+                  "collection": "default", "sitemap_locations": [], "last_modified": "2026-12-01T10:00:00Z", "workflow": "default", "workflow_step": "published"
+                },
+                "elements": { "title": { "type": "text", "name": "Title", "value": "Still here" } }
+              }
+            }
+            """))
+        {
+            var modularContent = document.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value);
+            richText = await RichTextElement("<object type=\"application/kenticocloud\" data-type=\"item\" data-rel=\"link\" data-codename=\"linked\"></object>")
+                .ParseRichTextAsync(modularContent);
+        }
+
+        var elements = Assert.IsAssignableFrom<IDynamicElements>(Assert.Single(richText!.GetEmbeddedContent()).Elements);
+        Assert.Equal("Still here", elements["title"].GetProperty("value").GetString());
+    }
+
     [Theory]
     [InlineData("<figure><span>No image tag</span></figure>")]
     [InlineData("<figure><img data-asset-id=\"not-a-guid\"></figure>")]

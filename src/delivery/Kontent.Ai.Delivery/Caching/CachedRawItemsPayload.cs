@@ -2,6 +2,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Kontent.Ai.Delivery.ContentItems;
 using Kontent.Ai.Delivery.ContentItems.Mapping;
+using Kontent.Ai.Delivery.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace Kontent.Ai.Delivery.Caching;
 
@@ -19,8 +21,7 @@ namespace Kontent.Ai.Delivery.Caching;
 /// <item><description>Avoids serialization failures on complex types (rich text, custom converters)</description></item>
 /// </list>
 /// <para>
-/// The first cache hit rehydrates the raw JSON to the requested type using
-/// the existing deserialization and hydration pipeline (ContentDeserializer and ContentItemMapper).
+/// The first cache hit hydrates the raw JSON to the requested type, the same way a fetched response is.
 /// Later hits on the same payload instance get that value, see <see cref="KeepRestored{T}"/>.
 /// </para>
 /// </remarks>
@@ -74,40 +75,41 @@ internal sealed class CachedRawItemsPayload
         return current?.Key == key ? (T)current.Value : value;
     }
 
-    /// <summary>
-    /// Creates a cache payload by extracting raw JSON from a fetched content item.
-    /// </summary>
-    internal static CachedRawItemsPayload FromItem<TModel>(
-        IContentItem<TModel> item,
-        IReadOnlyDictionary<string, JsonElement>? modularContent)
+    internal static CachedRawItemsPayload From(RawItems raw) => new()
     {
-        return new CachedRawItemsPayload
-        {
-            ItemsJson = [CachePayloadHelper.ExtractRawJson(item)],
-            ModularContentJson = CachePayloadHelper.ConvertModularContentToJson(modularContent),
-            Pagination = null
-        };
-    }
+        ItemsJson = [.. raw.Items.Select(item => item.GetRawText())],
+        ModularContentJson = raw.ModularContent.ToDictionary(linked => linked.Key, linked => linked.Value.GetRawText(), StringComparer.Ordinal),
+        Pagination = raw.Pagination,
+    };
 
     /// <summary>
-    /// Creates a cache payload by extracting raw JSON from a listing response.
+    /// Hydrates the payload the way the response it was stored from is, or returns what an earlier hit restored.
     /// </summary>
-    internal static CachedRawItemsPayload FromListing<TModel>(
-        DeliveryItemListingResponse<TModel> response)
-    {
-        var itemsJson = new List<string>(response.Items.Count);
+    internal T Restore<T>(RestoreKey key, Func<RawItems, CancellationToken, T> hydrate, ILogger logger, CancellationToken cancellationToken)
+        where T : class
+        => TryGetRestored<T>(key, out var restored) ? restored : KeepRestored(key, hydrate(ToRawItems(logger), cancellationToken));
 
-        foreach (var item in response.Items)
+    private RawItems ToRawItems(ILogger logger) => new()
+    {
+        Items = [.. ItemsJson.Select(json => JsonElement.Parse(json))],
+        ModularContent = ModularContentJson.ToDictionary(linked => linked.Key, linked => ParseLinkedItem(linked.Key, linked.Value, logger), StringComparer.Ordinal),
+        Pagination = Pagination,
+    };
+
+    private static JsonElement ParseLinkedItem(string codename, string json, ILogger logger)
+    {
+        try
         {
-            itemsJson.Add(CachePayloadHelper.ExtractRawJson(item));
+            return JsonElement.Parse(json);
         }
-
-        return new CachedRawItemsPayload
+        catch (JsonException ex)
         {
-            ItemsJson = itemsJson,
-            ModularContentJson = CachePayloadHelper.ConvertModularContentToJson(response.ModularContent),
-            Pagination = response.Pagination
-        };
+            LoggerMessages.CacheModularContentParseFailed(logger, codename, ex);
+
+            throw new InvalidOperationException(
+                $"Failed to parse modular content JSON for '{codename}' in cached payload.",
+                ex);
+        }
     }
 
     private sealed record RestoredValue(RestoreKey Key, object Value);

@@ -16,6 +16,12 @@ Entries before the move to this monorepo were imported from the GitHub Releases 
 
   `QueryCompleted` (`1001`) and `QueryFailed` (`1002`) are unchanged. Enumerating with `EnumerateAsync()` no longer logs its start or end; a page that fails still logs `QueryFailed`. To see each request, use the `System.Net.Http.HttpClient` log category.
 
+- **Queries without a model read each item once.**
+
+  `GetItem(codename)`, `GetItems()` and `GetItemsFeed()` read every item as dynamic first and then again as the model your type provider names. They now pick the model first. In our benchmark, a listing of six articles takes about 20% less time and memory. `GetItems<IDynamicElements>()` allocates about 17% less.
+
+  A successful response with an item whose `system` is incomplete is still a failed result, but its message now starts with "The content could not be mapped to its model." The Delivery API does not send such items.
+
 ### Fixed
 
 - **`DisplayTimezone` is `null` when no time zone is set.**

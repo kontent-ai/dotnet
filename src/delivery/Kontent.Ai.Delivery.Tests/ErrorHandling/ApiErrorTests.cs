@@ -112,7 +112,6 @@ public sealed class ApiErrorTests
     }
 
     [Theory]
-    [InlineData("application/json", """{"item":{"system":{"name":"Unpublished"},"elements":{}},"modular_content":{}}""", "'id'")]
     [InlineData("application/json", """{"item":{"system":{"name":"Unpublished"}""", "JSON")]
     [InlineData("text/html", "<html><body>Unpublished</body></html>", "'<'")]
     public async Task UnreadableSuccess_IsReportedWithItsCauseAndWithoutItsBody(string contentType, string body, string cause)
@@ -129,6 +128,22 @@ public sealed class ApiErrorTests
         Assert.DoesNotContain("Unpublished", result.Error.Message);
         Assert.Equal(body, Assert.IsType<ApiException>(result.Error.Exception).Content);
         Assert.Equal(["trace-1"], result.ResponseHeaders!.GetValues("X-Trace"));
+    }
+
+    [Fact]
+    public async Task ItemWithIncompleteSystem_IsReportedWithItsCauseAndWithoutItsContent()
+    {
+        var mock = new MockHttpMessageHandler();
+        mock.When($"{BaseUrl}/items/some_item")
+            .Respond("application/json", """{"item":{"system":{"name":"Unpublished"},"elements":{}},"modular_content":{}}""");
+
+        var result = await CreateClient(mock).GetItem<IDynamicElements>("some_item").ExecuteAsync();
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(HttpStatusCode.OK, result.StatusCode);
+        Assert.StartsWith("The content could not be mapped to its model. ", result.Error!.Message);
+        Assert.Contains("'id'", result.Error.Message);
+        Assert.DoesNotContain("Unpublished", result.Error.Message);
     }
 
     [Theory]

@@ -12,7 +12,6 @@ internal sealed class ItemQuery<TModel>(
     IDeliveryApi api,
     string codename,
     ContentItemMapper contentItemMapper,
-    ContentDeserializer contentDeserializer,
     QueryCache? cache,
     string? defaultRenditionPreset,
     Uri? customAssetDomain,
@@ -22,7 +21,6 @@ internal sealed class ItemQuery<TModel>(
     private SingleItemParams _params = new();
     private bool _waitForLoadingNewContent;
     public TimeSpan? CacheExpiration { get; set; }
-    private static bool IsDynamicModel => ModelTypeHelper.IsDynamic<TModel>();
 
     public IItemQuery<TModel> WithLanguage(string languageCodename)
     {
@@ -59,23 +57,20 @@ internal sealed class ItemQuery<TModel>(
         var parameters = _params;
         var policy = new QueryPolicy(_waitForLoadingNewContent, CacheExpiration);
 
-        return _executor.ExecuteCachedAsync<DeliveryItemResponse<TModel>, IContentItem<TModel>>(
+        return _executor.ExecuteItemsAsync(
             policy,
             mode => CacheKeyBuilder.BuildItemKey(codename, parameters, mode is CacheStorageMode.RawJson ? null : typeof(TModel)),
             (options, token) => FetchAsync(parameters, policy, options, token),
             Hydrate,
-            new(
-                static response => CachedRawItemsPayload.FromItem(response.Item, response.ModularContent),
-                (payload, token) => CachePayloadHelper.RehydrateItem<TModel>(
-                    payload, contentDeserializer, contentItemMapper, IsDynamicModel, defaultRenditionPreset, customAssetDomain, logger, token)),
+            new(typeof(TModel), contentItemMapper, defaultRenditionPreset, customAssetDomain),
             cancellationToken);
     }
 
     /// <summary>
-    /// Uncached, with the modular content the typed result does not carry. For the dynamic query, which has no cache.
+    /// Uncached, with a conversion of its own. For the dynamic query, which has no cache.
     /// </summary>
     internal Task<IDeliveryResult<TOut>> ExecuteUncachedAsync<TOut>(
-        Func<DeliveryItemResponse<TModel>, CancellationToken, TOut> hydrate,
+        Func<RawItems, CancellationToken, TOut> hydrate,
         CancellationToken cancellationToken)
         => _executor.ExecuteAsync(
             async token =>
@@ -85,26 +80,19 @@ internal sealed class ItemQuery<TModel>(
             },
             cancellationToken);
 
-    private async Task<IDeliveryResult<DeliveryItemResponse<TModel>>> FetchAsync(
+    private async Task<IDeliveryResult<RawItems>> FetchAsync(
         SingleItemParams parameters,
         QueryPolicy policy,
         DeliveryOptions? options,
         CancellationToken cancellationToken)
     {
-        var response = await api.GetItemInternalAsync<TModel>(
+        var response = await api.GetItemInternalAsync(
             codename, parameters, policy.WaitHeader, options, cancellationToken).ConfigureAwait(false);
-        var result = response.ToDeliveryResult(logger);
-        return result.WithDependencies(static r => ResponseDependencyExtractor.Extract([r.Item], r.ModularContent));
+        return response.ToDeliveryResult(logger)
+            .Map(static raw => new RawItems { Items = [raw.Item], ModularContent = raw.ModularContent })
+            .WithDependencies(ResponseDependencyExtractor.Extract);
     }
 
-    private IContentItem<TModel> Hydrate(DeliveryItemResponse<TModel> response, CancellationToken cancellationToken)
-    {
-        if (!IsDynamicModel)
-        {
-            contentItemMapper.CompleteItems(
-                [response.Item], response.ModularContent, defaultRenditionPreset, customAssetDomain, cancellationToken);
-        }
-
-        return response.Item;
-    }
+    private IContentItem<TModel> Hydrate(RawItems raw, CancellationToken cancellationToken)
+        => contentItemMapper.Map<TModel>(raw, defaultRenditionPreset, customAssetDomain, cancellationToken)[0];
 }

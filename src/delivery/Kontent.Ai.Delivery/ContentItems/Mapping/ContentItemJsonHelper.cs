@@ -18,9 +18,13 @@ internal static class ContentItemJsonHelper
         && !system.TryGetProperty("workflow", out _)
         && !system.TryGetProperty("workflow_step", out _);
 
-    public static string ExtractContentType(JsonElement itemElement) =>
+    public static string ExtractContentType(JsonElement itemElement) => ExtractSystem(itemElement, "type");
+
+    public static string ExtractCodename(JsonElement itemElement) => ExtractSystem(itemElement, "codename");
+
+    private static string ExtractSystem(JsonElement itemElement, string property) =>
         itemElement.TryGetProperty("system", out var system) &&
-        system.TryGetProperty("type", out var type)
-            ? type.GetString() ?? string.Empty
+        system.TryGetProperty(property, out var value)
+            ? value.GetString() ?? string.Empty
             : string.Empty;
 }

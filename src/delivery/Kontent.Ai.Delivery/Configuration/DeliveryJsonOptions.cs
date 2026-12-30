@@ -8,11 +8,8 @@ namespace Kontent.Ai.Delivery.Configuration;
 /// </summary>
 /// <remarks>
 /// <see cref="JsonSerializerOptions"/> itself is a service type that belongs to the application, and
-/// registering an instance of it is ordinary. Sharing that type with the SDK made whichever registration
-/// came first win: an application's own options replaced the SDK's, and without
-/// <c>ContentItemConverterFactory</c> no raw item JSON is captured, so hydration finds nothing and typed
-/// models deserialize empty - with no error anywhere. A private type keeps the two apart, and the
-/// application's registration means what it says again.
+/// registering an instance of it is ordinary. Sharing that type with the SDK would let an application's own
+/// options replace the SDK's and its converters. A private type keeps the two apart.
 /// </remarks>
 internal sealed class DeliveryJsonOptions(JsonSerializerOptions value)
 {

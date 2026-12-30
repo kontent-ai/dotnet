@@ -5,7 +5,6 @@ namespace Kontent.Ai.Delivery.ContentItems.Mapping;
 
 internal sealed class LinkedItemResolver(
     ItemTypingStrategy typingStrategy,
-    ContentDeserializer deserializer,
     ILogger<LinkedItemResolver> logger)
 {
     /// <summary>
@@ -16,8 +15,7 @@ internal sealed class LinkedItemResolver(
     {
         context.CancellationToken.ThrowIfCancellationRequested();
 
-        if (context.ModularContent is null ||
-            !context.ModularContent.TryGetValue(codename, out var linkedItem))
+        if (!context.ModularContent.TryGetValue(codename, out var linkedItem))
         {
             LoggerMessages.LinkedItemNotFound(logger, codename);
             return null;
@@ -29,10 +27,9 @@ internal sealed class LinkedItemResolver(
             return known;
 
         var modelType = typingStrategy.ResolveModelType(ContentItemJsonHelper.ExtractContentType(linkedItem));
-        var contentItem = deserializer.Deserialize(linkedItem, modelType);
+        var contentItem = ContentItemFactory.Create(linkedItem, modelType);
 
-        context.Items.Add(codename, contentItem);
-        context.Pending.Enqueue(contentItem);
+        context.Add(contentItem, linkedItem);
         return contentItem;
     }
 }
