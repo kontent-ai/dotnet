@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Kontent.Ai.Common.Http;
 using Kontent.Ai.Delivery.Abstractions;
 using Kontent.Ai.Delivery.Tests.Models.ContentTypes;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,7 +53,9 @@ internal static class ModelsApplication
     {
         var env = Guid.NewGuid().ToString();
         using var mock = new MockHttpMessageHandler();
+        // The SDK resolves its source once per process, from whichever request comes first. Only here is that one known.
         mock.When($"https://deliver.kontent.ai/{env}/items/brewing_basics")
+            .WithHeaders("X-KC-SOURCE", $"Kontent.Ai.Delivery.Tests;{typeof(ModelsApplication).Assembly.GetProductVersion()}")
             .Respond("application/json", await ReadFixtureAsync("linked_items_cycle.json"));
         mock.When($"https://deliver.kontent.ai/{env}/items")
             .WithExactQueryString("system.type%5Beq%5D=article")
